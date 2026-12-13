@@ -207,7 +207,7 @@
             '<td class="num">' + nf.format(s.done || 0) + '</td><td class="num"><b>' + nf.format(a.total) + '</b></td>' +
             '<td class="bar"><span class="barin"><i style="width:' + Math.round((a.live / mx) * 100) + '%"></i></span></td></tr>';
         }).join('') + '</tbody></table></div>' +
-        '<p class="footnote">출처 ' + esc(META.src && META.src.list || '자문사 딜 76건') + '. 단계는 티저·마케팅 → RFP·입찰 → 우협 → 매매계약 → 종결 순서입니다.</p></div>';
+        '<p class="footnote">출처 딜브릿지 자문사 딜 76건 · 2026-12-12 기준. 단계는 티저·마케팅 → RFP·입찰 → 우협 → 매매계약 → 종결 순서이고, 진행은 종결 전 단계 합계입니다.</p></div>';
     }
 
     /* 두 묶음: 물건 / 고객 */
