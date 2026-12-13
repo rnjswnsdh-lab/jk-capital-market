@@ -13,7 +13,7 @@
       "market_dash_2026q3.js"
     ]
   },
-  "generatedAt": "2026-12-13 13:36:51 +0900",
+  "generatedAt": "2026-12-13 13:56:53 +0900",
   "data": {
     "sectors": 6,
     "series": 12,
@@ -22,8 +22,8 @@
   },
   "files": {
     "market-analytics.js": {
-      "sha256": "c3b4b901827e4f3ce169489cb8f972f80e11d2642ab6943cebc8aa6db6396d3a",
-      "bytes": 17734
+      "sha256": "d43c1e799fc873da8dc1138fc65a8fbe0b84b5700b5cf918b3a391834d8a5a24",
+      "bytes": 17827
     },
     "market-analytics.css": {
       "sha256": "0dccfcd503d462c17f530f62de977a06086425b96b3e04a3ca1fcf861002acaa",

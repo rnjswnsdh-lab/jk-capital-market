@@ -268,6 +268,17 @@ tr.priv{background:#fcf9f7}
 .nav .ngrp{font-size:9.5px;letter-spacing:.06em;color:#8b8681;font-weight:700;padding:3px 6px;margin:0 5px 0 10px;background:#efece6;border-radius:2px;white-space:nowrap;align-self:center}
 .nav .ngrp:first-child{margin-left:0}
 .nav .navsep{width:1px;height:16px;background:var(--line);margin:0 8px;flex:0 0 auto}
+/* 761px 이상: 항목이 9개라 1440에서 마지막 탭이 잘리던 문제 — 묶음 라벨은 접고(순서·구분선은 유지) 간격만 조입니다.
+   라벨은 DOM에 그대로 남습니다(스크린리더·좁은 화면 대비). */
+@media (min-width:761px){
+  .nav .ngrp{display:none}
+  .nav .navsep{margin:0 6px}
+  .nav a{padding:18px 9px;gap:4px}
+}
+@media (min-width:761px) and (max-width:1150px){
+  .nav a{padding:16px 7px;font-size:13px;gap:3px}
+  .nav .navsep{margin:0 4px}
+}
 
 /* 홈 — 묶음 제목 */
 .grphead{display:flex;align-items:baseline;gap:10px;margin:34px 0 0}

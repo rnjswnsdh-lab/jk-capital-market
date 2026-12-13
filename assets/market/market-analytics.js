@@ -1,7 +1,7 @@
 /*! 시장분석 공통 모듈 — 자동 생성 파일입니다. 직접 고치지 마세요.
  *  원본  rnjswnsdh-lab/Jk-asset--map main @ a0c4d92  (shell.js MK-MODULE:BEGIN 구간)
- *  생성  scripts/sync_from_dealbridge.sh  ·  2026-12-13 13:36:51 +0900
- *  모듈  1.0.0  ·  스키마 mk-dash@1
+ *  생성  scripts/sync_from_dealbridge.sh  ·  모듈 1.0.0  ·  스키마 mk-dash@1
+ *  같은 원본이면 몇 번을 돌려도 같은 바이트가 나옵니다(생성 시각은 VERSION.json 에만 기록).
  */
 (function (global) {
   'use strict';
