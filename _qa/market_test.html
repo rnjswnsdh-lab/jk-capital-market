@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>QA — CM 시장분석 모듈</title>
+<link rel="stylesheet" href="../assets/style.css">
+<link rel="stylesheet" href="../assets/market/market-analytics.css">
+</head>
+<body>
+<main id="view" class="wrap" style="max-width:1320px;margin:0 auto;padding:26px 22px 70px">
+  <div class="mk-root" id="mkHost"></div>
+</main>
+<script src="../assets/market/market_dash_2026q3.js"></script>
+<script src="../assets/market/market-analytics.js"></script>
+<script>
+  (function () {
+    try {
+      var M = window.MarketAnalytics;
+      if (!M) throw new Error('MarketAnalytics 없음');
+      M.render(document.getElementById('mkHost'), { head: false });
+      if (!document.getElementById('mkHost').innerHTML.trim()) throw new Error('빈 화면');
+    } catch (e) {
+      document.getElementById('mkHost').innerHTML = '<pre style="color:#b91c1c">' + (e && e.stack || e) + '</pre>';
+    }
+  })();
+</script>
+</body>
+</html>

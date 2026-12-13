@@ -36,7 +36,7 @@ main{max-width:1320px;margin:0 auto;padding:26px 22px 70px}
 .hero h1{margin:0;font-size:34px;letter-spacing:-.025em;line-height:1.15}
 .hero .lead{margin:12px 0 0;max-width:720px;font-size:15px;color:var(--ink2);line-height:1.65}
 
-.ticker{margin:26px 0 4px;display:grid;grid-template-columns:repeat(4,1fr);gap:1px;background:var(--line);border:1px solid var(--line);border-radius:4px;overflow:hidden}
+.ticker{margin:14px 0 4px;display:grid;grid-template-columns:repeat(6,1fr);gap:1px;background:var(--line);border:1px solid var(--line);border-radius:4px;overflow:hidden}
 .tk{background:var(--paper);padding:13px 15px 12px;transition:background .45s ease}
 .tk.hot{background:#fbf7f2}
 .tk .s{display:flex;align-items:center;gap:6px;font-size:11.5px;font-weight:700;color:var(--muted);letter-spacing:.02em}
@@ -46,6 +46,20 @@ main{max-width:1320px;margin:0 auto;padding:26px 22px 70px}
 .tk .v small{font-size:11.5px;font-weight:600;color:var(--muted);margin-left:7px;letter-spacing:0}
 .tk .m{font-size:11.5px;color:var(--faint);margin-top:3px}
 .tk.na .v{font-size:16px;color:var(--faint);font-weight:600}
+/* 6섹터 지표 줄 — 시장분석 탭과 같은 원본의 섹터별 최신값 */
+.tkh{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin:26px 0 0}
+.tkh b{font-size:13px;letter-spacing:.02em}
+.tkh span{font-size:11.5px;color:var(--faint)}
+.tkh a{margin-left:auto;font-size:11.5px;font-weight:700;color:var(--accent)}
+.tk .kv{display:grid;grid-template-columns:1fr auto;gap:1px 8px;align-items:baseline;margin-top:7px;padding-top:7px;border-top:1px solid var(--line2)}
+.tk .kv:first-of-type{margin-top:5px;padding-top:0;border-top:0}
+.tk .kv span{font-size:10.5px;color:var(--muted);line-height:1.35}
+.tk .kv b{font-size:15.5px;font-variant-numeric:tabular-nums;letter-spacing:-.01em;white-space:nowrap}
+.tk .kv b small{font-size:10px;font-weight:600;color:var(--muted);margin-left:3px}
+.tk .kv em{grid-column:1/-1;font-style:normal;font-size:10px;color:var(--faint)}
+.tk .m{font-size:10px;color:var(--faint);margin-top:6px;line-height:1.4}
+@media(max-width:1100px){.ticker{grid-template-columns:repeat(3,1fr)}}
+@media(max-width:640px){.ticker{grid-template-columns:repeat(2,1fr)}.tk .kv b{font-size:14px}.tkh{margin:20px 0 0}}
 .tkbar{display:flex;align-items:center;gap:10px;margin:9px 0 0}
 .tkbar .dots{display:flex;gap:5px}
 .tkbar .dots b{width:14px;height:2px;background:var(--line);display:block}
@@ -241,6 +255,69 @@ tr.priv{background:#fcf9f7}
 .lnk:hover{color:var(--accent);border-color:var(--accent)}
 .chips.wrap{flex-wrap:wrap}
 @media(max-width:760px){.purpose{font-size:13px}.ctlrow .btn.sm{padding:5px 8px}}
+/* ── 두 축 내비게이션 (물건 / 고객 / 진행) ───────────── */
+.nav .ngrp{font-size:10px;letter-spacing:.14em;color:var(--faint);font-weight:700;padding:0 6px 0 12px;white-space:nowrap}
+.nav .ngrp:first-child{padding-left:2px}
+.nav .navsep{width:1px;height:16px;background:var(--line);margin:0 8px;flex:0 0 auto}
+
+/* 홈 — 묶음 제목 */
+.grphead{display:flex;align-items:baseline;gap:10px;margin:34px 0 0}
+.grphead h2{margin:0;font-size:12px;letter-spacing:.1em;color:var(--accent);font-weight:700}
+.grphead .n{font-size:11.5px;color:var(--faint)}
+
+/* 필터 바 */
+.fbar{background:var(--paper);border:1px solid var(--line);border-bottom:0;padding:11px 13px 4px;margin-bottom:0}
+.frow{display:flex;align-items:flex-start;gap:9px;flex-wrap:wrap;padding:4px 0 7px}
+.frow .fl{flex:0 0 62px;font-size:11.5px;font-weight:700;color:var(--muted);padding-top:5px;letter-spacing:.02em}
+.frow .chips{gap:5px}
+.frow .chip{padding:4px 9px;font-size:12px}
+.fcount{display:flex;align-items:center;gap:10px;flex-wrap:wrap;border-top:1px solid var(--line2);padding:8px 0 4px;margin-top:2px}
+.fcount b{font-size:15px;font-variant-numeric:tabular-nums}
+.fcount .sp{flex:1}
+.fcount .note{font-size:11.5px;color:var(--faint)}
+.chip.x{border-style:dashed;color:var(--muted);background:#fbfaf8}
+@media(max-width:760px){
+  .frow .fl{flex:0 0 100%;padding-top:0}
+  .fbar{padding:9px 10px 2px}
+  .nav .ngrp{padding:0 4px 0 6px;font-size:9.5px}
+  .nav .navsep{margin:0 4px}
+}
+
+/* 탭핑 목록 */
+.pinbox{border:1px solid var(--line);border-top:3px solid var(--accent);background:#fdfbf7;padding:12px 14px 8px;margin:14px 0 18px}
+.pinbox h2{margin:0 0 3px;font-size:13px;font-weight:700}
+.pinbox .hint{margin:0 0 9px;font-size:11.5px;color:var(--faint)}
+.pinlist{display:grid;gap:0}
+.pinrow2{display:flex;align-items:center;gap:9px;flex-wrap:wrap;padding:7px 0;border-top:1px solid var(--line2);font-size:12.5px}
+.pinrow2 .nm{font-weight:700}
+.pinrow2 .mt{color:var(--faint);font-size:11.5px}
+.pinrow2 .sp{flex:1}
+.pinrow2 .btn.sm{padding:3px 7px;font-size:11px}
+
+/* 표 안 탭핑 버튼 */
+.pinbtn{white-space:nowrap;border:1px solid var(--line);background:#fff;color:var(--muted);border-radius:2px;padding:3px 7px;font-size:11px;font-weight:700;cursor:pointer}
+.pinbtn.on{background:var(--accent);border-color:var(--accent);color:#fff}
+
+/* 아티클 */
+.arts{border-top:1px solid var(--line)}
+.art{display:grid;grid-template-columns:74px 1fr;gap:14px;padding:13px 4px;border-bottom:1px solid var(--line2)}
+.art .dt{font-size:11.5px;color:var(--muted);font-variant-numeric:tabular-nums;padding-top:1px}
+.art .tt{font-size:13.5px;font-weight:700;line-height:1.45}
+.art .sm{font-size:12.5px;color:var(--ink2);line-height:1.6;margin-top:4px;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.art .src2{font-size:11px;color:var(--faint);margin-top:4px}
+@media(max-width:760px){.art{grid-template-columns:1fr;gap:4px}}
+
+/* 자문사 표 */
+table.adv td.num,table.adv th.num{text-align:right;font-variant-numeric:tabular-nums}
+table.adv td.bar{padding:6px 10px}
+table.adv .barin{height:6px;background:#ece5da;border-radius:3px;overflow:hidden;min-width:60px}
+table.adv .barin i{display:block;height:100%;background:var(--accent)}
+
+/* 운용사 */
+.amc-sum{display:flex;flex-direction:column;gap:2px}
+.amc-sum .ct{font-weight:700;font-size:12.5px}
+.kv-mini{font-size:11.5px;color:var(--muted);line-height:1.5}
+
 /* 회의 안건 */
 details.ag{border-top:1px solid var(--line2);padding:10px 0}
 details.ag summary{cursor:pointer;font-size:13px;list-style:none;display:flex;gap:8px;flex-wrap:wrap;align-items:baseline}

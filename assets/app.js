@@ -36,6 +36,7 @@
   var NAV = [
     { k: 'assets', label: '물건', n: MK.length },
     { k: 'log', label: '물류', n: LOG.length },
+    { k: 'market', label: '시장분석', n: (window.MarketAnalytics ? window.MarketAnalytics.counts().comps : 0) },
     { k: 'owners', label: 'AMC·담당자', n: OW.length },
     { k: 'si', label: 'SI 고객', n: SI.length },
     { k: 'dc', label: 'DC', n: DC.length },
@@ -147,22 +148,58 @@
 
   /* ── 홈 ── */
   var tickerTimer = null;
+  function dnum(v, d) {
+    if (v == null || v === '') return '—';
+    var f = Math.pow(10, d == null ? 1 : d);
+    return nf.format(Math.round(Number(v) * f) / f);
+  }
+  function srcShort(s) {
+    var t = String(s || '').split('/')[0].split(' · ')[0].trim();
+    return t.length > 46 ? t.slice(0, 45) + '…' : t;
+  }
+  /* 홈 시장 지표는 시장분석 탭과 같은 모듈·같은 원본에서 섹터별 최신값만 뽑습니다. */
+  function marketCounts() {
+    return window.MarketAnalytics ? window.MarketAnalytics.counts() : { sectors: 0, series: 0, comps: 0 };
+  }
+  function tickerHead() {
+    var c = marketCounts();
+    return '<div class="tkh"><b>시장 지표</b><span>' + c.sectors + '개 섹터 · 시계열 ' + c.series + '종 · 거래사례 ' +
+      nf.format(c.comps) + '건</span><a href="#/market" class="lnk">시장분석·사례 →</a></div>';
+  }
+  function marketTicker() {
+    var M = window.MarketAnalytics;
+    if (!M) return '<div class="tk na"><div class="s"><i></i>시장</div><div class="v">모듈 미로드</div></div>';
+    return M.summaries().map(function (s) {
+      var items = (s.items || []).slice(0, 3);
+      var head = '<div class="s"><i></i>' + esc(s.label) + '</div>';
+      if (!items.length) {
+        return '<div class="tk na">' + head + '<div class="v">시장지표 원본 미확보</div>' +
+          '<div class="m">시계열 없음 · 거래사례 ' + nf.format(s.comps) + '건</div></div>';
+      }
+      return '<div class="tk">' + head + items.map(function (it) {
+        return '<div class="kv"><span>' + esc(it.k) + (it.basis ? ' · ' + esc(it.basis) : '') + '</span>' +
+          '<b>' + dnum(it.v, 1) + '<small>' + esc(it.unit) + '</small></b>' +
+          (it.d ? '<em>' + esc(it.d) + '</em>' : '') + '</div>';
+      }).join('') + '<div class="m">' + esc(srcShort(items[0].src)) + (items[0].asOf ? ' · ' + esc(items[0].asOf) : '') +
+        ' · 사례 ' + nf.format(s.comps) + '건</div></div>';
+    }).join('');
+  }
+  function tickerNote() {
+    var pub = (MARKET || []).filter(function (m) { return m.items && m.items.length; }).map(function (m) {
+      return m.sector + ' ' + m.items.map(function (it) { return it.k + ' ' + it.v; }).join('·');
+    });
+    return '위 지표는 시장분석 탭과 같은 원본입니다. 호텔은 서울 전체 연간값만, 리테일·DC·골프는 시장지표 원본이 없어 거래사례만 둡니다(추정으로 채우지 않았습니다).' +
+      (pub.length ? ' 공개 교차확인 — ' + String(MARKET[0].src || '').replace(' 코리아', '') + ': ' + pub.join(' / ') + '.' : '');
+  }
   function homeView() {
     var contact = MK.filter(function (a) { return a.contact === 'yes'; }).length;
     var h = '<section class="hero"><p class="kicker">JK Capital Markets · ' + esc(META.asofLabel || '2026.12') + '</p>' +
       '<h1>JK 캐피탈마켓</h1>' +
       '<p class="purpose">' + esc(META.purpose || '') + '</p></section>';
 
-    h += '<section class="ticker" id="ticker" aria-label="시장 지표">' + MARKET.map(function (m) {
-      if (!m.items || !m.items.length) {
-        return '<div class="tk na"><div class="s"><i></i>' + esc(m.sector) + '</div><div class="v">지표 미확보</div><div class="m">출처 확인 중</div></div>';
-      }
-      return '<div class="tk"><div class="s"><i></i>' + esc(m.sector) + '</div>' +
-        m.items.map(function (it) {
-          return '<div class="v">' + esc(it.v) + '<small>' + esc(it.k) + '</small></div>' + (it.d ? '<div class="m">' + esc(it.d) + '</div>' : '');
-        }).join('') + '<div class="m">' + esc(m.src) + ' · ' + esc(m.asof) + '</div></div>';
-    }).join('') + '</section><div class="tkbar"><div class="dots" id="dots"></div>' +
-      '<span class="srcnote">섹터마다 기준 시점이 다릅니다. 호텔·DC는 확인된 공개 지표가 없어 미확보로 두었습니다.</span></div>';
+    h += tickerHead() + '<section class="ticker" id="ticker" aria-label="시장 지표">' + marketTicker() +
+      '</section><div class="tkbar"><div class="dots" id="dots"></div>' +
+      '<span class="srcnote">' + esc(tickerNote()) + '</span></div>';
 
     h += '<div class="secs">' +
       secRow('#/assets', '물건', '2027 만기·매각', '우리가 영업해 볼 만기 도래 물건. 보유 AMC별로 묶어 보고, 물건을 누르면 매입가·취득시점·임대·만기까지 열립니다.', MK.length + '건') +
@@ -215,6 +252,28 @@
     tick();
     if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     tickerTimer = setInterval(tick, 3200);
+  }
+
+  /* ── 시장분석 (딜브릿지 공통 모듈 — assets/market/) ── */
+  function marketView() {
+    var M = window.MarketAnalytics;
+    var meta = (M && M.meta) ? M.meta() : {};
+    var c = marketCounts();
+    var h = '<div class="phead"><div><p class="k">Market · 시장분석·사례</p><h1>시장분석</h1>' +
+      '<p class="lead">섹터별 시장 추이 — 권역별 공실률·평당 임대료·관리비·Cap rate·분기 거래규모와 거래사례 ' + nf.format(c.comps) +
+      '건입니다. 딜브릿지와 <b>같은 모듈·같은 데이터</b>로 그립니다. 딜브릿지 시장분석이 바뀌면 <code>scripts/sync_from_dealbridge.sh</code> 한 번으로 이 화면도 같이 바뀝니다.</p></div>' +
+      '<span class="sp"></span><div class="asof">기준 ' + esc(meta.asOf || '-') + '<br>딜브릿지 공통 모듈 ' + esc(M ? M.version : '-') + '</div></div>';
+    h += '<p class="basis"><b>공개 원칙</b> 매도인·매수인 실명, Cap rate 개별값, 평당 임대료·NOC·렌트프리·대출금리는 이 화면에 넣지 않았습니다(권한자에게만 서버 경유로 내려가는 구조). 값이 없는 칸은 <b>미공개</b>이고 추정으로 채우지 않았습니다.</p>';
+    if (M && M.source) {
+      h += '<p class="basis"><b>동기화</b> 딜브릿지 시장분석 원본 · 커밋 <code>' + esc(String(M.source.commit || '').slice(0, 7)) +
+        '</code> · 모듈 ' + esc(M.version) + ' (' + esc(M.schema) + ') — 이 화면은 손으로 고치지 않고 <code>scripts/sync_from_dealbridge.sh</code>로 받아옵니다.</p>';
+    }
+    h += '<div class="mk-root" id="mkHost"></div>';
+    view.innerHTML = h;
+    var host = $('#mkHost');
+    if (!M) { host.innerHTML = '<div class="empty">시장분석 모듈을 불러오지 못했습니다. 새로고침해 주세요.</div>'; return; }
+    try { M.render(host, { head: false }); }
+    catch (e) { host.innerHTML = '<div class="empty">시장분석 화면을 그리지 못했습니다.</div>'; }
   }
 
   /* ── 물건 ── */
@@ -1015,7 +1074,7 @@
     closeDrawer();
     var h = (location.hash || '#/').replace(/^#\/?/, '').split('?')[0];
     var parts = h.split('/');
-    var cur = { '': 'home', 'assets': 'assets', 'log': 'log', 'owners': 'owners', 'si': 'si', 'dc': 'dc', 'plan': 'plan', 'meeting': 'meeting', 'co': 'co', 'asset': 'assets' }[parts[0]] || 'home';
+    var cur = { '': 'home', 'assets': 'assets', 'log': 'log', 'market': 'market', 'owners': 'owners', 'si': 'si', 'dc': 'dc', 'plan': 'plan', 'meeting': 'meeting', 'co': 'co', 'asset': 'assets' }[parts[0]] || 'home';
     $('#nav').innerHTML = navHTML(cur);
     $('#who').innerHTML = isTeam() ? '<span class="badge b-team">팀 열람</span>' : '<span class="badge b-own">관리자</span>';
     if (tickerTimer) { clearInterval(tickerTimer); tickerTimer = null; }
@@ -1023,6 +1082,7 @@
     if (cur === 'log' && parts[0] === 'log' && parts[1]) { logisticsView(); openDrawer('log', parts[1]); return; }
     if (cur === 'assets') { document.title = '물건 · JK 캐피탈마켓'; assetsView(); }
     else if (cur === 'log') { document.title = '물류 · JK 캐피탈마켓'; logisticsView(); }
+    else if (cur === 'market') { document.title = '시장분석 · JK 캐피탈마켓'; marketView(); }
     else if (cur === 'owners') { document.title = 'AMC·담당자 · JK 캐피탈마켓'; ownersView(); }
     else if (cur === 'si') { document.title = 'SI 고객 · JK 캐피탈마켓'; siView(); }
     else if (cur === 'co') { document.title = '기업 상세 · JK 캐피탈마켓'; companyView(parts[1]); }

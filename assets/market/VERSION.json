@@ -1,0 +1,45 @@
+{
+  "module": "market-analytics",
+  "moduleVersion": "1.0.0",
+  "schema": "mk-dash@1",
+  "source": {
+    "repo": "rnjswnsdh-lab/Jk-asset--map",
+    "ref": "main",
+    "commit": "a0c4d928139c3e0edd8a1238da2f9d07e4a67ed1",
+    "mode": "local:/workspace/repos/Jk-asset--map",
+    "files": [
+      "shell.js#MK-MODULE:BEGIN",
+      "shell.css#MK-CSS:BEGIN",
+      "market_dash_2026q3.js"
+    ]
+  },
+  "generatedAt": "2026-12-13 13:36:51 +0900",
+  "data": {
+    "sectors": 6,
+    "series": 12,
+    "comps": 286,
+    "asOf": "2026-12-08"
+  },
+  "files": {
+    "market-analytics.js": {
+      "sha256": "c3b4b901827e4f3ce169489cb8f972f80e11d2642ab6943cebc8aa6db6396d3a",
+      "bytes": 17734
+    },
+    "market-analytics.css": {
+      "sha256": "0dccfcd503d462c17f530f62de977a06086425b96b3e04a3ca1fcf861002acaa",
+      "bytes": 8517
+    },
+    "market_dash_2026q3.js": {
+      "sha256": "18098811ae38e1cba913e0f303896dfa9344ccb304b50d861a2a23ee4cf8e5a7",
+      "bytes": 100276
+    }
+  },
+  "checks": {
+    "restrictedCompKeys": "pass (화이트리스트: addr,built,date,extra,grade,name,ppp,price,py,region,sector,sqm,src,status,sub,url)",
+    "forbiddenTerms": "pass (NAI Korea,NAI 내부,NAI 3Q,NAIKOREA,naikorea)",
+    "externalCalls": [
+      "esc",
+      "pageHead"
+    ]
+  }
+}
