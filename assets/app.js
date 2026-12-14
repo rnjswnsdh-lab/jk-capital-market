@@ -2179,7 +2179,7 @@
       '<dt>면적·규모</dt><dd>' + esc(p.size || (p.area ? num(p.area) + '평' : '미기재')) + '</dd>' +
       '<dt>금액</dt><dd>' + (p.value ? nf.format(p.value) + '억 (' + esc(p.basis || '보도 금액') + ')' : '미공개') + '</dd>' +
       (p.buy ? '<dt>매입가·시점</dt><dd>' + nf.format(p.buy) + '억 · ' + esc(p.buyAt || '미상') + '</dd>' : '') +
-      '<dt>자문사</dt><dd>' + (advNames(p) ? esc(advNames(p)) + (p.stage ? ' <span class="badge b-hold">' + esc(STAGE_LABEL[p.stage] || p.stage) + '</span>' : '') : '<span class="mut">자문사 미선정</span>') + '</dd>' +
+      '<dt>자문사</dt><dd>' + ((p.advs && p.advs.length) ? esc(advNames(p)) + (p.stage ? ' <span class="badge b-hold">' + esc(STAGE_LABEL[p.stage] || p.stage) + '</span>' : '') : '<span class="mut">자문사 미선정</span>' + (p.stage ? ' <span class="badge b-hold">' + esc(STAGE_LABEL[p.stage] || p.stage) + '</span>' : '')) + '</dd>' +
       '<dt>출처</dt><dd class="srcq">' + (Array.isArray(p.src)
         ? p.src.map(function (s) { return s.url ? '<a class="lnk" href="' + esc(s.url) + '" target="_blank" rel="noopener">' + esc(s.label || s.url) + '</a>' : esc(s.label || s); }).join(' · ')
         : esc(p.src || '-')) + '</dd>' +
@@ -2217,7 +2217,7 @@
     var h = '<div class="chips">' + STAGE_KEYS.map(function (s) {
       return '<button type="button" class="chip' + (cur === s[0] ? ' on' : '') + '" data-stage="' + esc(p.id) + '|' + s[0] + '">' + esc(s[1]) + '</button>';
     }).join('') + '</div>';
-    h += '<p class="kv-note">자문사: ' + (advNames(p) ? esc(advNames(p)) : '<b>자문사 미선정</b>') +
+    h += '<p class="kv-note">자문사: ' + ((p.advs && p.advs.length) ? esc(advNames(p)) : '<b>자문사 미선정</b>') +
       ' · 단계는 물건별 값입니다(운용사 대표값 아님). RFP 작성·발송·제안서 접수 기록을 남기면 단계가 함께 움직입니다.</p>';
     var x = assetX(p.id);
     if (x.cm && x.cm['근거']) h += '<p class="kv-note srcq">' + esc(x.cm['근거']) + '</p>';
