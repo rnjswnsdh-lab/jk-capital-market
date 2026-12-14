@@ -1,6 +1,6 @@
 /*! 시장분석 공통 모듈 — 자동 생성 파일입니다. 직접 고치지 마세요.
  *  원본  rnjswnsdh-lab/Jk-asset--map main @ 9520d47  (shell.js MK-MODULE:BEGIN 구간)
- *  생성  scripts/sync_from_dealbridge.sh  ·  모듈 1.0.0  ·  스키마 mk-dash@1
+ *  생성  scripts/sync_from_market.sh  ·  모듈 1.0.0  ·  스키마 mk-dash@1
  *  같은 원본이면 몇 번을 돌려도 같은 바이트가 나옵니다(생성 시각은 VERSION.json 에만 기록).
  */
 (function (global) {
@@ -12,17 +12,17 @@
       .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
       .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
   }
-  /* 딜브릿지 pageHead 자리 — head:true 로 부를 때만 머리말을 그립니다. */
+  /* 원본 pageHead 자리 — head:true 로 부를 때만 머리말을 그립니다. */
   function pageHead(title, sub) {
     if (!MK_HEAD) return '';
     return '<div class="mk-pagehead"><h1>' + esc(title) + '</h1><p>' + esc(sub) + '</p></div>';
   }
 
-  /* ↓↓↓ 딜브릿지 shell.js MK-MODULE:BEGIN 구간 원문(수정 금지) ↓↓↓ */
+  /* ↓↓↓ 원본 shell.js MK-MODULE:BEGIN 구간 원문(수정 금지) ↓↓↓ */
   var MK_COLORS = ['#0f4c81', '#0e9f6e', '#c2410c', '#7c3aed', '#0891b2', '#be123c'];
   var MK_SECTOR_ORDER = ['office', 'logistics', 'hotel', 'retail', 'dc', 'golf'];
 
-  function mkD() { return window.OAAB_MKT_DASH || { sectors: {} }; }
+  function mkD() { return window.JKCM_MKT_DASH || { sectors: {} }; }
   function mkEsc(v) { return esc(v == null ? '' : String(v)); }
   function mkNum(v, d) {
     if (v === null || v === undefined || v === '') return '';
@@ -176,7 +176,7 @@
   }
 
   function viewMarket() {
-    var R = window.OAAB_MARKET_REPORT_2026Q3 || {};
+    var R = window.JKCM_MARKET_REPORT_2026Q3 || {};
     var D = mkD();
     var secs = D.sectors || {};
     var meta = D.meta || R.meta || {};
@@ -251,7 +251,7 @@
   /* ↑↑↑ 원문 끝 ↑↑↑ */
 
   /* ── 모듈 API (CM·다른 화면이 쓰는 창구) ── */
-  function mkData() { return global.OAAB_MKT_DASH || { sectors: {} }; }
+  function mkData() { return global.JKCM_MKT_DASH || { sectors: {} }; }
   function latestOf(arr) {
     var v = null, at = '';
     for (var i = (arr || []).length - 1; i >= 0; i--) {
@@ -289,7 +289,7 @@
       comps: s.reduce(function (a, x) { return a + x.comps; }, 0)
     };
   }
-  /* 딜브릿지의 '마켓 리포트 열기' 버튼은 CM에 그 화면이 없어 뺍니다. */
+  /* 원본의 '마켓 리포트 열기' 버튼은 CM에 그 화면이 없어 뺍니다. */
   function stripReportButton(html) {
     return String(html).replace(/<button[^>]*data-go="report"[\s\S]*?<\/button>/, '');
   }

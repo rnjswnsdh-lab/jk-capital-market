@@ -1,6 +1,6 @@
 /*! 시장분석 공통 모듈 스타일 — 자동 생성 파일입니다. 직접 고치지 마세요.
  *  원본  rnjswnsdh-lab/Jk-asset--map shell.css MK-CSS:BEGIN 구간 + shell.css 공통 클래스 발췌
- *  생성  scripts/sync_from_dealbridge.sh
+ *  생성  scripts/sync_from_market.sh
  */
 .mk-tabs > input { position: absolute; opacity: 0; width: 0; height: 0; }
 .mk-tabbar { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 14px; }
@@ -88,7 +88,7 @@
   .mk-sum-body { grid-template-columns: 1fr; }
 }
 
-/* 딜브릿지 shell.css 발췌 — 시장분석 화면이 쓰는 공통 클래스(원문 그대로) */
+/* 원본 shell.css 발췌 — 시장분석 화면이 쓰는 공통 클래스(원문 그대로) */
 .sh-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; margin: 4px 0 6px; }
 .sh-table-wrap { overflow-x: auto; background: #fff; border: 1px solid var(--line-2, #eef2f7); border-radius: 11px; }
 .sh-table { width: 100%; border-collapse: collapse; font-size: 12px; }

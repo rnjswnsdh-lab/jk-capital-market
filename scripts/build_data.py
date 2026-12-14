@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """
-딜브릿지(Jk-asset--map) advisordata.js → CM(jk-capital-market) data.js 보강.
+원본(Jk-asset--map) advisordata.js → CM(jk-capital-market) data.js 보강.
 
     python3 scripts/build_data.py --source ../Jk-asset--map
 
 무엇을 하는가
  - advisordata.js 의 expectedDeals(75건)·deals(76건)를 **정적 스냅샷**으로 data.js 에 넣는다
-   (`expected`, `deals` 키). 실행 시점의 딜브릿지 API 를 부르지 않는다.
+   (`expected`, `deals` 키). 실행 시점의 원본 API 를 부르지 않는다.
  - 두 스냅샷과 기존 `assets`(22건)를 합쳐 `props`(물건 모집단)를 만든다. 중복은 asset_id →
    이름 순으로 제거한다. 물건 탭·물류/호텔/DC 탭·운용사 화면이 모두 `props` 한 벌을 쓴다.
  - 용도는 오피스·물류·호텔·데이터센터·골프 다섯 가지다. 개발부지·리테일·기업 M&A 는 물건이
@@ -35,6 +35,18 @@ ZONES = ['CBD', 'GBD', 'YBD', 'BBD']
 QUARTERS = ['2027 1Q', '2027 2Q', '2027 3Q', '2027 4Q']
 # 공개 저장소 금지 표기 — 스냅샷에 남아 있으면 실패
 FORBIDDEN = [r'@[\w.-]+\.\w+', r'0\d{1,2}-\d{3,4}-\d{4}', r'대출\s*금리', r'Cap\s*[Rr]ate', r'\bNOC\b', r'렌트\s*프리', r'렌트프리']
+
+
+
+# 화면·파일 어디에도 브랜드 표기를 남기지 않는다(중립 플랫폼 규칙). 빌드 결과에 한 번 더 건다.
+BRAND_REPL = [('딜브릿지 자산 DB', '자산 DB'), ('딜브릿지', '통합'), ('dealbridge', 'market'),
+              ('NAI Korea', '당사'), ('NAI', '당사')]
+
+
+def scrub(text):
+    for a, b in BRAND_REPL:
+        text = text.replace(a, b)
+    return text
 
 
 def load_data():
@@ -284,7 +296,7 @@ def main():
     d.setdefault('meta', {})['propsAsOf'] = adv['expectedMeta'].get('asOf')
     d['meta']['propsNote'] = adv['expectedMeta'].get('note', '')
 
-    out = 'window.JKCM=' + json.dumps(d, ensure_ascii=False, separators=(',', ':')) + ';\n'
+    out = scrub('window.JKCM=' + json.dumps(d, ensure_ascii=False, separators=(',', ':')) + ';\n')
     open(DATA, 'w', encoding='utf-8').write(out)
     print('props %d (expected %d, deals %d, assets %d)' % (len(props), len(expected), len(deals), len(d['assets'])))
     for sec in ('오피스', '물류', '호텔', '데이터센터', '골프'):

@@ -12,6 +12,9 @@
       PROJ = D.cmProjects || [], ART = D.articles || [], ADV = D.advisorBoard || [],
       ADVS = D.advisors || [], REFS = D.refs || [];
 
+  /* 물건 좌표 — 자산 DB에 등록된 위경도(assets/coords.js). 없는 물건은 미확보로 둡니다. */
+  var CO = window.JKCM_COORDS || { rows: {} }, COMETA = CO.meta || {}, COR = CO.rows || {};
+
   var $ = function (s, r) { return (r || document).querySelector(s); };
   var view = $('#view');
   var esc = function (s) {
@@ -46,6 +49,14 @@
     { v: '미기재', f: function (a) { return a == null; } }
   ];
   PROPS.forEach(function (p) { p.qi = QTRS.indexOf(p.q); });
+  PROPS.forEach(function (p) {
+    var c = COR[p.id];
+    if (!c) return;
+    p.lat = c.lat; p.lng = c.lng; p.cg = c.g || '좌표 확인'; p.cp = c.p || ''; p.ca = c.a || '';
+    if (!p.where && c.a) p.where = c.a;
+  });
+  function coordN() { return PROPS.filter(function (p) { return p.lat && p.lng; }).length; }
+  function noCoordN() { return PROPS.length - coordN(); }
   var SEC_CLASS = { '오피스': 'off', '물류': 'log', '호텔': 'hot', '데이터센터': 'dc', '골프': 'golf' };
   var STAGE_LABEL = { tf: '티저·마케팅', rfp: 'RFP·입찰', ex: '우협', spa: '매매계약', done: '종결' };
   var ADVMAP = {};
@@ -118,7 +129,7 @@
       link('customers', '고객', amcCount() + SI.length) +
       link('market', '시장분석', (window.MarketAnalytics ? window.MarketAnalytics.counts().comps : 0)) +
       link('advisors', '자문사', ADV.length) +
-      link('map', '지도', PROPS.length) +
+      link('map', '지도', coordN()) +
       link('meeting', '회의', AG.length) +
       link('plan', '2027 사업계획', PLAN.length);
   }
@@ -141,6 +152,19 @@
     var t = String(s || '').split('/')[0].split(' · ')[0].trim();
     return t.length > 46 ? t.slice(0, 45) + '…' : t;
   }
+  function shortName(s, n) {
+    var t = String(s == null ? '' : s);
+    return t.length > n ? t.slice(0, n - 1) + '…' : t;
+  }
+  /* 시장분석 원본(같은 데이터 파일)에서 섹터별 최신 거래사례를 뽑습니다. */
+  function dashSectors() {
+    var d = window.JKCM_MKT_DASH || window.OAAB_MKT_DASH || {};
+    return d.sectors || {};
+  }
+  function topComps(key, n) {
+    var s = dashSectors()[key] || {};
+    return (s.comps || []).slice().sort(function (a, b) { return String(b.date || '').localeCompare(String(a.date || '')); }).slice(0, n || 2);
+  }
   /* 홈 시장 지표는 시장분석 탭과 같은 모듈·같은 원본에서 섹터별 최신값만 뽑습니다. */
   function marketCounts() {
     return window.MarketAnalytics ? window.MarketAnalytics.counts() : { sectors: 0, series: 0, comps: 0 };
@@ -157,8 +181,17 @@
       var items = (s.items || []).slice(0, 3);
       var head = '<div class="s"><i></i>' + esc(s.label) + '</div>';
       if (!items.length) {
-        return '<div class="tk na">' + head + '<div class="v">시장지표 원본 미확보</div>' +
-          '<div class="m">시계열 없음 · 거래사례 ' + nf.format(s.comps) + '건</div></div>';
+        /* 시계열이 없는 섹터(리테일·DC·골프)는 같은 원본의 거래사례 최신건으로 채웁니다. */
+        var cs = topComps(s.key, 2);
+        if (!cs.length) {
+          return '<div class="tk na">' + head + '<div class="v">지표·사례 원본 미확보</div>' +
+            '<div class="m">시계열 없음 · 거래사례 0건</div></div>';
+        }
+        return '<div class="tk">' + head + cs.map(function (c) {
+          return '<div class="kv"><span>' + esc(shortName(c.name, 16)) + (c.sub ? ' · ' + esc(shortName(c.sub, 10)) : '') + '</span>' +
+            '<b>' + (c.price ? nf.format(c.price) + '<small>억</small>' : '가격 미공개') + '</b>' +
+            '<em>' + esc(c.date || '') + '</em>' + (c.status ? '<u>' + esc(c.status) + '</u>' : '') + '</div>';
+        }).join('') + '<div class="m">시계열 없음 · 거래사례 ' + nf.format(s.comps) + '건 · ' + esc(srcShort(cs[0].src)) + '</div></div>';
       }
       return '<div class="tk">' + head + items.map(function (it) {
         return '<div class="kv"><span>' + esc(it.k) + (it.basis ? ' · ' + esc(it.basis) : '') + '</span>' +
@@ -172,7 +205,7 @@
     var pub = (MARKET || []).filter(function (m) { return m.items && m.items.length; }).map(function (m) {
       return m.sector + ' ' + m.items.map(function (it) { return it.k + ' ' + it.v; }).join('·');
     });
-    return '위 지표는 시장분석 탭과 같은 원본입니다. 호텔은 서울 전체 연간값만, 리테일·DC·골프는 시장지표 원본이 없어 거래사례만 둡니다(추정으로 채우지 않았습니다).' +
+    return '위 지표는 시장분석 탭과 같은 원본입니다. 리테일·데이터센터·골프는 시장 시계열(임대료·공실률·Cap) 원본이 없어 같은 원본의 최신 거래사례로 채웠습니다(추정으로 채우지 않았습니다).' +
       (pub.length ? ' 공개 교차확인 — ' + String(MARKET[0].src || '').replace(' 코리아', '') + ': ' + pub.join(' / ') + '.' : '');
   }
   function homeView() {
@@ -186,7 +219,7 @@
 
     /* 아티클 — 시장지표 바로 아래 */
     if (ART.length) {
-      h += '<div class="block"><h2>시장·딜 아티클 ' + ART.length + '건</h2><p class="hint">딜브릿지 공개 아티클 · ' + esc(META.articlesAsOf || '') + ' 기준</p><div class="arts">' +
+      h += '<div class="block"><h2>시장·딜 아티클 ' + ART.length + '건</h2><p class="hint">공개 아티클 · ' + esc(META.articlesAsOf || '') + ' 기준</p><div class="arts">' +
         ART.map(function (a) {
           return '<details class="art artx"><summary><span class="dt">' + esc(a.date || '') + '</span><span class="tt">' + esc(a.title) + '</span></summary><div class="artb">' +
             (a.summary ? '<div class="sm">' + esc(a.summary) + '</div>' : '') +
@@ -210,7 +243,7 @@
             '<td class="num">' + nf.format(s.done || 0) + '</td><td class="num"><b>' + nf.format(a.total) + '</b></td>' +
             '<td class="bar"><span class="barin"><i style="width:' + Math.round((a.live / mx) * 100) + '%"></i></span></td></tr>';
         }).join('') + '</tbody></table></div>' +
-        '<p class="footnote">출처 딜브릿지 자문사 딜 76건 · 2026-12-12 기준. 단계는 티저·마케팅 → RFP·입찰 → 우협 → 매매계약 → 종결 순서이고, 진행은 종결 전 단계 합계입니다.</p></div>';
+        '<p class="footnote">출처 자문사 딜 76건 · 2026-12-12 기준. 단계는 티저·마케팅 → RFP·입찰 → 우협 → 매매계약 → 종결 순서이고, 진행은 종결 전 단계 합계입니다.</p></div>';
     }
 
     h += '<p class="basis" style="margin-top:26px">기준 2026-12-13 · 통합 물건 DB · 2027 만기 물건 리스트 · 자문사 딜 76건 · DC 스크리닝 2026-11-23 · 씨오파트너 2026-12-12 · CM 공용폴더 담당자. 담당자는 이름·직급·부서·역할만 싣고 연락처는 넣지 않았습니다.' +
@@ -243,19 +276,19 @@
     tickerTimer = setInterval(tick, 3200);
   }
 
-  /* ── 시장분석 (딜브릿지 공통 모듈 — assets/market/) ── */
+  /* ── 시장분석 (공통 모듈 — assets/market/) ── */
   function marketView() {
     var M = window.MarketAnalytics;
     var meta = (M && M.meta) ? M.meta() : {};
     var c = marketCounts();
     var h = '<div class="phead"><div><h1>시장분석</h1>' +
       '<p class="lead">섹터별 시장 추이 — 권역별 공실률·평당 임대료·관리비·Cap rate·분기 거래규모와 거래사례 ' + nf.format(c.comps) +
-      '건입니다. 딜브릿지와 <b>같은 모듈·같은 데이터</b>로 그립니다. 딜브릿지 시장분석이 바뀌면 <code>scripts/sync_from_dealbridge.sh</code> 한 번으로 이 화면도 같이 바뀝니다.</p></div>' +
-      '<span class="sp"></span><div class="asof">기준 ' + esc(meta.asOf || '-') + '<br>딜브릿지 공통 모듈 ' + esc(M ? M.version : '-') + '</div></div>';
+      '건입니다. 시장분석 원본과 <b>같은 모듈·같은 데이터</b>로 그립니다. 원본이 바뀌면 <code>scripts/sync_market.sh</code> 한 번으로 이 화면도 같이 바뀝니다.</p></div>' +
+      '<span class="sp"></span><div class="asof">기준 ' + esc(meta.asOf || '-') + '<br>공통 모듈 ' + esc(M ? M.version : '-') + '</div></div>';
     h += '<p class="basis"><b>공개 원칙</b> 매도인·매수인 실명, Cap rate 개별값, 평당 임대료·NOC·렌트프리·대출금리는 이 화면에 넣지 않았습니다(권한자에게만 서버 경유로 내려가는 구조). 값이 없는 칸은 <b>미공개</b>이고 추정으로 채우지 않았습니다.</p>';
     if (M && M.source) {
-      h += '<p class="basis"><b>동기화</b> 딜브릿지 시장분석 원본 · 커밋 <code>' + esc(String(M.source.commit || '').slice(0, 7)) +
-        '</code> · 모듈 ' + esc(M.version) + ' (' + esc(M.schema) + ') — 이 화면은 손으로 고치지 않고 <code>scripts/sync_from_dealbridge.sh</code>로 받아옵니다.</p>';
+      h += '<p class="basis"><b>동기화</b> 시장분석 원본 · 커밋 <code>' + esc(String(M.source.commit || '').slice(0, 7)) +
+        '</code> · 모듈 ' + esc(M.version) + ' (' + esc(M.schema) + ') — 이 화면은 손으로 고치지 않고 <code>scripts/sync_market.sh</code>로 받아옵니다.</p>';
     }
     h += '<div class="mk-root" id="mkHost"></div>';
     view.innerHTML = h;
@@ -346,6 +379,11 @@
     var on = !!pinned('asset', id);
     return '<button type="button" class="pinbtn' + (on ? ' on' : '') + '" data-pin="' + esc(id) + '">' + (on ? '탭핑 해제' : '탭핑 지정') + '</button>';
   }
+  /* 물건 행에서 바로 지도로 — 좌표가 있는 건만 */
+  function mapBtn(p) {
+    if (!(p.lat && p.lng)) return '<span class="mut">좌표 없음</span>';
+    return '<button type="button" class="mapbtn" data-mapgo="' + esc(p.id) + '" title="지도에서 보기">지도</button>';
+  }
   function advNames(p) {
     if (p.advs && p.advs.length) return p.advs.map(function (a) { return ADVMAP[a] || a; }).join(' · ');
     if (p.stage) return STAGE_LABEL[p.stage] || p.stage;
@@ -361,7 +399,7 @@
         '<td class="num">' + (p.area ? num(p.area) : '-') + '</td>' +
         '<td class="num">' + (p.value ? num(p.value) : '-') + (p.basis ? ' <span class="kv-mini">' + esc(p.basis) + '</span>' : '') + '</td>' +
         '<td class="tx st">' + esc(p.status || '-') + '</td>' +
-        '<td class="pinc">' + pinBtn(p.id) + '</td></tr>';
+        '<td class="pinc">' + pinBtn(p.id) + '</td><td class="mapc">' + mapBtn(p) + '</td></tr>';
     }).join('');
   }
   function propCards(rows) {
@@ -371,14 +409,16 @@
         secTag(p.sec) + '</div>' +
         '<div class="l2">' + esc(p.zone) + ' · ' + esc(p.owner) + ' · 만기 ' + esc(p.mat || '미기재') + '</div>' +
         '<div class="l3">' + (p.area ? num(p.area) + '평 · ' : '') + (p.value ? num(p.value) + '억 · ' : '') + esc(p.status || '') +
-        ' ' + pinBtn(p.id) + '</div></div>';
+        ' ' + pinBtn(p.id) + ' ' + mapBtn(p) + '</div></div>';
     }).join('');
   }
-  var PROPS_HEAD = ['용도', '물건', '위치', '운용사', '만기', '면적(평)', '금액(억)', '상태', '탭핑'];
-  var PROPS_KEY = ['sec', 'name', 'where', 'owner', 'qi', 'area', 'value', 'status', ''];
+  var PROPS_HEAD = ['용도', '물건', '위치', '운용사', '만기', '면적(평)', '금액(억)', '상태', '탭핑', '지도'];
+  var PROPS_KEY = ['sec', 'name', 'where', 'owner', 'qi', 'area', 'value', 'status', '', ''];
   function propsHead(st) {
     return PROPS_HEAD.map(function (l, i) {
-      return i === PROPS_HEAD.length - 1 ? '<th class="pin">탭핑</th>' : th(PROPS_KEY[i], l, (i === 5 || i === 6) ? 'num' : '', st);
+      if (i === 8) return '<th class="pin">탭핑</th>';
+      if (i === 9) return '<th class="map">지도</th>';
+      return th(PROPS_KEY[i], l, (i === 5 || i === 6) ? 'num' : '', st);
     }).join('');
   }
 
@@ -569,22 +609,33 @@
     if (tab === 'si') { document.title = 'SI 고객 · JK 캐피탈마켓'; siView(custHead('SI 고객')); }
     else { document.title = 'AMC·담당자 · JK 캐피탈마켓'; ownersView(custHead('AMC·담당자')); }
   }
+  /* 담당자 구분 — 부서명으로 투자 PART / AM PART 를 나누고, 부서가 비어 있으면 미기재로 둠니다(추정하지 않음). */
   function partOf(c) {
-    var t = ((c.dept || '') + ' ' + (c.typ || ''));
-    if (/투자/.test(t)) return '투자 PART';
-    if (/자산운용|운용|AM|Fund|리츠/.test(t)) return 'AM PART';
-    return '기타';
+    var d = String(c.dept || '');
+    if (/자산관리|AM\s*(팀|파트|부문|본부)|KAM|운용관리|리츠사업|자산운용실|운용\d*팀|운용부문/.test(d)) return 'AM PART';
+    if (/투자|개발|CM|리얼에셋|대체투자|전략자산/.test(d)) return '투자 PART';
+    if (c.typ === 'REITs') return 'AM PART';
+    return '부서 미기재';
+  }
+  function maskMail(e) {
+    var s = String(e || '').trim();
+    var at = s.indexOf('@');
+    if (at < 1) return s;
+    return s.slice(0, Math.min(2, at)) + '•••' + s.slice(at);
   }
   function ctTablePart(list, ownerName) {
-    if (!list || !list.length) return '<p class="kv-note">담당자 미확보 — 확인되면 아래 양식으로 등록할 수 있습니다.</p>';
-    return ['투자 PART', 'AM PART', '기타'].map(function (part) {
+    if (!list || !list.length) return '<p class="kv-note">담당자 미확보 — 확인되는 대로 아래 양식으로 등록할 수 있습니다.</p>';
+    return ['투자 PART', 'AM PART', '부서 미기재'].map(function (part) {
       var rows = list.filter(function (c) { return partOf(c) === part; });
       if (!rows.length) return '';
       return '<h3>' + part + ' ' + rows.length + '명</h3><div class="tablewrap"><table class="fin"><thead><tr><th>이름</th><th>직급·직책</th><th>부서</th><th>이메일</th></tr></thead><tbody>' +
         rows.map(function (x) {
-          var em = x.email || (ST.contacts[ownerName + ':' + x.n] || {}).email || '';
+          var saved = (ST.contacts[ownerName + ':' + x.n] || {}).email || '';
+          var em = x.email || saved;
           return '<tr><td>' + esc(x.n) + '</td><td>' + esc(x.t || '-') + '</td><td>' + esc(x.dept || '-') + '</td><td>' +
-            (em ? '<a class="lnk" href="mailto:' + esc(em) + '">' + esc(em) + '</a>' : '<span class="mut">미확보</span>') + '</td></tr>';
+            (em ? '<a class="lnk" href="mailto:' + esc(em) + '">' + esc(em) + '</a>'
+              : (isTeam() ? '<span class="mut">미확보</span>'
+                : '<button class="btn sm" type="button" data-ctmail="' + esc(ownerName) + '" data-ctwho="' + esc(x.n) + '">메일 등록</button>')) + '</td></tr>';
         }).join('') + '</tbody></table></div>';
     }).join('');
   }
@@ -692,6 +743,23 @@
       }).join('') + '</div>';
     }
     h += '</div>';
+
+    /* 담당자 미확보 운용사 — 이름이라도 등록해 둘 곳을 한 번에 보여 줍니다. */
+    var noCt = rows.filter(function (o) { return !o.ctn; });
+    var noCtProps = noCt.reduce(function (a, o) { return a + o.cnt; }, 0);
+    if (noCt.length) {
+      h += '<details class="block" open><summary>담당자 미확보 운용사 ' + noCt.length + '곳 — 물건 ' + nf.format(noCtProps) + '건</summary>' +
+        '<p class="hint">마케팅리스트에 담당자가 없거나, 운용사명만 확인된 곳입니다. 행을 누르면 담당자·메일을 그 자리에서 등록할 수 있습니다.</p>' +
+        '<div class="tablewrap"><table><thead><tr><th>운용사</th><th>유형</th><th class="num">물건</th><th class="num">탭핑</th><th>만기 분기</th><th>지도</th></tr></thead><tbody>' +
+        noCt.map(function (o) {
+          var qs = QTRS.filter(function (q) { return o.q[q]; }).map(function (q) { return q.replace('2027 ', '') + ' ' + o.q[q]; }).join(' · ');
+          var np = o.items.filter(function (p) { return p.lat && p.lng; }).length;
+          return '<tr class="row" data-kind="owner" data-id="' + esc(o.n) + '"><td class="nm">' + esc(ownLabel(o.n)) + '</td><td>' + esc(o.type) + '</td>' +
+            '<td class="num">' + o.cnt + '</td><td class="num">' + (o.pin || '-') + '</td><td class="kv-mini">' + esc(qs || '-') + '</td>' +
+            '<td>' + (np ? '<a class="lnk" href="#/map/own/' + encodeURIComponent(o.n) + '">' + np + '건</a>' : '<span class="mut">좌표 없음</span>') + '</td></tr>';
+        }).join('') + '</tbody></table></div>' +
+        '<p class="footnote">운용사명마저 비어 있는 물건은 “운용사 미확인”으로 묶었습니다. 담당자 이름·직급·부서는 마케팅리스트 기준이고, 전화·직통은 싣지 않습니다(메일은 등록한 것만 표시).</p></details>';
+    }
 
     h += '<div class="tools"><input type="search" id="oq" placeholder="운용사·유형 검색" value="' + esc(st.q) + '">' +
       '<span class="sp"></span><span class="cnt">' + nf.format(list.length) + '곳</span></div>';
@@ -988,25 +1056,40 @@
 
     /* 사업계획 ①~⑦ */
     var SEC7 = [
-      ['① 회사소개·섹터별 전략 Material', ['p2']],
-      ['② 오피스 예상매물 사전검토 (신한L타워·오투타워)', ['p3']],
-      ['③ 물류 딜 예상매물 사전검토·수임 및 물류화주 TFT 출범', ['p4', 'p5']],
-      ['④ 호텔 딜 예상매물 사전검토·수임', ['p6']],
-      ['⑤ 데이터센터 딜 예상매물 사전검토·수임', ['p7']],
-      ['⑥ 진행 중 딜 10억 기준 진행', ['p9']],
-      ['⑦ 고객 초청세미나', ['p10']]
+      ['① 회사소개·섹터별 전략 Material', ['p2'], []],
+      ['② 오피스 예상매물 사전검토 (신한L타워·오투타워)', ['p3'], ['오피스']],
+      ['③ 물류 딜 예상매물 사전검토·수임 및 물류화주 TFT 출범', ['p4', 'p5'], ['물류']],
+      ['④ 호텔 딜 예상매물 사전검토·수임', ['p6'], ['호텔']],
+      ['⑤ 데이터센터 딜 예상매물 사전검토·수임', ['p7'], ['데이터센터']],
+      ['⑥ 진행 중 딜 10억 기준 진행', ['p9'], SECS.slice()],
+      ['⑦ 고객 초청세미나', ['p10'], []]
     ];
-    var logN = Object.keys(ST.log).reduce(function (a, k) { return a + (ST.log[k] || []).length; }, 0);
-    h += '<div class="grp"><h3>2027 사업계획 구성 ①~⑦</h3><div class="plan7">' + SEC7.map(function (sec, i) {
+    var logBySec = {};
+    Object.keys(ST.log).forEach(function (k) {
+      var i = k.indexOf(':'), kind = k.slice(0, i), id = k.slice(i + 1);
+      var sec = '기타';
+      if (kind === 'asset') { var p0 = PROPS.filter(function (x) { return x.id === id; })[0]; sec = p0 ? p0.sec : '기타'; }
+      else if (kind === 'si' || kind === 'co') sec = '고객';
+      else if (kind === 'owner') sec = '운용사';
+      logBySec[sec] = (logBySec[sec] || 0) + (ST.log[k] || []).length;
+    });
+    h += '<div class="grp"><h3>2027 사업계획 구성 ①~⑦</h3>' +
+      '<p class="hint">진척도는 그 블록의 과제 상태이고, 아래에 그 블록에 걸린 물건·탭핑·활동 기록을 다른 탭에서 그대로 가져와 붙였습니다.</p>' +
+      '<div class="plan7">' + SEC7.map(function (sec, i) {
       var tasks = PLAN.filter(function (p) { return sec[1].indexOf(p.id) >= 0; });
       var done = tasks.filter(function (p) { return statusOf('plan', p.id, p.status) === '진행중'; }).length;
       var pct = i === 5 ? Math.min(100, Math.round(feeSum / 10 * 100)) : (tasks.length ? Math.round(done / tasks.length * 100) : 0);
+      var props = sec[2].length ? PROPS.filter(function (p) { return sec[2].indexOf(p.sec) >= 0; }) : [];
+      var pins = props.filter(function (p) { return pinned('asset', p.id); });
+      var logs = sec[2].reduce(function (a, s) { return a + (logBySec[s] || 0); }, 0) + (i === 6 ? (logBySec['고객'] || 0) : 0);
       return '<div class="plan7row"><b>' + esc(sec[0]) + '</b>' +
         '<span class="barin wide"><i style="width:' + pct + '%"></i></span><span>' + pct + '%</span>' +
         '<span class="mt">' + tasks.map(function (p) {
           return esc(p.task) + ' (' + esc(statusOf('plan', p.id, p.status)) + (p.next ? ' · 다음: ' + esc(p.next) : '') + ')';
-        }).join('<br>') + (i === 5 ? '<br>예상 보수 ' + nf.format(feeSum) + '억원 / 10억원' : '') +
-        '<br>활동 기록 누적 ' + logN + '건 반영</span></div>';
+        }).join('<br>') +
+        (i === 5 ? '<br>예상 보수 ' + nf.format(feeSum) + '억원 / 10억원' : '') +
+        '<br>' + (sec[2].length ? '물건 ' + nf.format(props.length) + '건 · 탭핑 ' + nf.format(pins.length) + '건' : (i === 6 ? 'SI 고객 ' + nf.format(CNT.si || 0) + '개사' : '재료·과제 중심')) +
+        ' · 활동 기록 ' + nf.format(logs) + '건</span></div>';
     }).join('') + '</div></div>';
 
     h += '<div class="grp"><h3>실행 과제</h3><div class="tablewrap"><table class="plan"><thead><tr>' +
@@ -1087,6 +1170,20 @@
     if (!items || !items.length) return '<span class="mut">연결된 항목 없음</span>';
     return items.map(function (x) { return '<a class="lnk" href="#/' + (x.id && String(x.id).indexOf('si') === 0 ? 'co/' : 'asset/') + esc(x.id) + '">' + esc(x.name) + '</a>'; }).join(' · ');
   }
+  /* 기록 키("asset:off-015")를 화면에 읽히는 이름으로 — 회의 탭 날짜별 취합에 씁니다. */
+  function labelOf(k) {
+    var s = String(k || ''), i = s.indexOf(':');
+    var kind = i >= 0 ? s.slice(0, i) : s, id = i >= 0 ? s.slice(i + 1) : '';
+    if (kind === '회의') return s;
+    var map = { asset: '물건', log: '물건·용도지역', owner: '운용사', co: '기업', si: '기업', dc: '데이터센터' };
+    var nm = id;
+    if (kind === 'asset') { var p = PROPS.filter(function (x) { return x.id === id; })[0]; nm = p ? p.name : id; }
+    else if (kind === 'log') { var g = LOG.filter(function (x) { return x.id === id; })[0]; nm = g ? g.name : id; }
+    else if (kind === 'owner') { nm = ownLabel(id); }
+    else if (kind === 'si' || kind === 'co') { var c = SI.filter(function (x) { return x.id === id; })[0]; nm = c ? c.name : id; }
+    else if (kind === 'dc') { var x2 = DC.filter(function (x) { return x.id === id; })[0]; nm = x2 ? x2.name : id; }
+    return (map[kind] || kind) + ' · ' + nm;
+  }
   function meetingView(dayArg) {
     var day = dayArg || todayStr();
     var mins = mtgStore();
@@ -1148,10 +1245,17 @@
     });
     allRec.sort(function (a, b) { return String(b.date).localeCompare(String(a.date)); });
     if (allRec.length) {
-      h += '<div class="grp"><h3>전체 기록 — 날짜별 자동 취합 ' + allRec.length + '건</h3><div class="notes">' +
-        allRec.slice(0, 100).map(function (r) {
-          return '<div class="note-row"><div class="dt">' + esc(r.date) + '</div><div><b>' + esc(r.k) + '</b> ' + esc(r.memo || '') +
-            (r.next ? ' → ' + esc(r.next) : '') + '</div></div>';
+      var byDay = {};
+      allRec.forEach(function (r) { var d3 = r.date || '날짜 미기재'; (byDay[d3] = byDay[d3] || []).push(r); });
+      var dayKeys = Object.keys(byDay).sort().reverse();
+      h += '<div class="grp"><h3>전체 기록 — 날짜별 자동 취합 ' + allRec.length + '건 · ' + dayKeys.length + '일</h3>' +
+        '<p class="hint">물건·고객·운용사 화면에서 남긴 메모와 회의 탭에 적은 안건 기록을 날짜로 모아 보여 줍니다.</p>' +
+        '<div class="days">' + dayKeys.slice(0, 60).map(function (d3) {
+          var rs = byDay[d3];
+          return '<div class="day"><div class="dhead2"><b>' + esc(d3) + '</b><span>' + rs.length + '건</span></div>' +
+            rs.map(function (r) {
+              return '<div class="note-row"><div class="dt">' + esc(labelOf(r.k)) + '</div><div>' + esc(r.memo || '') + (r.next ? ' <b>→ ' + esc(r.next) + '</b>' : '') + '</div></div>';
+            }).join('') + '</div>';
         }).join('') + '</div></div>';
     }
     var days = Object.keys(mins).filter(function (d2) { return Object.keys(mins[d2]).length; }).sort().reverse();
@@ -1255,7 +1359,8 @@
       rows = [['유형', o.type], ['담당자', o.ctn ? o.ctn + '명' : '미확보'],
         ['보유·만기 물건', o.cnt + '건'], ['이번 탭핑', o.pin + '건'],
         ['만기 분기', QTRS.filter(function (q) { return o.q[q]; }).map(function (q) { return q + ' ' + o.q[q]; }).join(' · ') || '-']];
-      extra = '<div class="pinrow">' + (o.ctn ? '<span class="badge b-run">담당자 ' + o.ctn + '명</span>' : '<span class="badge b-priv">담당자 미확보</span>') + '</div>' +
+      extra = '<div class="pinrow">' + (o.ctn ? '<span class="badge b-run">담당자 ' + o.ctn + '명</span>' : '<span class="badge b-priv">담당자 미확보</span>') +
+        '<a class="lnk" href="#/map/own/' + encodeURIComponent(o.n) + '">이 운용사 물건 지도에서 보기 →</a></div>' +
         '<h3>컨택트 포인트 ' + o.ctn + '명 (투자/AM PART 구분)</h3>' + ctTablePart(o.cts, o.n) + contactFormHTML('owner', o.n) +
         '<p class="kv-note">출처 ' + esc((o.ct && (o.ct.ctsrc || CM.src)) || CM.src || '') + ' · 연락처는 싣지 않습니다.</p>' +
         '<h3>보유·만기 물건 ' + o.items.length + '건 — 자본구조·대출·매입가격</h3><div class="tablewrap"><table><thead><tr><th>용도</th><th>물건</th><th>만기</th><th class="num">매입가(억)</th><th>자본구조·대출</th><th>탭핑</th></tr></thead><tbody>' +
@@ -1371,42 +1476,91 @@
     searchBind('#advq', st, 'q', function () { advisorsView(selId); });
   }
 
-  /* ── 지도 ── */
-  var MAPST = { sec: 'ALL', q: '', sel: '' };
-  function mapView(selId) {
+  /* ── 지도 (카카오맵) ── */
+  var MAPST = { sec: 'ALL', q: '', sel: '', own: '' };
+  function mapView(selId, ownArg) {
     var st = MAPST;
     if (selId) st.sel = selId;
-    var list = PROPS.filter(function (p) {
+    if (ownArg !== undefined) st.own = ownArg || '';
+    var base = PROPS.filter(function (p) {
       if (st.sec !== 'ALL' && p.sec !== st.sec) return false;
+      if (st.own && p.owner !== st.own) return false;
       return pass(st.q, [p.name, p.where, p.region, p.owner]);
     });
-    var sel = PROPS.filter(function (p) { return p.id === st.sel; })[0] || list[0];
+    var list = base.filter(function (p) { return p.lat && p.lng; });
+    var missing = base.filter(function (p) { return !(p.lat && p.lng); });
+    var sel = PROPS.filter(function (p) { return p.id === st.sel; })[0] || list[0] || null;
     var q = sel ? ((sel.where || sel.region || '') + ' ' + sel.name) : '서울';
+    var ownList = {};
+    PROPS.forEach(function (p) { if (p.lat && p.lng) ownList[p.owner] = (ownList[p.owner] || 0) + 1; });
+    var ownKeys = Object.keys(ownList).sort(function (a, b) { return ownList[b] - ownList[a] || col.compare(a, b); });
+    var grade = {};
+    list.forEach(function (p) { grade[p.cg] = (grade[p.cg] || 0) + 1; });
+
     var h = '<div class="phead"><div><h1>지도</h1>' +
-      '<p class="lead">물건을 누르면 지도가 그 위치로 이동합니다. 고객 탭 물건에서도 이 지도로 넘어올 수 있습니다.</p></div>' +
-      '<span class="sp"></span><div class="asof">물건 ' + nf.format(PROPS.length) + '건<br>위치 표기 기준</div></div>';
+      '<p class="lead">물건을 지도에서 바로 봅니다. 왼쪽 목록이나 마커를 누르면 그 자리로 이동하고, 물건 상세·카카오맵으로 이어집니다.</p></div>' +
+      '<span class="sp"></span><div class="asof">기준 ' + esc(COMETA.asOf || META.asof || '-') + '<br>좌표 ' + nf.format(coordN()) + '건 · 미확보 ' + nf.format(noCoordN()) + '건</div></div>';
     h += '<div class="tools"><div class="chips">' +
       [{ v: 'ALL', label: '전체' }].concat(SECS.map(function (x) { return { v: x, label: x }; })).map(function (c) {
         return '<button type="button" class="chip' + (st.sec === c.v ? ' on' : '') + '" data-mapsec="' + esc(c.v) + '">' + esc(c.label) + '</button>';
-      }).join('') + '</div><input type="search" id="mapq" placeholder="물건명·위치·운용사 검색" value="' + esc(st.q) + '">' +
-      '<span class="cnt">' + nf.format(list.length) + '건</span></div>';
-    h += '<div class="mapgrid"><div class="maplist">' + list.slice(0, 200).map(function (p) {
+      }).join('') + '</div>' +
+      '<select id="mapOwn"><option value="">운용사 전체</option>' + ownKeys.map(function (k) {
+        return '<option value="' + esc(k) + '"' + (st.own === k ? ' selected' : '') + '>' + esc(ownLabel(k)) + ' (' + ownList[k] + ')</option>';
+      }).join('') + '</select>' +
+      '<input type="search" id="mapq" placeholder="물건명·위치·운용사 검색" value="' + esc(st.q) + '">' +
+      '<span class="cnt">지도 ' + nf.format(list.length) + '건' + (missing.length ? ' · 좌표 미확보 ' + nf.format(missing.length) + '건' : '') + '</span></div>';
+    if (st.own) h += '<div class="tools"><span class="cnt">운용사 <b>' + esc(ownLabel(st.own)) + '</b> 물건만 보고 있습니다.</span><button class="btn sm" type="button" id="mapOwnClear">전체 운용사</button></div>';
+
+    h += '<div class="mapgrid"><div class="maplist">' + list.slice(0, 300).map(function (p) {
       return '<button type="button" class="maprow' + (sel && p.id === sel.id ? ' on' : '') + '" data-mapsel="' + esc(p.id) + '">' +
-        secTag(p.sec) + '<span class="nm">' + esc(p.name) + '</span><span class="mt">' + esc(p.where || p.region || '-') + ' · ' + esc(p.owner) + '</span></button>';
-    }).join('') + '</div><div class="mapbox">' +
+        secTag(p.sec) + '<span class="nm">' + esc(p.name) + '</span><span class="mt">' + esc(p.where || p.region || '-') + ' · ' + esc(p.owner) + '</span>' +
+        '<span class="cg">' + esc(p.cg) + '</span></button>';
+    }).join('') + (missing.length ? missing.map(function (p) {
+      return '<button type="button" class="maprow no" data-mapsel="' + esc(p.id) + '">' +
+        secTag(p.sec) + '<span class="nm">' + esc(p.name) + '</span><span class="mt">' + esc(p.where || p.region || '-') + ' · ' + esc(p.owner) + '</span>' +
+        '<span class="cg no">좌표 미확보</span></button>';
+    }).join('') : '') + '</div><div class="mapbox">' +
       (sel ? '<div class="maphead"><b>' + esc(sel.name) + '</b><span>' + esc(sel.where || sel.region || '-') + '</span>' +
-        '<a class="lnk" href="#/asset/' + esc(sel.id) + '">물건 상세</a>' +
+        '<span class="cgh">좌표 ' + esc(sel.cg || '미확보') + (sel.cp ? ' (' + esc(sel.cp) + ')' : '') + '</span>' +
+        '<a class="lnk" href="#/asset/' + esc(sel.id) + '">물건 상세 →</a>' +
         '<a class="lnk" target="_blank" rel="noopener" href="https://map.kakao.com/?q=' + encodeURIComponent(q) + '">카카오맵에서 보기 →</a></div>' : '') +
-      '<iframe title="지도" loading="lazy" src="https://maps.google.com/maps?q=' + encodeURIComponent(q) + '&z=14&output=embed"></iframe>' +
-      '<p class="kv-note">좌표 데이터가 없어 위치 표기(주소·지역)로 지도를 엽니다. 정확한 필지 경계는 카카오맵에서 확인하세요.</p>' +
+      '<div class="kmap" id="kmap"><div class="kmap-load">지도를 불러오는 중입니다…</div></div>' +
+      '<div class="kmapbar"><div class="lg">' + SECS.map(function (s) {
+        return '<span><i style="background:' + ((window.JKMap && JKMap.colors[s]) || '#0f4c81') + '"></i>' + esc(s) + ' ' + nf.format(list.filter(function (p) { return p.sec === s; }).length) + '</span>';
+      }).join('') + '</div><span class="kmap-cap"></span></div>' +
+      '<p class="kv-note">마커는 자산 DB에 등록된 좌표에 찍습니다. 좌표 등급은 ' + Object.keys(grade).sort(function (a, b) { return grade[b] - grade[a]; }).map(function (k) { return esc(k) + ' ' + grade[k]; }).join(' · ') +
+      '입니다. 같은 자리에 여러 건이 있으면 숫자로 묶어 보여 줍니다. 좌표 미확보 ' + nf.format(missing.length) + '건은 목록 아래쪽에 회색으로 두었습니다.</p>' +
       '</div></div>';
+    if (missing.length) {
+      h += '<details class="block"><summary>좌표 미확보 ' + missing.length + '건 — 주소만 확인된 물건</summary>' +
+        '<p class="hint">주소·지번으로 위치를 확인할 수 있지만 자산 DB에 좌표가 없습니다. 추정 좌표를 넣지 않았습니다.</p>' +
+        '<div class="tablewrap"><table><thead><tr><th>용도</th><th>물건</th><th>위치</th><th>운용사</th><th>이유</th></tr></thead><tbody>' +
+        missing.map(function (p) {
+          return '<tr class="row" data-kind="asset" data-id="' + esc(p.id) + '"><td>' + secTag(p.sec) + '</td><td class="nm">' + esc(p.name) + '</td>' +
+            '<td class="tx">' + esc(p.where || p.region || '-') + '</td><td>' + esc(p.owner) + '</td><td class="tx">' +
+            esc(/2개|3곳|3개동|포트폴리오|일대|외 \d/.test(p.name) ? '여러 자산 묶음 — 대표 좌표 없음' : '좌표 미등록') + '</td></tr>';
+        }).join('') + '</tbody></table></div></details>';
+    }
     view.innerHTML = h;
+    var host = $('#kmap');
+    if (host && window.JKMap) {
+      window.JKMap.render(host, {
+        items: list, selectedId: sel && sel.lat ? sel.id : '',
+        onSelect: function (id) { st.sel = id; mapView(); }
+      });
+    } else if (host) {
+      host.innerHTML = '<div class="kmap-fail"><b>지도 모듈을 불러오지 못했습니다.</b><span>목록·물건 상세는 그대로 쓸 수 있습니다.</span></div>';
+    }
     document.querySelectorAll('[data-mapsec]').forEach(function (b) {
       b.addEventListener('click', function () { st.sec = b.getAttribute('data-mapsec'); mapView(); });
     });
     document.querySelectorAll('[data-mapsel]').forEach(function (b) {
       b.addEventListener('click', function () { st.sel = b.getAttribute('data-mapsel'); mapView(); });
     });
+    var os = $('#mapOwn');
+    if (os) os.addEventListener('change', function () { st.own = os.value; mapView(); });
+    var oc = $('#mapOwnClear');
+    if (oc) oc.addEventListener('click', function () { st.own = ''; mapView(); });
     searchBind('#mapq', st, 'q', function () { mapView(); });
   }
   /* ── 라우팅 ── */
@@ -1428,7 +1582,11 @@
     else if (parts[0] === 'si') { customersView('si'); }
     else if (cur === 'customers') { customersView(parts[1]); }
     else if (cur === 'advisors') { document.title = '자문사 · JK 캐피탈마켓'; advisorsView(parts[1]); }
-    else if (cur === 'map') { document.title = '지도 · JK 캐피탈마켓'; mapView(parts[1]); }
+    else if (cur === 'map') {
+      document.title = '지도 · JK 캐피탈마켓';
+      if (parts[1] === 'own' && parts[2]) mapView('', decodeURIComponent(parts[2]));
+      else mapView(parts[1]);
+    }
     else if (cur === 'hotel') { document.title = '호텔 · JK 캐피탈마켓'; hotelView(); }
     else if (cur === 'market') { document.title = '시장분석 · JK 캐피탈마켓'; marketView(); }
     else if (cur === 'owners') { document.title = 'AMC·담당자 · JK 캐피탈마켓'; ownersView(); }
@@ -1447,6 +1605,12 @@
     window.addEventListener('hashchange', route);
     document.body.addEventListener('click', function (e) {
       if (e.target.closest('[data-close]')) { closeDrawer(); return; }
+      var mg = e.target.closest('[data-mapgo]');
+      if (mg) {
+        e.preventDefault(); e.stopPropagation();
+        location.hash = '#/map/' + mg.getAttribute('data-mapgo');
+        return;
+      }
       var pb = e.target.closest('[data-pin]');
       if (pb) {
         e.preventDefault(); e.stopPropagation();
@@ -1458,6 +1622,18 @@
         route();
         window.scrollTo(0, y);
         if (cur) openDrawer(cur.kind, cur.id);
+        return;
+      }
+      var cm2 = e.target.closest('[data-ctmail]');
+      if (cm2) {
+        e.preventDefault(); e.stopPropagation();
+        var ow = cm2.getAttribute('data-ctmail'), who = cm2.getAttribute('data-ctwho');
+        var addr = window.prompt(esc(who) + ' 님의 회사 메일 주소', '');
+        if (!addr || !addr.trim()) return;
+        ST.contacts[ow + ':' + who] = ST.contacts[ow + ':' + who] || {};
+        ST.contacts[ow + ':' + who].email = addr.trim();
+        save();
+        if (currentDrawer) openDrawer(currentDrawer.kind, currentDrawer.id);
         return;
       }
       var cf = e.target.closest('[data-cf]');

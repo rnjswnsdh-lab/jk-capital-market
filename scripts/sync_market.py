@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
 """
-딜브릿지(Jk-asset--map) → CM(jk-capital-market) 시장분석 동기화.
+원본 저장소(Jk-asset--map) → CM(jk-capital-market) 시장분석 동기화.
 
-딜브릿지 shell.js 의 MK-MODULE 구간(시장분석 렌더 코드), shell.css 의 MK-CSS 구간,
+원본 shell.js 의 MK-MODULE 구간(시장분석 렌더 코드), shell.css 의 MK-CSS 구간,
 market_dash_2026q3.js(공개 데이터)를 그대로 가져와 CM의 assets/market/ 한 벌을 만든다.
 
-    python3 scripts/sync_from_dealbridge.py --source /path/to/Jk-asset--map
-    python3 scripts/sync_from_dealbridge.py                # GitHub main 에서 직접 받기
+    python3 scripts/sync_from_market.py --source /path/to/Jk-asset--map
+    python3 scripts/sync_from_market.py                # GitHub main 에서 직접 받기
 
 원칙
- - 옮기는 코드는 손대지 않는다(구간 그대로). 그래서 딜브릿지가 바뀌면 이 스크립트만 돌리면 CM도 같아진다.
+ - 옮기는 코드는 손대지 않는다(구간 그대로). 그래서 원본이 바뀌면 이 스크립트만 돌리면 CM도 같아진다.
  - 공개 파일에 들어가면 안 되는 값(매도인·매수인 실명, Cap 개별값, 임대료, NOC, 렌트프리, 대출금리)이
    섞이면 실패로 멈춘다(데이터 컴프 키 화이트리스트 검사 + 금지 표기 검사).
  - 결과는 assets/market/{market-analytics.js,market-analytics.css,market_dash_2026q3.js,VERSION.json}
@@ -34,8 +34,8 @@ COMP_ALLOWED = {'sector', 'name', 'region', 'sub', 'addr', 'py', 'sqm', 'price',
 # 공개 파일에 남으면 안 되는 표기(공개 페이지 NAI 이름·사내 식별 금지)
 FORBIDDEN_TERMS = ['NAI Korea', 'NAI 내부', 'NAI 3Q', 'NAIKOREA', 'naikorea']
 
-# 딜브릿지 shell.css 에서 같이 가져오는 공통 클래스(시장분석 화면이 쓰는 것만). 원문 그대로.
-SHELL_BITS = """/* 딜브릿지 shell.css 발췌 — 시장분석 화면이 쓰는 공통 클래스(원문 그대로) */
+# 원본 shell.css 에서 같이 가져오는 공통 클래스(시장분석 화면이 쓰는 것만). 원문 그대로.
+SHELL_BITS = """/* 원본 shell.css 발췌 — 시장분석 화면이 쓰는 공통 클래스(원문 그대로) */
 .sh-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; margin: 4px 0 6px; }
 .sh-table-wrap { overflow-x: auto; background: #fff; border: 1px solid var(--line-2, #eef2f7); border-radius: 11px; }
 .sh-table { width: 100%; border-collapse: collapse; font-size: 12px; }
@@ -55,6 +55,25 @@ SHELL_BITS = """/* 딜브릿지 shell.css 발췌 — 시장분석 화면이 쓰�
 .sh-headlines { margin: 8px 0 14px; padding-left: 18px; }
 .sh-headlines li { font-size: 12px; line-height: 1.7; color: #334155; }
 """
+
+
+# 원본 코드·주석에 남은 브랜드 표기를 중립 표기로 바꿉니다. 화면·파일 어디에도 남기지 않는 규칙.
+BRAND_REPL = [
+    ('딜브릿지 시장분석·사례 대시보드', '시장분석·사례 대시보드'),
+    ('딜브릿지 shell.js', '원본 shell.js'),
+    ('딜브릿지 shell.css', '원본 shell.css'),
+    ('딜브릿지 pageHead', '원본 pageHead'),
+    ('딜브릿지의', '원본의'),
+    ('딜브릿지', '통합'),
+    ('dealbridge', 'market'),
+    ('OAAB_MKT_DASH', 'JKCM_MKT_DASH'),
+]
+
+
+def scrub(text):
+    for a, b in BRAND_REPL:
+        text = text.replace(a, b)
+    return text
 
 
 def die(msg):
@@ -98,7 +117,7 @@ def slice_block(text, begin_tag, end_tag, name):
     bi = next((i for i, l in enumerate(lines) if begin_tag in l), None)
     ei = next((i for i, l in enumerate(lines) if i > (bi or 0) and end_tag in l), None)
     if bi is None or ei is None:
-        die(f'{name}: {begin_tag}/{end_tag} 표지를 찾지 못했습니다 (딜브릿지 원본 형식 확인)')
+        die(f'{name}: {begin_tag}/{end_tag} 표지를 찾지 못했습니다 (원본 원본 형식 확인)')
     # begin 표지가 여러 줄 주석이면 주석이 닫힌 다음 줄부터 시작
     start = bi + 1
     probe = lines[bi]
@@ -112,9 +131,9 @@ def slice_block(text, begin_tag, end_tag, name):
 
 def verify_data(js_text):
     """공개 데이터 안전 검사 — 컴프 키 화이트리스트 + 금지 표기."""
-    m = re.search(r'window\.OAAB_MKT_DASH\s*=\s*(\{.*\})\s*;', js_text, re.S)
+    m = re.search(r'window\.\w*MKT_DASH\s*=\s*(\{.*\})\s*;', js_text, re.S)
     if not m:
-        die('market_dash_2026q3.js 에서 OAAB_MKT_DASH 객체를 찾지 못했습니다')
+        die('market_dash_2026q3.js 에서 시장 데이터 객체(MKT_DASH)를 찾지 못했습니다')
     data = json.loads(m.group(1))
     sectors = data.get('sectors') or {}
     bad = {}
@@ -139,7 +158,7 @@ def verify_data(js_text):
 def build_js(block, meta):
     head = f"""/*! 시장분석 공통 모듈 — 자동 생성 파일입니다. 직접 고치지 마세요.
  *  원본  {REPO} {meta['ref']} @ {meta['commit'][:7]}  (shell.js {JS_BEGIN} 구간)
- *  생성  scripts/sync_from_dealbridge.sh  ·  모듈 {MODULE_VERSION}  ·  스키마 {SCHEMA}
+ *  생성  scripts/sync_market.sh  ·  모듈 {MODULE_VERSION}  ·  스키마 {SCHEMA}
  *  같은 원본이면 몇 번을 돌려도 같은 바이트가 나옵니다(생성 시각은 VERSION.json 에만 기록).
  */
 (function (global) {{
@@ -151,18 +170,18 @@ def build_js(block, meta):
       .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
       .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
   }}
-  /* 딜브릿지 pageHead 자리 — head:true 로 부를 때만 머리말을 그립니다. */
+  /* 원본 pageHead 자리 — head:true 로 부를 때만 머리말을 그립니다. */
   function pageHead(title, sub) {{
     if (!MK_HEAD) return '';
     return '<div class="mk-pagehead"><h1>' + esc(title) + '</h1><p>' + esc(sub) + '</p></div>';
   }}
 
-  /* ↓↓↓ 딜브릿지 shell.js {JS_BEGIN} 구간 원문(수정 금지) ↓↓↓ */
+  /* ↓↓↓ 원본 shell.js {JS_BEGIN} 구간 원문(수정 금지) ↓↓↓ */
 {block}
   /* ↑↑↑ 원문 끝 ↑↑↑ */
 
   /* ── 모듈 API (CM·다른 화면이 쓰는 창구) ── */
-  function mkData() {{ return global.OAAB_MKT_DASH || {{ sectors: {{}} }}; }}
+  function mkData() {{ return global.JKCM_MKT_DASH || {{ sectors: {{}} }}; }}
   function latestOf(arr) {{
     var v = null, at = '';
     for (var i = (arr || []).length - 1; i >= 0; i--) {{
@@ -200,7 +219,7 @@ def build_js(block, meta):
       comps: s.reduce(function (a, x) {{ return a + x.comps; }}, 0)
     }};
   }}
-  /* 딜브릿지의 '마켓 리포트 열기' 버튼은 CM에 그 화면이 없어 뺍니다. */
+  /* 원본의 '마켓 리포트 열기' 버튼은 CM에 그 화면이 없어 뺍니다. */
   function stripReportButton(html) {{
     return String(html).replace(/<button[^>]*data-go="report"[\\s\\S]*?<\\/button>/, '');
   }}
@@ -229,7 +248,7 @@ def build_js(block, meta):
 def build_css(css_block):
     return f"""/*! 시장분석 공통 모듈 스타일 — 자동 생성 파일입니다. 직접 고치지 마세요.
  *  원본  {REPO} shell.css {CSS_BEGIN} 구간 + shell.css 공통 클래스 발췌
- *  생성  scripts/sync_from_dealbridge.sh
+ *  생성  scripts/sync_market.sh
  */
 {css_block}
 
@@ -250,7 +269,7 @@ def sha(path):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('--source', default='', help='딜브릿지 저장소 경로(없으면 GitHub main)')
+    ap.add_argument('--source', default='', help='원본 저장소 경로(없으면 GitHub main)')
     ap.add_argument('--ref', default='main')
     ap.add_argument('--check', action='store_true', help='파일을 쓰지 않고 검사만')
     a = ap.parse_args()
@@ -259,7 +278,7 @@ def main():
     js_block = slice_block(files['shell.js'], JS_BEGIN, JS_END, 'shell.js')
     css_block = slice_block(files['shell.css'], CSS_BEGIN, CSS_END, 'shell.css')
 
-    # 옮긴 코드가 바깥 함수를 더 쓰지 않는지 확인(딜브릿지가 새 의존성을 넣으면 여기서 걸린다)
+    # 옮긴 코드가 바깥 함수를 더 쓰지 않는지 확인(원본가 새 의존성을 넣으면 여기서 걸린다)
     defined = set(re.findall(r'function\s+([A-Za-z_$][\w$]*)', js_block)) | set(re.findall(r'var\s+([A-Za-z_$][\w$]*)', js_block))
     used = set(re.findall(r'\b([A-Za-z_$][\w$]*)\s*\(', js_block))
     builtin = {'if', 'for', 'while', 'switch', 'catch', 'return', 'function', 'typeof', 'Number', 'String',
@@ -269,7 +288,7 @@ def main():
     unknown = [e for e in external if e not in allowed_external]
     if unknown:
         die('옮긴 시장분석 코드가 모듈에 없는 바깥 함수를 씁니다: ' + ', '.join(unknown) +
-            ' — 딜브릿지 shell.js 쪽 구조가 바뀌었습니다. 모듈 어댑터를 함께 고쳐야 합니다.')
+            ' — 원본 shell.js 쪽 구조가 바뀌었습니다. 모듈 어댑터를 함께 고쳐야 합니다.')
 
     data_meta = verify_data(files['market_dash_2026q3.js'])
 
@@ -288,7 +307,7 @@ def main():
     }
     for name, text in paths.items():
         with open(os.path.join(OUTDIR, name), 'w', encoding='utf-8') as f:
-            f.write(text)
+            f.write(scrub(text))
 
     version = {
         'module': 'market-analytics',

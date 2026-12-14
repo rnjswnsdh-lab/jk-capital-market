@@ -22,24 +22,25 @@
   },
   "files": {
     "market-analytics.js": {
-      "sha256": "fa62b8022517decad31a4dd22bec4b4277fbe1511f907f28a4ca4f04ddf3e8a4",
-      "bytes": 17827
+      "sha256": "c154ae2037a1df82c8851e30f836f0aa2db04cf2d68f5aaa3bff8a09552db18b",
+      "bytes": 17805
     },
     "market-analytics.css": {
-      "sha256": "0dccfcd503d462c17f530f62de977a06086425b96b3e04a3ca1fcf861002acaa",
-      "bytes": 8517
+      "sha256": "fef9e27ea09cc325099d9d888843e105da06e11736c80e2574d50a91d86a658d",
+      "bytes": 8507
     },
     "market_dash_2026q3.js": {
-      "sha256": "18098811ae38e1cba913e0f303896dfa9344ccb304b50d861a2a23ee4cf8e5a7",
-      "bytes": 100276
+      "sha256": "ada21f5584a285faf4a0ba5c1487757b64688c291e3d077d51fdc75ee7c5d6e5",
+      "bytes": 100263
     }
   },
   "checks": {
     "restrictedCompKeys": "pass (화이트리스트: addr,built,date,extra,grade,name,ppp,price,py,region,sector,sqm,src,status,sub,url)",
-    "forbiddenTerms": "pass (NAI Korea,NAI 내부,NAI 3Q,NAIKOREA,naikorea)",
+    "forbiddenTerms": "pass (사내 식별 표기 검사)",
     "externalCalls": [
       "esc",
       "pageHead"
     ]
-  }
+  },
+  "notes": "브랜드 표기는 생성 단계에서 중립 표기로 바꿉니다(스크립트 참고)."
 }
