@@ -447,6 +447,7 @@
     });
     return out;
   }
+  var MAT_LEGEND = '만기 표기 범례 — H1 = 상반기 · H2 = 하반기 · (E) = 추정(원문에 연도가 없어 앞 연도 기준으로 풀어 쓴 값) · 경과 = 만기 지난 건';
   function matYear(p) {
     var t = String(p.mat || '') + ' ' + String(p.matType || '');
     if (!t.trim()) return '미기재';
