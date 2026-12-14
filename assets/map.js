@@ -11,7 +11,7 @@ window.JKMap = (function () {
   var st = {
     ready: false, loading: null, err: '', el: null,
     map: null, clusterer: null, marks: [], idx: {}, overlay: null,
-    items: [], sel: '', onSelect: null,
+    items: [], sel: '', onSelect: null, fit: false,
     view: { lat: CENTER.lat, lng: CENTER.lng, level: 8 }
   };
   var imgCache = {};
@@ -151,10 +151,11 @@ window.JKMap = (function () {
       st.view = { lat: Number(selItem.lat), lng: Number(selItem.lng), level: 4 };
       var mm = st.idx[selItem.id];
       if (mm) showOverlay(mm, selItem, (mm.__items || []).length, (mm.__items || []).length > 1);
-    } else if (g.keys.length) {
+    } else if (st.fit && g.keys.length) {
       var b = new kakao.maps.LatLngBounds();
       g.keys.forEach(function (k) { b.extend(new kakao.maps.LatLng(Number(g.map[k][0].lat), Number(g.map[k][0].lng))); });
       st.map.setBounds(b);
+      st.fit = false;
       setTimeout(function () { try { st.view = { lat: st.map.getCenter().getLat(), lng: st.map.getCenter().getLng(), level: st.map.getLevel() }; } catch (e) {} }, 0);
     }
     if (st.el) {
@@ -200,6 +201,7 @@ window.JKMap = (function () {
       st.items = (opts.items || []).filter(function (p) { return p.lat && p.lng; });
       st.sel = opts.selectedId || '';
       st.onSelect = opts.onSelect || null;
+      if (opts.fit) st.fit = true;
       if (!KEY) { failBox(el, '지도 키가 설정되지 않았습니다.'); return; }
       loadSDK().then(function () {
         try { make(el); draw(); }
@@ -208,6 +210,8 @@ window.JKMap = (function () {
         failDetail().then(function (d) { failBox(el, d || String((e && e.message) || e)); });
       });
     },
+    /* 전체 보기 — 이 화면에 걸린 마커가 모두 들어오게 맞춥니다. */
+    fit: function () { st.fit = true; st.sel = ''; if (st.map) draw(); },
     focus: function (id) {
       st.sel = id;
       if (st.map) draw();

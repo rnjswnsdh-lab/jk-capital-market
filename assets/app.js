@@ -1477,7 +1477,7 @@
   }
 
   /* ── 지도 (카카오맵) ── */
-  var MAPST = { sec: 'ALL', q: '', sel: '', own: '' };
+  var MAPST = { sec: 'ALL', q: '', sel: '', own: '', fitNext: false };
   function mapView(selId, ownArg) {
     var st = MAPST;
     var explicit = !!selId;
@@ -1528,7 +1528,7 @@
       '<div class="kmap" id="kmap"><div class="kmap-load">지도를 불러오는 중입니다…</div></div>' +
       '<div class="kmapbar"><div class="lg">' + SECS.map(function (s) {
         return '<span><i style="background:' + ((window.JKMap && JKMap.colors[s]) || '#0f4c81') + '"></i>' + esc(s) + ' ' + nf.format(list.filter(function (p) { return p.sec === s; }).length) + '</span>';
-      }).join('') + '</div><span class="kmap-cap"></span></div>' +
+      }).join('') + '</div><span class="kmap-cap"></span><button class="btn sm" type="button" id="mapFit">전체 보기</button></div>' +
       '<p class="kv-note">마커는 자산 DB에 등록된 좌표에 찍습니다. 좌표 등급은 ' + Object.keys(grade).sort(function (a, b) { return grade[b] - grade[a]; }).map(function (k) { return esc(k) + ' ' + grade[k]; }).join(' · ') +
       '입니다. 같은 자리에 여러 건이 있으면 숫자로 묶어 보여 줍니다. 좌표 미확보 ' + nf.format(missing.length) + '건은 목록 아래쪽에 회색으로 두었습니다.</p>' +
       '</div></div>';
@@ -1544,25 +1544,28 @@
     }
     view.innerHTML = h;
     var host = $('#kmap');
+    var fitNow = !!st.fitNext; st.fitNext = false;
     if (host && window.JKMap) {
       window.JKMap.render(host, {
-        items: list, selectedId: explicit && sel && sel.lat ? sel.id : '',
+        items: list, selectedId: explicit && sel && sel.lat ? sel.id : '', fit: fitNow,
         onSelect: function (id) { st.sel = id; mapView(id); }
       });
     } else if (host) {
       host.innerHTML = '<div class="kmap-fail"><b>지도 모듈을 불러오지 못했습니다.</b><span>목록·물건 상세는 그대로 쓸 수 있습니다.</span></div>';
     }
     document.querySelectorAll('[data-mapsec]').forEach(function (b) {
-      b.addEventListener('click', function () { st.sec = b.getAttribute('data-mapsec'); mapView(); });
+      b.addEventListener('click', function () { st.sec = b.getAttribute('data-mapsec'); st.fitNext = true; mapView(); });
     });
     document.querySelectorAll('[data-mapsel]').forEach(function (b) {
       b.addEventListener('click', function () { var id = b.getAttribute('data-mapsel'); st.sel = id; mapView(id); });
     });
     var os = $('#mapOwn');
-    if (os) os.addEventListener('change', function () { st.own = os.value; mapView(); });
+    if (os) os.addEventListener('change', function () { st.own = os.value; st.fitNext = true; mapView(); });
     var oc = $('#mapOwnClear');
-    if (oc) oc.addEventListener('click', function () { st.own = ''; mapView(); });
-    searchBind('#mapq', st, 'q', function () { mapView(); });
+    if (oc) oc.addEventListener('click', function () { st.own = ''; st.fitNext = true; mapView(); });
+    var fb = $('#mapFit');
+    if (fb) fb.addEventListener('click', function () { if (window.JKMap) window.JKMap.fit(); });
+    searchBind('#mapq', st, 'q', function () { st.fitNext = true; mapView(); });
   }
   /* ── 라우팅 ── */
   function route() {
