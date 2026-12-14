@@ -2188,7 +2188,7 @@
     /* 판단 층 — 딜브릿지 cm2027 과 같은 값 */
     h += '<div class="dsec"><h3>② 판단 <span class="sub2">회의에서 정하는 값 · 이 브라우저에 저장</span></h3>' +
       '<div class="chips">' + [['go', '수임 추진'], ['review', '검토'], ['me', '내가 할 가능성 있음'], ['pass', '패스'], ['none', '미정']].map(function (s) {
-        var on = (ST.judge[p.id] || 'none') === s[0];
+        var on = ((ST.judge || {})[p.id] || 'none') === s[0];
         return '<button type="button" class="chip' + (on ? ' on' : '') + '" data-judge="' + esc(p.id) + '|' + s[0] + '">' + esc(s[1]) + '</button>';
       }).join('') + '</div>' +
       '<p class="kv-note">상태를 정하고 아래 기록에 근거를 남기면 회의 탭·운용사 카드에 함께 뜹니다. 딜브릿지가 시트에 남긴 값(CM·상태·CM·메모)이 있으면 여기에 표시합니다' +
