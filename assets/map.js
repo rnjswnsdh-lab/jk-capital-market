@@ -150,7 +150,8 @@ window.JKMap = (function () {
       st.map.setLevel(4);
       st.view = { lat: Number(selItem.lat), lng: Number(selItem.lng), level: 4 };
       var mm = st.idx[selItem.id];
-      if (mm) showOverlay(mm, selItem, (mm.__items || []).length, (mm.__items || []).length > 1);
+      /* 지도 화면은 오른쪽(또는 아래) 짧은 카드가 같은 내용을 보여 줍니다. 말풍선은 카드가 없을 때만. */
+      if (mm && !st.onSelect) showOverlay(mm, selItem, (mm.__items || []).length, (mm.__items || []).length > 1);
     } else if (st.fit && g.keys.length) {
       var b = new kakao.maps.LatLngBounds();
       g.keys.forEach(function (k) { b.extend(new kakao.maps.LatLng(Number(g.map[k][0].lat), Number(g.map[k][0].lng))); });

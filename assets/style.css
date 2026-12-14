@@ -389,6 +389,7 @@ tr.sel{background:#fbf7f2}
 .kmap-fail{display:flex;flex-direction:column;gap:6px;align-items:flex-start;justify-content:center;padding:22px;height:100%;font-size:13px;color:var(--muted);background:#fbf7f2}
 .kmap-fail b{color:var(--ink);font-size:14px}
 .kmapbar{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:8px;font-size:11.5px;color:var(--muted)}
+.kmapbar .btn{white-space:nowrap}
 .kmapbar .lg{display:flex;gap:12px;flex-wrap:wrap}
 .kmapbar .lg span{display:inline-flex;align-items:center;gap:5px}
 .kmapbar .lg i{width:9px;height:9px;border-radius:50%;display:inline-block}
@@ -715,7 +716,7 @@ dl.kv.wide{grid-template-columns:130px 1fr;font-size:14px}
 .mbtns{display:flex;gap:8px;flex-wrap:wrap}
 
 /* ── 지도: 옆에는 짧은 카드만 (지도는 위치 판단용) ── */
-.mapgrid{display:grid;grid-template-columns:250px minmax(0,1fr) minmax(300px,.78fr);gap:14px;align-items:start}
+.mapgrid{display:grid;grid-template-columns:250px minmax(0,1fr) minmax(272px,.6fr);gap:14px;align-items:start}
 .mapside{background:var(--paper);border:1px solid var(--line);border-radius:4px;max-height:76vh;overflow:auto}
 .mapside:empty{display:none}
 .maplist{max-height:76vh;overflow:auto}
