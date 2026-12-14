@@ -788,3 +788,39 @@ dl.kv.wide{grid-template-columns:130px 1fr;font-size:14px}
 .refresh{margin-left:8px;white-space:nowrap}
 .rsync{font-size:12.5px;color:#4a4f55;margin-left:10px;white-space:nowrap}
 @media(max-width:760px){.rsync{display:none}}
+
+/* ── 담당자 연락처: 불러오기 바 · 팀 라벨 · 전소속 · 명부 후보 ───────────────── */
+.rollbar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;border:1px solid var(--line);border-left:3px solid #b0857a;background:#fbf9f6;border-radius:3px;padding:10px 12px;margin:10px 0}
+.rollbar.on{border-left-color:#3f6b52;background:#f5f9f6}
+.rollbar .rb-l{flex:1 1 420px;font-size:13px;color:#4d545c;line-height:1.5}
+.rollbar .rb-l b{color:var(--ink);margin-right:4px}
+.rollbar .rb-b{display:flex;gap:6px;align-items:center}
+.rollbar input[type=file]{display:none}
+.rollbar label.btn{cursor:pointer}
+.ctsum{font-size:13px;color:#4d545c;margin:8px 0 6px}
+.ctsum b{color:var(--ink);font-variant-numeric:tabular-nums}
+.ctfchips{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}
+.badge.b-inv{background:#e6eef7;color:#2b4d73}
+.badge.b-ops{background:#eaf1e6;color:#3f6b52}
+.badge.b-etc{background:#f0eeea;color:#6b6459}
+.badge.b-prev{background:#eeece8;color:#8a8378}
+.badge.b-mv{background:#f6ecdf;color:#8a5a2b}
+.ctrow.prev{opacity:.55;background:#fbfaf8}
+.ctrow.prev .cn b{color:#6b6459}
+.ctrow{cursor:pointer}
+.ctrow .ctb{display:flex;gap:5px;flex-wrap:wrap;margin-top:4px}
+.ctrow .cn .own{display:block;font-size:12px;color:var(--muted);margin-bottom:1px}
+.ctrow .cx{align-self:center;text-align:right}
+.btn.ghost{background:transparent;border:1px solid var(--line);color:var(--muted);font-weight:600}
+.btn.ghost:hover{border-color:var(--ink);color:var(--ink)}
+.candbox{border:1px dashed var(--line);border-radius:3px;padding:8px 10px;margin-top:10px;background:#fcfbf9}
+.candbox h4{font-size:13px;margin:0 0 6px}
+.candrow{display:flex;align-items:center;gap:10px;padding:5px 0;border-top:1px solid #efedea;font-size:13.5px}
+.candrow .cn{flex:1 1 auto}
+.candrow .cn .sub{color:var(--muted);font-size:12.5px}
+.candrow .cs{color:var(--faint);font-size:12px}
+@media (max-width:720px){
+  .ctrow{grid-template-columns:1fr}
+  .ctrow .cs{text-align:left}
+  .rollbar .rb-l{font-size:12.5px}
+}
