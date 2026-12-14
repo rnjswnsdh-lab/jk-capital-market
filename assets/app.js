@@ -1454,9 +1454,9 @@
   /* 사업계획 항목 — 덱 12건을 기준으로 하되, 확정 전 물건명은 제목에서 빼고 메모로 내립니다.
      예상매물 사전검토는 섹터별로 각각 별개 항목(오피스 / 물류 / 호텔)으로 세웁니다. */
   var PLAN_MEMO = {
-    p3: '후보로 적어 둔 물건명(신한L타워·오투타워)은 확정 전이라 제목에서 뺐습니다 — 실제 선정 시에만 표기.',
-    p5: '후보: 페블스톤 인천 원창동 · 켄달스퀘어 2~3건 — 확정 전이라 제목에는 섹터·규모·협업처만 둡니다.',
-    p6: '협업: 딜로이트 강동남 상무. 대상 호텔 자산은 확정 전.'
+    p3: '선정된 물건 없음 — 섹터 단위로만 검토합니다. 후보 물건명은 확정 전이라 싣지 않습니다.',
+    p5: '대상·규모만 표기합니다. 물건·협업처는 후보·검토 중(미확정).',
+    p6: '대상 호텔 자산·협업처 모두 후보·검토 중(미확정).'
   };
   function planItems() {
     var out = [], seen = {};
@@ -1484,9 +1484,9 @@
     PLAN.forEach(function (p) {
       if (p.id === 'p1' || p.id === 'p2' || p.id === 'p3' || p.id === 'p4') return;
       var task = p.task;
-      if (p.id === 'p5') task = '물류 2만평 이상 예상매물 사전검토 (KPMG 협업)';
-      if (p.id === 'p6') task = '호텔 예상매물 사전검토 (딜로이트 협업)';
-      task = task.replace(/\s*\(신한L타워·오투타워\)\s*/, '').replace(/\s*—\s*페블스톤 인천 원창동·켄달스퀘어 2~3건\s*/, ' ');
+      if (p.id === 'p5') task = '물류 2만평급 예상매물 사전검토';
+      if (p.id === 'p6') task = '호텔 예상매물 사전검토';
+      task = task.replace(/\s*\(신한L타워·오투타워\)\s*/, '').replace(/\s*—\s*페블스톤 인천 원창동·켄달스퀘어 2~3건\s*/, ' ').replace(/\s*\(KPMG 협업\)\s*/, '').replace(/\s*—\s*딜로이트 강동남 상무 협업체계\s*/, '');
       push({ id: p.id, q: p.q, task: task, owner: p.owner, status: p.status, next: p.next,
         block: p.block, src: p.src, last: p.last, memo: PLAN_MEMO[p.id] || '', due: p.q === '1Q' ? '2027-03 말' : (p.q === '상시' ? '상시' : '2027-12 말'), pred: '', main: false });
     });
@@ -1930,7 +1930,7 @@
     }).join('') + '</div>';
 
     h += '<div class="tools"><input type="date" id="mtgDate" value="' + esc(day) + '">' +
-      '<input type="search" id="topicIn" placeholder="안건 추가 — 예: 신한L타워 재점검">' +
+      '<input type="search" id="topicIn" placeholder="안건 추가 — 예: 오피스 사전검토 후속">' +
       (isTeam() ? '<span class="cnt">팀 열람 모드 · 안건 추가는 준오님만</span>' : '<button class="btn sm" id="topicAdd" type="button">안건 추가</button>') +
       '<span class="sp"></span><span class="cnt">안건 ' + lang(ag.length) + '건</span></div>';
 
