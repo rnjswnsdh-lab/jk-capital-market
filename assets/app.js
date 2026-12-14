@@ -1459,21 +1459,32 @@
     p6: '협업: 딜로이트 강동남 상무. 대상 호텔 자산은 확정 전.'
   };
   function planItems() {
-    var out = [];
+    var out = [], seen = {};
+    function push(o) { if (seen[o.id]) return; seen[o.id] = 1; out.push(o); }
+    /* ① 소개서·전략 Material — 2027년 1~2월 완성(1월 우선) */
+    push({ id: 'p2', q: '1Q', task: '회사소개서·섹터별 전략 Material 작성', owner: '권준오 상무',
+      status: '진행 중', next: '섹터별 전략 장 조립 → 검수 후 확정', block: '', main: true,
+      due: '2027-02 말', pred: '', src: '덱 7쪽 1Q · 메일 2026-12-09', memo: '1월 완성 우선, 넘기면 2월까지.' });
+    /* ②~④ 섹터별 예상매물 사전검토 — ①이 끝난 뒤, 미착수 */
+    ['오피스', '물류', '호텔'].forEach(function (sec, i) {
+      push({ id: 'p3-' + i, q: '1Q', task: sec + ' 예상매물 사전검토', owner: '권준오 상무',
+        status: '미착수', next: '', block: '', main: true, due: '2027-01 말', pred: '① 이후',
+        src: '덱 7쪽 1Q · 덱 11쪽', seed: sec === '오피스',
+        memo: sec === '오피스' ? PLAN_MEMO.p3 : '' });
+    });
+    /* ⑤ 물류 화주 TFT — ②~④ 뒤 */
+    push({ id: 'p4', q: '1Q', task: '물류 화주 TFT 출범 · 파일럿 딜 3~5건', owner: '권준오 상무(TFT 총괄)',
+      status: '진행 중', next: '', block: '', main: true, due: '2027-02 말', pred: '②~④ 이후',
+      src: '덱 9·10쪽 · NBL 배포 2026-12-11', memo: '' });
+    /* 보조 항목 — 덱의 나머지 */
     PLAN.forEach(function (p) {
-      if (p.id === 'p3') {
-        ['오피스', '물류', '호텔'].forEach(function (sec, i) {
-          out.push({ id: 'p3-' + i, q: p.q, task: sec + ' 예상매물 사전검토', owner: p.owner,
-            status: '미착수', next: '', block: '', src: p.src, memo: i === 0 ? PLAN_MEMO.p3 : '', due: '2027-01-31', seed: sec === '오피스' });
-        });
-        return;
-      }
+      if (p.id === 'p2' || p.id === 'p3' || p.id === 'p4') return;
       var task = p.task;
       if (p.id === 'p5') task = '물류 2만평 이상 예상매물 사전검토 (KPMG 협업)';
       if (p.id === 'p6') task = '호텔 예상매물 사전검토 (딜로이트 협업)';
       task = task.replace(/\s*\(신한L타워·오투타워\)\s*/, '').replace(/\s*—\s*페블스톤 인천 원창동·켄달스퀘어 2~3건\s*/, ' ');
-      out.push({ id: p.id, q: p.q, task: task, owner: p.owner, status: p.status, next: p.next,
-        block: p.block, src: p.src, last: p.last, memo: PLAN_MEMO[p.id] || '', due: '2027-01-31', seed: false });
+      push({ id: p.id, q: p.q, task: task, owner: p.owner, status: p.status, next: p.next,
+        block: p.block, src: p.src, last: p.last, memo: PLAN_MEMO[p.id] || '', due: p.q === '1Q' ? '2027-03 말' : (p.q === '상시' ? '상시' : '2027-12 말'), pred: '', main: false });
     });
     return out;
   }
@@ -1512,7 +1523,7 @@
     return '<div class="liwrap' + (open ? ' open' : '') + '" id="w-plan-' + esc(p.id) + '">' +
       '<div class="li plan" data-kind="plan" data-id="' + esc(p.id) + '">' +
       '<div class="c-nm"><b>' + esc(p.task) + ' <span class="pst">(' + esc(st) + ')</span></b>' +
-      '<span class="sub">' + esc(p.q) + ' · 기한 ' + esc(p.due || '2027-01 말') + ' · ' + esc(p.owner || '담당 미기재') + '</span></div>' +
+      '<span class="sub">기한 ' + esc(p.due || '2027-01 말') + (p.pred ? ' · 선행 ' + esc(p.pred) : '') + ' · ' + esc(p.owner || '담당 미기재') + '</span></div>' +
       '<div class="c-num"><span class="k">예산</span>' + (planAmt(p.id, 'budget') ? nf.format(Number(planAmt(p.id, 'budget'))) + '억' : '미확보') +
       '<span class="k">수익 인식</span>' + (planAmt(p.id, 'rev') ? nf.format(Number(planAmt(p.id, 'rev'))) + '억' : '미확보') + '</div>' +
       '<div class="c-next"><span class="k">다음</span>' + esc(shortName(p.next || '미기재', 46)) + '</div>' +
@@ -1532,6 +1543,7 @@
       '<dt>다음</dt><dd>' + esc(p.next || '미기재') + '</dd>' +
       '<dt>애로</dt><dd>' + esc(p.block || '미기재') + '</dd>' +
       '<dt>기한</dt><dd>' + esc(p.due || '2027-01 말') + '</dd>' +
+      (p.pred ? '<dt>선행 항목</dt><dd>' + esc(p.pred) + '</dd>' : '') +
       (p.memo ? '<dt>비고</dt><dd>' + esc(p.memo) + '</dd>' : '') +
       '<dt>출처</dt><dd class="srcq">' + esc(p.src || '미기재') + '</dd></dl></div>';
     h += '<div class="dsec"><h3>예산·수익 인식 금액</h3><div class="salegrid">' +
@@ -1582,7 +1594,11 @@
         return '<button type="button" class="chip' + (tab === t[0] ? ' on' : '') + '" data-ptab="' + t[0] + '">' + t[1] + '</button>';
       }).join('') + '</div><span class="sp"></span><span class="cnt">' + lang(live.length) + '건</span></div>';
 
-    h += '<div class="lst">' + live.map(planItemHTML).join('') + '</div>';
+    var mainItems = live.filter(function (p) { return p.main; });
+    var subItems = live.filter(function (p) { return !p.main; });
+    h += '<div class="dsec"><h3>핵심 액션 플랜 ' + lang(mainItems.length) + '건 <span class="sub2">순서대로</span></h3>' +
+      '<div class="lst">' + mainItems.map(planItemHTML).join('') + '</div></div>';
+    h += '<div class="dsec"><h3>보조 항목 ' + lang(subItems.length) + '건</h3><div class="lst">' + subItems.map(planItemHTML).join('') + '</div></div>';
 
     /* 옛 프로젝트 스테이터스 — 기본 숨김, 준오님이 고른 것만 남깁니다. */
     var cm = (D.cmProjects || []).filter(function (x) { return !(ST.cmDel || {})[x.deal]; });
