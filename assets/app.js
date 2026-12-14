@@ -2007,8 +2007,8 @@
   function pjRowOf(rec) {
     var o = rec.src || {}, e = (ST.pjEdit || {})[rec.key], r = { key: rec.key, added: !!rec.added, edited: false };
     PJF.forEach(function (k) { r[k] = (o[k] == null) ? '' : o[k]; });
-    /* 물건 DB 연결은 원본에서만 옵니다(사용자가 고치는 칸이 아님). */
-    r.assetId = o.assetId || ''; r.assetWhy = o.assetWhy || '';
+    /* 물건 DB 연결·기준일은 원본에서만 옵니다(사용자가 고치는 칸이 아님). */
+    r.assetId = o.assetId || ''; r.assetWhy = o.assetWhy || ''; r.upd = o.upd || '';
     if (e && e.f) {
       var any = false;
       Object.keys(e.f).forEach(function (k) {
