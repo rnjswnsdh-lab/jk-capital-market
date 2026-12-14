@@ -2180,7 +2180,9 @@
       '<dt>금액</dt><dd>' + (p.value ? nf.format(p.value) + '억 (' + esc(p.basis || '보도 금액') + ')' : '미공개') + '</dd>' +
       (p.buy ? '<dt>매입가·시점</dt><dd>' + nf.format(p.buy) + '억 · ' + esc(p.buyAt || '미상') + '</dd>' : '') +
       '<dt>자문사</dt><dd>' + (advNames(p) ? esc(advNames(p)) + (p.stage ? ' <span class="badge b-hold">' + esc(STAGE_LABEL[p.stage] || p.stage) + '</span>' : '') : '<span class="mut">자문사 미선정</span>') + '</dd>' +
-      '<dt>출처</dt><dd class="srcq">' + esc(Array.isArray(p.src) ? p.src.map(function (s) { return s.label || s; }).join(' · ') : (p.src || '-')) + '</dd>' +
+      '<dt>출처</dt><dd class="srcq">' + (Array.isArray(p.src)
+        ? p.src.map(function (s) { return s.url ? '<a class="lnk" href="' + esc(s.url) + '" target="_blank" rel="noopener">' + esc(s.label || s.url) + '</a>' : esc(s.label || s); }).join(' · ')
+        : esc(p.src || '-')) + '</dd>' +
       '</dl></div>';
 
     /* 판단 층 — 딜브릿지 cm2027 과 같은 값 */
