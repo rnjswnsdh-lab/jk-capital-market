@@ -1461,6 +1461,10 @@
   function planItems() {
     var out = [], seen = {};
     function push(o) { if (seen[o.id]) return; seen[o.id] = 1; out.push(o); }
+    /* ⓐ AM 네트워크 접촉 개시 — 운용사별 접촉 상태 관리 */
+    push({ id: 'p1', q: '1Q', task: 'AM 네트워크 접촉 개시 (손일성 상무 합류)', owner: '권준오 상무 · 손일성 상무',
+      status: '진행 중', next: '운용사별 접촉 상태 정리 → 1차 미팅 주선', block: '손 상무 합류 일정(1월) 미확정', main: true,
+      due: '2027-02 말', pred: '', src: '덱 7쪽 1Q · 통합 DB 운용사', memo: 'AMC 미팅·접촉 결과는 그 운용사 활동 기록에 날짜로 쌓입니다.' });
     /* ① 소개서·전략 Material — 2027년 1~2월 완성(1월 우선) */
     push({ id: 'p2', q: '1Q', task: '회사소개서·섹터별 전략 Material 작성', owner: '권준오 상무',
       status: '진행 중', next: '섹터별 전략 장 조립 → 검수 후 확정', block: '', main: true,
@@ -1478,7 +1482,7 @@
       src: '덱 9·10쪽 · NBL 배포 2026-12-11', memo: '' });
     /* 보조 항목 — 덱의 나머지 */
     PLAN.forEach(function (p) {
-      if (p.id === 'p2' || p.id === 'p3' || p.id === 'p4') return;
+      if (p.id === 'p1' || p.id === 'p2' || p.id === 'p3' || p.id === 'p4') return;
       var task = p.task;
       if (p.id === 'p5') task = '물류 2만평 이상 예상매물 사전검토 (KPMG 협업)';
       if (p.id === 'p6') task = '호텔 예상매물 사전검토 (딜로이트 협업)';
@@ -1566,6 +1570,20 @@
           '<div class="c-pin"><button class="btn sm" type="button" data-gomarket="' + esc(se.key || '') + '">시장분석 →</button></div></div>';
       }).join('') + '</div>';
       h += '<p class="kv-note">작성 여부는 위 상태를 그대로 봅니다(미착수 섹터는 미착수). 숫자는 딜브릿지 3Q 리포트 한 벌만 씁니다.</p></div>';
+    }
+    if (p.id === 'p1') {
+      var rowsO = amcRows();
+      var noCt = rowsO.filter(function (o) { return contactStage('owner', o.n) === '미접촉'; });
+      h += '<div class="dsec"><h3>운용사 접촉 현황 ' + lang(rowsO.length) + '곳 <span class="sub2">미접촉 ' + lang(noCt.length) + '곳</span></h3>' +
+        '<div class="lst">' + rowsO.map(function (o) {
+          var cs = contactStage('owner', o.n), nx = nearestNext('owner', o.n);
+          return '<div class="li stripe" data-kind="owner" data-id="' + esc(o.n) + '">' +
+            '<div class="c-nm"><b>' + esc(o.n) + ' <span class="pst">(' + esc(cs) + ')</span></b>' +
+            '<span class="sub">' + esc(o.type) + ' · 컨택 ' + lang(o.ctn) + '명 · 이메일 ' + lang(o.mailn) + '명</span></div>' +
+            '<div class="c-next"><span class="k">다음 미팅</span>' + (nx ? esc(nx.nd) + ' ' + esc(shortName(nx.next, 24)) : '<span class="mut">미정</span>') + '</div>' +
+            '<div class="c-pin"><span class="chev">운용사 카드</span></div></div>';
+        }).join('') + '</div>' +
+        '<p class="kv-note">접촉 상태는 그 운용사의 활동 기록에서 자동으로 올라갑니다(미접촉 → 연락 → 미팅 → RFP·입찰 → 종결). 운용사를 누르면 카드가 열려 기록을 남길 수 있습니다.</p></div>';
     }
     h += '<div class="dsec"><h3>날짜별 진행</h3><div class="acts">' + (planNotes(p.id).length ? planNotes(p.id).map(function (n) {
       return '<div class="actrow"><div class="ad">' + esc(n.d) + '</div><div class="ab">' + esc(n.t) + '</div></div>';
