@@ -492,6 +492,13 @@
     var asset = assetFor(p, a), seed = seedOf(p, a);
     window.naiMap.state.selectedId = asset.id;
     window.naiMap.state.index[asset.id] = asset;
+    /* 이 모듈은 화면에 하나만 있습니다 — 다른 물건의 탭에 붙어 있던 것을 이 자리로 옮깁니다. */
+    Array.prototype.forEach.call(document.querySelectorAll('#massInline'), function (h) {
+      if (h === host) return;
+      h.removeAttribute('data-mounted');
+      h.innerHTML = '<p class="ananote">개략설계 화면은 한 번에 한 물건만 그립니다. 이 물건의 <b>개략설계</b> 탭을 누르면 여기로 옮겨 그립니다.</p>';
+    });
+    host.innerHTML = '';
     var el = null;
     try { el = window.NAI_MASS.openInline(host, asset); } catch (e) { el = null; }
     if (!el) {
