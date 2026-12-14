@@ -10,10 +10,11 @@
     "files": [
       "shell.js#MK-MODULE:BEGIN",
       "shell.css#MK-CSS:BEGIN",
-      "market_dash_2026q3.js"
+      "market_dash_2026q3.js",
+      "market_report_2026q3.js"
     ]
   },
-  "generatedAt": "2026-12-15 08:00:07 +0900",
+  "generatedAt": "2026-12-15 08:05:41 +0900",
   "data": {
     "sectors": 6,
     "series": 12,
@@ -32,6 +33,10 @@
     "market_dash_2026q3.js": {
       "sha256": "ada21f5584a285faf4a0ba5c1487757b64688c291e3d077d51fdc75ee7c5d6e5",
       "bytes": 100263
+    },
+    "market_report_2026q3.js": {
+      "sha256": "9af67de627913cd91090555989d779123413980114fb57f894d91cac071fa5ec",
+      "bytes": 87720
     }
   },
   "checks": {

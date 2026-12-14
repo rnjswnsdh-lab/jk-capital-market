@@ -12,7 +12,7 @@ market_dash_2026q3.js(공개 데이터)를 그대로 가져와 CM의 assets/mark
  - 옮기는 코드는 손대지 않는다(구간 그대로). 그래서 원본이 바뀌면 이 스크립트만 돌리면 CM도 같아진다.
  - 공개 파일에 들어가면 안 되는 값(매도인·매수인 실명, Cap 개별값, 임대료, NOC, 렌트프리, 대출금리)이
    섞이면 실패로 멈춘다(데이터 컴프 키 화이트리스트 검사 + 금지 표기 검사).
- - 결과는 assets/market/{market-analytics.js,market-analytics.css,market_dash_2026q3.js,VERSION.json}
+ - 결과는 assets/market/{market-analytics.js,market-analytics.css,market_dash_2026q3.js,market_report_2026q3.js,VERSION.json}
 """
 import argparse, hashlib, json, os, re, subprocess, sys, urllib.request
 from datetime import datetime, timezone
@@ -75,6 +75,24 @@ BRAND_REPL = [
 # 생성 파일이 읽어도 되는 전역(window.X) — 이 저장소가 app.html 에서 실제로 싣는 이름만.
 ALLOWED_GLOBALS = {'JKCM_MKT_DASH', 'JKCM_MARKET_REPORT_2026Q3', 'MarketAnalytics'}
 
+# 3Q 마켓 리포트(시장분석 표·문장이 들어 있는 공개 데이터)에만 더 걸리는 치환.
+# 원본 파일의 서비스명·사내 표기를 캐피탈마켓 화면 표기로 바꿉니다(일반 BRAND_REPL보다 먼저 적용).
+REPORT_REPL = [
+    ('딜브릿지 2026 3Q 통합 마켓 리포트 데이터', '캐피탈마켓 2026 3Q 통합 마켓 리포트 데이터'),
+    ('딜브릿지 · DEALBRIDGE', 'JK 캐피탈마켓 · 2026 3Q'),
+    ('딜브릿지 자산 DB', '캐피탈마켓 자산 DB'),
+    ('딜브릿지 rtms-002', '캐피탈마켓 rtms-002'),
+    ('딜브릿지 추정', '캐피탈마켓 추정'),
+    ('NAI Korea Research', '사내 리서치'),
+    ('NAI 내부 자료', '사내 내부 자료'),
+    ('NAI 내부', '사내 내부'),
+    ('NAI 3Q 집계', '사내 3Q 집계'),
+    ('NAI 3Q · CM', '3Q · CM'),
+    ('NAI 중대형', '사내 중대형'),
+    ('NAI 단일 수치', '단일 수치'),
+    ('NAI·CBRE·세빌스', '사내·CBRE·세빌스'),
+]
+
 
 def scrub(text):
     for a, b in BRAND_REPL:
@@ -96,7 +114,7 @@ def run(*cmd, cwd=None):
 
 def load_source(local, ref):
     """(files dict, commit, mode) — 로컬 저장소가 있으면 git show, 없으면 GitHub raw/API."""
-    names = ['shell.js', 'shell.css', 'market_dash_2026q3.js']
+    names = ['shell.js', 'shell.css', 'market_dash_2026q3.js', 'market_report_2026q3.js']
     if local:
         root = os.path.abspath(local)
         if not os.path.isdir(os.path.join(root, '.git')):
@@ -159,6 +177,26 @@ def verify_data(js_text):
     series = sum(len(s.get('series') or []) for s in sectors.values())
     return {'sectors': len(sectors), 'series': series, 'comps': comps,
             'asOf': (data.get('meta') or {}).get('asOf', '')}
+
+
+def scrub_report(text):
+    for a, b in REPORT_REPL:
+        text = text.replace(a, b)
+    return scrub(text)
+
+
+def verify_report(js_text):
+    """리포트 공개 데이터 안전 검사 — 사내 식별 표기·원본 서비스명·원본 전역 이름이 남으면 실패."""
+    low = js_text.lower()
+    for t in FORBIDDEN_TERMS:
+        if t.lower() in low:
+            die(f'리포트 데이터에 사내 식별 표기가 남아 있습니다: {t}')
+    for t in ['OAAB_', '딜브릿지', 'dealbridge', 'DEALBRIDGE']:
+        if t.lower() in low:
+            die(f'리포트 데이터에 원본 서비스 표기가 남아 있습니다: {t}')
+    if 'window.JKCM_MARKET_REPORT_2026Q3' not in js_text:
+        die('리포트 데이터가 이 저장소 전역(JKCM_MARKET_REPORT_2026Q3)을 정의하지 않습니다')
+    return js_text.count('"title"') and 'ok'
 
 
 def build_js(block, meta):
@@ -297,6 +335,8 @@ def main():
             ' — 원본 shell.js 쪽 구조가 바뀌었습니다. 모듈 어댑터를 함께 고쳐야 합니다.')
 
     data_meta = verify_data(files['market_dash_2026q3.js'])
+    report_text = scrub_report(files['market_report_2026q3.js'])
+    verify_report(report_text)
 
     # 원본이 새 전역을 읽기 시작하면 여기서 멈춥니다(치환 목록을 같이 고쳐야 한다는 뜻).
     stray = sorted(set(re.findall(r'window\.([A-Za-z_$][\w$]*)', scrub(js_block))) - ALLOWED_GLOBALS)
@@ -308,25 +348,28 @@ def main():
             'generatedAt': datetime.now(timezone.utc).astimezone().strftime('%Y-%m-%d %H:%M:%S %z')}
 
     if a.check:
-        print('[sync] 검사 통과 —', json.dumps(data_meta, ensure_ascii=False), 'external:', external)
+        print('[sync] 검사 통과 —', json.dumps(data_meta, ensure_ascii=False), 'external:', external,
+              '| report', len(report_text), 'bytes')
         return
 
     os.makedirs(OUTDIR, exist_ok=True)
     paths = {
-        'market-analytics.js': build_js(js_block, meta),
-        'market-analytics.css': build_css(css_block),
-        'market_dash_2026q3.js': files['market_dash_2026q3.js'],
+        'market-analytics.js': scrub(build_js(js_block, meta)),
+        'market-analytics.css': scrub(build_css(css_block)),
+        'market_dash_2026q3.js': scrub(files['market_dash_2026q3.js']),
+        'market_report_2026q3.js': report_text,
     }
     for name, text in paths.items():
         with open(os.path.join(OUTDIR, name), 'w', encoding='utf-8') as f:
-            f.write(scrub(text))
+            f.write(text)
 
     version = {
         'module': 'market-analytics',
         'moduleVersion': MODULE_VERSION,
         'schema': SCHEMA,
         'source': {'repo': REPO, 'ref': a.ref, 'commit': commit, 'mode': mode,
-                   'files': ['shell.js#' + JS_BEGIN, 'shell.css#' + CSS_BEGIN, 'market_dash_2026q3.js']},
+                   'files': ['shell.js#' + JS_BEGIN, 'shell.css#' + CSS_BEGIN,
+                             'market_dash_2026q3.js', 'market_report_2026q3.js']},
         'generatedAt': meta['generatedAt'],
         'data': data_meta,
         'files': {n: {'sha256': sha(os.path.join(OUTDIR, n)),

@@ -37,6 +37,7 @@
 | `assets/market/market-analytics.js` | `shell.js` 의 `MK-MODULE:BEGIN`~`MK-MODULE:END` 구간(렌더 코드) |
 | `assets/market/market-analytics.css` | `shell.css` 의 `MK-CSS:BEGIN`~`MK-CSS:END` 구간 + 화면이 쓰는 공통 클래스 |
 | `assets/market/market_dash_2026q3.js` | 같은 이름의 공개 데이터 파일(섹터 6 · 시계열 12종 · 거래사례 286건) |
+| `assets/market/market_report_2026q3.js` | 같은 이름의 3Q 마켓 리포트 데이터(서비스명·사내 표기는 생성 단계에서 치환) |
 | `assets/market/VERSION.json` | 원본 저장소·커밋·생성시각·파일 해시·검사 결과 |
 
 `assets/market/` 은 **자동 생성 파일**입니다. 손으로 고치지 마세요(고쳐도 다음 동기화에 덮어써집니다).
