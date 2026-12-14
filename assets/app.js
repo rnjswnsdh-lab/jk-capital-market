@@ -591,7 +591,7 @@
         return '<p>' + entLink(esc(x)).replace(/\n/g, '<br>') + '</p>';
       }).join('');
     }
-    return '<p>' + entLink(esc(a.summary || '')) + '</p>';
+    return '';   /* 본문이 데이터에 없으면 요약(read-sum)만 보여 줍니다 — 같은 문장을 두 번 쓰지 않음 */
   }
   function openArticle(i) {
     var a = ART[i];
@@ -600,10 +600,10 @@
     var body = '<div class="read-meta">' + esc(a.date || '') + (a.source ? ' · ' + esc(a.source) : '') + '</div>' +
       '<h2 class="read-title">' + esc(a.title || '') + '</h2>' +
       (a.summary ? '<p class="read-sum">' + entLink(esc(a.summary)) + '</p>' : '') +
-      '<div class="read-body">' + articleBodyHTML(a) + '</div>' +
+      (articleBodyHTML(a) ? '<div class="read-body">' + articleBodyHTML(a) + '</div>' : '<p class="rp-hint">본문 원문은 아직 이 화면에 연결되지 않았습니다. 아래 출처·태그로 확인하십시오.</p>') +
       (tags.length ? '<div class="rd-tags">' + tags.map(function (t) { return '<span class="rd-tag">#' + esc(t) + '</span>'; }).join('') + '</div>' : '') +
       (a.url ? '<p class="rp-hint"><a class="lnk" href="' + esc(a.url) + '" target="_blank" rel="noopener">원문 보기 →</a></p>' : '') +
-      '<p class="rp-hint">본문 문장 중 <b>밑줄</b>이 그어진 물건명을 누르면 그 물건 정보가 열립니다.</p>';
+      '<p class="rp-hint">요약문에서 <b>밑줄</b>이 그어진 물건명을 누르면 그 물건 정보가 열립니다.</p>';
     openModal('📰 ' + (a.title || '아티클'), body, { wide: true });
   }
 
