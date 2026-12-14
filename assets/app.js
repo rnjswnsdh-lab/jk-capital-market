@@ -1572,6 +1572,35 @@
       h += '<p class="kv-note">작성 여부는 위 상태를 그대로 봅니다(미착수 섹터는 미착수). 숫자는 딜브릿지 3Q 리포트 한 벌만 씁니다.</p></div>';
     }
     if (p.id === 'p1') {
+      var T0 = todayStr(), ym = T0.slice(0, 7);
+      var ny = (function () { var d = new Date(T0); d.setMonth(d.getMonth() + 1); return kstDate(d).slice(0, 7); })();
+      var goal = Number(ST.amcGoal || 8);
+      var meets = [], upsM = [], lastM = [], nextM = [];
+      allActs().forEach(function (x) {
+        if (x.k.split(':')[0] !== 'owner') return;
+        var d = String(x.r.d || '');
+        if (x.r.type === '미팅' && d.slice(0, 7) === ym) meets.push(x);
+        if (d.slice(0, 7) === ym && (x.r.next || x.r.nd)) upsM.push(x);
+        if (x.r.type === '미팅' && d.slice(0, 7) && d.slice(0, 7) < ym && lastM.indexOf(x.k) < 0) lastM.push(x.k);
+        if (x.r.nd && String(x.r.nd).slice(0, 7) === ny) nextM.push(x);
+      });
+      var noTouch = amcRows().filter(function (o) { return contactStage('owner', o.n) === '미접촉'; }).length;
+      var pct = goal ? Math.min(100, Math.round(meets.length / goal * 100)) : 0;
+      h += '<div class="dsec"><h3>이번 달 AMC 목표 <span class="sub2">' + esc(ym) + ' · 목표 ' + lang(goal) + '건</span></h3>' +
+        '<div class="sumline" style="border:0"><div><b>' + lang(meets.length) + '</b>이번 달 미팅</div>' +
+        '<div><b>' + lang(goal) + '</b>목표 건수</div>' +
+        '<div class="ex"><b>' + lang(noTouch) + '</b>미접촉 AMC</div>' +
+        '<div><b>' + lang(nextM.length) + '</b>다음 달 예정</div></div>' +
+        '<div class="progwrap"><div class="progbar"><i style="width:' + pct + '%"></i></div>' +
+        '<div class="progtxt">' + lang(meets.length) + '/' + lang(goal) + '건 = ' + pct + '% ' +
+        (meets.length >= goal ? '<span class="badge b-run">달성</span>' : '<span class="badge b-priv">미달</span>') +
+        ' · 지난달 미팅 ' + lang(lastM.length) + '곳 · 이번 달 후속 액션 ' + lang(upsM.length) + '건</div></div>' +
+        '<div class="tools"><span class="cnt">월 목표</span><input type="text" id="amcGoal" value="' + esc(String(goal)) + '" style="width:80px">' +
+        '<button class="btn sm" type="button" id="amcGoalSave">목표 저장</button>' +
+        '<span class="cnt">기본값은 준오님이 정해 주시면 그 값으로 고정합니다.</span></div>' +
+        '<p class="kv-note">미팅 건수는 운용사 활동 기록에서 셉니다(같은 원본, 중복 입력 없음). 다음 달 예정은 다음 액션 날짜가 다음 달인 건입니다.</p></div>';
+    }
+    if (p.id === 'p1') {
       var rowsO = amcRows();
       var noCt = rowsO.filter(function (o) { return contactStage('owner', o.n) === '미접촉'; });
       h += '<div class="dsec"><h3>운용사 접촉 현황 ' + lang(rowsO.length) + '곳 <span class="sub2">미접촉 ' + lang(noCt.length) + '곳</span></h3>' +
@@ -1727,6 +1756,12 @@
         planHist({ at: nowStr(), d: todayStr(), what: id, from: prev, to: JSON.stringify(ST.planAmt[id]), kind: '금액' });
         planView();
       });
+    });
+    var ag = $('#amcGoalSave');
+    if (ag) ag.addEventListener('click', function () {
+      var v = ($('#amcGoal') || {}).value || '';
+      if (!Number(v)) return;
+      ST.amcGoal = Number(v); save(); planView();
     });
     document.querySelectorAll('[data-projst]').forEach(function (b) {
       b.addEventListener('click', function () {
