@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>JK 캐피탈마켓 — 접속</title>
+<style>
+  :root{color-scheme:dark}
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%}
+  body{background:radial-gradient(120% 90% at 50% 0%,#1b2b3f 0%,#0d1725 55%,#070d15 100%);
+    font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",sans-serif;
+    display:flex;align-items:center;justify-content:center;padding:24px 16px;min-height:100vh}
+  .gate-card{width:100%;max-width:430px;background:#121e2d;border:1px solid #24374d;border-radius:18px;
+    padding:30px 26px 24px;box-shadow:0 26px 70px rgba(0,0,0,.55)}
+  .gate-brand{font-size:13px;letter-spacing:.16em;font-weight:800;color:#9dc0e6;text-transform:uppercase}
+  .gate-brand b{color:#fff}
+  h1{font-size:21px;line-height:1.35;margin:14px 0 6px;color:#f4f7fb;letter-spacing:-.2px;font-weight:800}
+  .gate-sub{margin:0 0 20px;font-size:13px;line-height:1.65;color:#9fb0c4}
+  .gate-tabs{display:flex;gap:6px;background:#0c1725;border-radius:10px;padding:4px;margin-bottom:16px}
+  .gate-tab{flex:1;border:0;background:transparent;border-radius:8px;padding:9px 6px;font-size:13px;
+    font-weight:700;color:#8fa3b8;cursor:pointer;font-family:inherit}
+  .gate-tab.is-on{background:#1d3247;color:#fff}
+  .gate-panel label{display:block;font-size:12px;font-weight:700;color:#a9bbcd;margin:0 0 6px}
+  .gate-panel input{width:100%;height:46px;border:1px solid #2b4159;border-radius:10px;padding:0 13px;
+    font-size:15px;color:#f4f7fb;background:#0b1420;font-family:inherit}
+  .gate-panel input::placeholder{color:#5c7189}
+  .gate-panel input:focus{outline:none;border-color:#3f7fd1;box-shadow:0 0 0 3px rgba(63,127,209,.22)}
+  .gate-btn{width:100%;height:46px;margin-top:10px;border:0;border-radius:10px;background:#2f6fed;color:#fff;
+    font-size:14px;font-weight:800;cursor:pointer;font-family:inherit}
+  .gate-btn:disabled{opacity:.55;cursor:default}
+  .gate-row{margin-top:14px;padding-top:14px;border-top:1px solid #22344a}
+  .gate-hint{margin:10px 0 0;font-size:11.5px;line-height:1.6;color:#7d92a8}
+  .gate-msg{margin:12px 0 0;font-size:12.5px;line-height:1.5;color:#ff8a80;min-height:0}
+  .gate-msg.ok{color:#5fd0a6}
+  .gate-note{margin:18px 0 0;padding-top:14px;border-top:1px solid #1d2c3e;font-size:11px;line-height:1.65;color:#6d8199}
+  .hide{display:none!important}
+</style>
+</head>
+<body>
+
+<!-- ─────────── 접속 게이트 — 인증 전에는 데이터 스크립트를 불러오지 않습니다 ─────────── -->
+<section class="gate-card" aria-label="접속 인증">
+  <div class="gate-brand">JK <b>CAPITAL MARKETS</b></div>
+  <h1>캐피탈마켓 내부 데스크</h1>
+  <p class="gate-sub">물건·고객·시장 자료를 다루는 내부 화면입니다.<br>등록된 회사 메일 인증 또는 접속코드로 들어옵니다.</p>
+
+  <div class="gate-tabs" role="tablist" aria-label="인증 방식">
+    <button type="button" class="gate-tab is-on" data-tab="code" role="tab" aria-selected="true">접속코드</button>
+    <button type="button" class="gate-tab hide" id="cmTabEmail" data-tab="email" role="tab" aria-selected="false">이메일 인증</button>
+  </div>
+
+  <div id="cmPanelCode" class="gate-panel">
+    <label for="cmCode">접속코드</label>
+    <input id="cmCode" type="password" autocomplete="off" spellcheck="false" placeholder="접속코드">
+    <button id="cmCodeBtn" class="gate-btn" type="button">들어가기</button>
+    <p class="gate-hint">딜브릿지와 같은 접속코드입니다.</p>
+  </div>
+
+  <div id="cmPanelEmail" class="gate-panel hide">
+    <label for="cmEmail">회사 메일</label>
+    <input id="cmEmail" type="email" inputmode="email" autocomplete="off" spellcheck="false" placeholder="name@naikorea.com">
+    <button id="cmSendBtn" class="gate-btn" type="button">인증번호 받기</button>
+    <div id="cmOtpRow" class="gate-row hide">
+      <label for="cmOtp">인증번호 6자리</label>
+      <input id="cmOtp" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="000000">
+      <button id="cmVerifyBtn" class="gate-btn" type="button">입장</button>
+    </div>
+    <p class="gate-hint">등록된 메일로만 인증번호가 발송됩니다. 명단에 없는 주소는 발송·통과되지 않습니다.</p>
+  </div>
+
+  <p id="cmMsg" class="gate-msg" role="status" aria-live="polite"></p>
+  <p class="gate-note">인증 전에는 물건·고객·시장 데이터가 내려가지 않습니다.<br>한 번 통과하면 이 브라우저에서는 계속 열립니다.</p>
+</section>
+
+<script>
+/* =========================================================================
+   JK 캐피탈마켓 접속 게이트 (2026-12-15)
+   · 인증 전에는 assets/*.js (물건·고객·시장 데이터)를 불러오지 않습니다.
+   · 접속코드는 딜브릿지와 같은 값·같은 해시 방식(SHA-256 + 고정 salt)이며,
+     검증은 화면이 아니라 딜브릿지 서버(Apps Script)에서 이뤄집니다. 소스에 비번/해시 없음.
+   · 이메일 인증(등록 명단 전용)은 서버 배포 후 자동으로 켜집니다 — probe() 참고.
+   ========================================================================= */
+(function () {
+  'use strict';
+  var GATE = {
+    api: 'https://script.google.com/macros/s/AKfycbz2Kxvr6Mow5LBWLZcCxK1jE-XTWIiVnFxNEBCeoDjAvwOiWAR_419LvLkAepQtqknz/exec',
+    salt: 'nai-asset-map:',
+    site: 'jkcm',
+    key: 'jkcm:gate:test',
+    target: 'app.html',
+    timeoutMs: 45000
+  };
+
+  var $ = function (id) { return document.getElementById(id); };
+  var msg = $('cmMsg');
+  var busy = false, emailReady = false;
+
+  function say(text, kind) { msg.textContent = text || ''; msg.className = 'gate-msg' + (kind === 'ok' ? ' ok' : ''); }
+  function unlocked() { try { return !!localStorage.getItem(GATE.key); } catch (e) { return false; } }
+  function unlock(token, who) {
+    try { localStorage.setItem(GATE.key, JSON.stringify({ at: Date.now(), tok: token || '', who: who || '' })); } catch (e) { }
+  }
+  function go() { location.replace(GATE.target + (location.search || '') + (location.hash || '')); }
+
+  function normCode(s) { return String(s || '').replace(/[^0-9A-Za-z]/g, '').toUpperCase(); }
+  function sha256Hex(text) {
+    if (!(window.crypto && window.crypto.subtle)) return Promise.reject(new Error('no_crypto'));
+    return window.crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)).then(function (h) {
+      return Array.prototype.map.call(new Uint8Array(h), function (b) { return ('0' + b.toString(16)).slice(-2); }).join('');
+    });
+  }
+  function codeToToken(code) {
+    var raw = String(code || '').trim();
+    if (normCode(raw).length >= 40) return Promise.resolve(raw);
+    return sha256Hex(GATE.salt + normCode(raw));
+  }
+
+  function request(url, opts) {
+    var ctrl = window.AbortController ? new AbortController() : null;
+    var timer = setTimeout(function () { if (ctrl) ctrl.abort(); }, GATE.timeoutMs);
+    var o = opts || {}; o.cache = 'no-store';
+    if (ctrl) o.signal = ctrl.signal;
+    return fetch(url, o).then(function (r) { return r.text(); }).then(function (t) {
+      clearTimeout(timer);
+      try { return JSON.parse(t); } catch (e) { throw new Error('bad_response'); }
+    }).catch(function (e) { clearTimeout(timer); throw e; });
+  }
+  function apiGet(q) { return request(GATE.api + (GATE.api.indexOf('?') < 0 ? '?' : '&') + q + '&_=' + Date.now()); }
+  function apiPost(body) {
+    return request(GATE.api, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body) });
+  }
+  function errorText(j) {
+    var e = (j && (j.error || j.message)) ? String(j.error || j.message) : '';
+    if (e === 'unauthorized') return '접속코드가 올바르지 않습니다. 다시 확인해 주세요.';
+    if (e === 'rate_limited') return '요청이 너무 많습니다. 잠시 후 다시 시도해 주세요.';
+    if (e === 'not_whitelisted') return '등록된 메일이 아닙니다. 관리자에게 명단 등록을 요청해 주세요.';
+    if (e === 'code_mismatch') return '인증번호가 맞지 않습니다. 다시 확인해 주세요.';
+    if (e === 'code_expired') return '인증번호가 만료되었습니다. 다시 받아 주세요.';
+    if (e === 'too_many_attempts') return '인증 시도가 너무 많습니다. 잠시 후 다시 시도해 주세요.';
+    if (e === 'mail_failed') return '인증번호 메일을 보내지 못했습니다. 잠시 후 다시 시도해 주세요.';
+    if (e === 'otp_disabled') return '이메일 인증은 아직 서버에 배포되지 않았습니다. 접속코드를 사용해 주세요.';
+    return '확인하지 못했습니다. 잠시 후 다시 시도해 주세요.' + (e ? ' (' + e + ')' : '');
+  }
+
+  function setTab(name) {
+    var tabs = document.querySelectorAll('.gate-tab');
+    for (var i = 0; i < tabs.length; i++) {
+      var on = tabs[i].getAttribute('data-tab') === name;
+      tabs[i].className = 'gate-tab' + (on ? ' is-on' : '') + (tabs[i].id === 'cmTabEmail' && !emailReady ? ' hide' : '');
+      tabs[i].setAttribute('aria-selected', on ? 'true' : 'false');
+    }
+    $('cmPanelCode').className = 'gate-panel' + (name === 'code' ? '' : ' hide');
+    $('cmPanelEmail').className = 'gate-panel' + (name === 'email' ? '' : ' hide');
+    say('');
+  }
+
+  function probe() {
+    apiGet('type=gate_ping').then(function (j) {
+      if (j && j.ok === true && (j.otp || j.otp === 1)) {
+        emailReady = true;
+        $('cmTabEmail').className = 'gate-tab';
+        setTab('email');
+      }
+    }).catch(function () { /* 미배포·오프라인이면 접속코드만 */ });
+  }
+
+  function submitCode() {
+    if (busy) return;
+    var code = String($('cmCode').value || '').trim();
+    if (!code) { say('접속코드를 입력하세요.'); return; }
+    busy = true; $('cmCodeBtn').disabled = true; say('확인 중…');
+    codeToToken(code).then(function (tok) { return apiGet('token=' + encodeURIComponent(tok)); })
+      .then(function (j) {
+        if (j && j.ok === true) { unlock('', 'code'); say('통과했습니다. 여는 중…', 'ok'); go(); return; }
+        throw j || {};
+      })
+      .catch(function (j) { say(errorText(j)); })
+      .then(function () { busy = false; $('cmCodeBtn').disabled = false; });
+  }
+
+  function sendCode() {
+    if (busy) return;
+    var email = String($('cmEmail').value || '').trim();
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { say('메일 주소를 정확히 입력해 주세요.'); return; }
+    busy = true; $('cmSendBtn').disabled = true; say('발송 중…');
+    apiPost({ action: 'gate_otp_request', site: GATE.site, email: email }).then(function (j) {
+      if (j && j.ok === true) {
+        $('cmOtpRow').className = 'gate-row';
+        say('인증번호를 보냈습니다. 메일함을 확인해 주세요. (' + (j.masked || email) + ')', 'ok');
+      } else { say(errorText(j)); }
+    }).catch(function () { say('발송하지 못했습니다. 잠시 후 다시 시도해 주세요.'); })
+      .then(function () { busy = false; $('cmSendBtn').disabled = false; });
+  }
+
+  function verifyCode() {
+    if (busy) return;
+    var email = String($('cmEmail').value || '').trim();
+    var code = String($('cmOtp').value || '').replace(/\s/g, '');
+    if (!/^\d{6}$/.test(code)) { say('인증번호 6자리를 입력해 주세요.'); return; }
+    busy = true; $('cmVerifyBtn').disabled = true; say('확인 중…');
+    apiPost({ action: 'gate_otp_verify', site: GATE.site, email: email, code: code }).then(function (j) {
+      if (j && j.ok === true && j.token) { unlock(j.token, email); say('통과했습니다. 여는 중…', 'ok'); go(); return; }
+      throw j || {};
+    }).catch(function (j) { say(errorText(j)); })
+      .then(function () { busy = false; $('cmVerifyBtn').disabled = false; });
+  }
+
+  $('cmCodeBtn').addEventListener('click', submitCode);
+  $('cmCode').addEventListener('keydown', function (e) { if (e.key === 'Enter') submitCode(); });
+  $('cmSendBtn').addEventListener('click', sendCode);
+  $('cmVerifyBtn').addEventListener('click', verifyCode);
+  $('cmOtp').addEventListener('keydown', function (e) { if (e.key === 'Enter') verifyCode(); });
+  $('cmEmail').addEventListener('keydown', function (e) { if (e.key === 'Enter') sendCode(); });
+  var tabBtns = document.querySelectorAll('.gate-tab');
+  for (var i = 0; i < tabBtns.length; i++) {
+    (function (b) { b.addEventListener('click', function () { setTab(b.getAttribute('data-tab')); }); })(tabBtns[i]);
+  }
+
+  if (unlocked()) { go(); return; }
+  try { $('cmCode').focus({ preventScroll: true }); } catch (e) { }
+  probe();
+})();
+</script>
+</body>
+</html>
