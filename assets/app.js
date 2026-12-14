@@ -1574,7 +1574,7 @@
     if (p.id === 'p1') {
       var T0 = todayStr(), ym = T0.slice(0, 7);
       var ny = (function () { var d = new Date(T0); d.setMonth(d.getMonth() + 1); return kstDate(d).slice(0, 7); })();
-      var goal = Number(ST.amcGoal || 20);
+      var goal = Number(ST.amcGoal || 10);
       var meets = [], metSet = {}, upsM = [], lastM = [], nextM = [], visits = 0;
       allActs().forEach(function (x) {
         if (x.k.split(':')[0] !== 'owner') return;
@@ -1600,7 +1600,7 @@
         ' · 지난달 미팅 ' + lang(lastM.length) + '곳 · 이번 달 후속 액션 ' + lang(upsM.length) + '건</div></div>' +
         '<div class="tools"><span class="cnt">월 목표</span><input type="text" id="amcGoal" value="' + esc(String(goal)) + '" style="width:80px">' +
         '<button class="btn sm" type="button" id="amcGoalSave">목표 저장</button>' +
-        '<span class="cnt">기본 20곳. 바꾸면 이 브라우저에 그 값으로 남습니다.</span></div>' +
+        '<span class="cnt">기본 10곳. 바꾸면 이 브라우저에 그 값으로 남습니다.</span></div>' +
         '<p class="kv-note">한 운용사를 여러 번 만나도 <b>1곳</b>으로 셉니다(방문 횟수는 따로 표시). 운용사 활동 기록에서 그대로 세므로 중복 입력이 없습니다. 금액(10억·인식 예상액)은 위 인게이지먼트 진행률에서 따로 봅니다 — 접촉 목표와 섞지 않습니다.</p></div>';
     }
     if (p.id === 'p1') {
