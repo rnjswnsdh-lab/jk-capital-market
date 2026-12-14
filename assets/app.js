@@ -212,19 +212,15 @@
     var h = '<section class="hero"><p class="kicker">' + esc(META.asofLabel || '2026.12') + ' 기준 · 개인 데스크</p>' +
       '<h1>JK 캐피탈마켓</h1></section>';
 
-    /* 시장지표 — 시장분석 탭과 같은 모듈·같은 원본 */
-    h += tickerHead() + '<section class="ticker" id="ticker" aria-label="시장 지표">' + marketTicker() +
-      '</section><div class="tkbar"><div class="dots" id="dots"></div>' +
-      '<span class="srcnote">' + esc(tickerNote()) + '</span></div>';
+    /* 시장지표 — 딜브릿지 홈 "섹터별 3Q 지표" 타일 양식(카드 전환·점·누르면 섹터 리포트) */
+    h += mktStripHTML();
 
     /* 아티클 — 시장지표 바로 아래 */
     if (ART.length) {
-      h += '<div class="block"><h2>시장·딜 아티클 ' + ART.length + '건</h2><p class="hint">공개 아티클 · ' + esc(META.articlesAsOf || '') + ' 기준</p><div class="arts">' +
-        ART.map(function (a) {
-          return '<details class="art artx"><summary><span class="dt">' + esc(a.date || '') + '</span><span class="tt">' + esc(a.title) + '</span></summary><div class="artb">' +
-            (a.summary ? '<div class="sm">' + esc(a.summary) + '</div>' : '') +
-            (a.source ? '<div class="src2">출처 ' + esc(a.source) + '</div>' : '') + (a.tags ? '<div class="src2">태그 ' + esc(a.tags) + '</div>' : '') + (a.url ? '<a class="lnk" href="' + esc(a.url) + '" target="_blank" rel="noopener">원문 보기 →</a>' : '') + '</div></details>';
-        }).join('') + '</div></div>';
+      h += '<div class="block"><h2>시장·딜 아티클 <span style="font-weight:400;color:var(--muted);font-size:13px">' + ART.length + '건</span></h2>' +
+        '<p class="hint">공개 아티클 · ' + esc(META.articlesAsOf || '') + ' 기준 · 제목을 누르면 팝업으로 본문이 열립니다</p>' +
+        '<div class="art-list" id="artList">' + ART.map(artItemHTML).join('') + '</div>' +
+        '<div class="art-foot"><span class="art-count">' + ART.length + '건 · 최신순</span></div></div>';
     }
 
     /* 자문사별 매각 자문 진행현황 */
@@ -250,7 +246,7 @@
       ' 물건 ' + nf.format(PROPS.length) + '건 중 매도인 접점 확인 ' + nf.format(PROPS.filter(function (p) { return p.contact; }).length) + '건입니다.</p>';
     view.innerHTML = h;
     document.querySelectorAll('[data-adv]').forEach(function (r) { r.addEventListener('click', function () { location.hash = '#/advisors/' + r.getAttribute('data-adv'); }); });
-    startTicker();
+    bindMktStrip();
   }
   function secRow(href, nm, ct, sub) {
     var digits = (String(ct).match(/[\d,]+/) || ['0'])[0];
@@ -303,7 +299,7 @@
     var s = ST.f[tab];
     if (!s) s = ST.f[tab] = {};
     if (s.sec === undefined) s.sec = sec || 'ALL';
-    ['zone', 'qtr', 'area', 'owner'].forEach(function (k) { if (s.zone === undefined) s.zone = 'ALL'; if (s[k] === undefined) s[k] = 'ALL'; });
+    ['zone', 'qtr', 'area', 'owner', 'year'].forEach(function (k) { if (s.zone === undefined) s.zone = 'ALL'; if (s[k] === undefined) s[k] = 'ALL'; });
     if (s.txt === undefined) s.txt = '';
     if (s.key === undefined) s.key = 'qi';
     if (s.dir === undefined) s.dir = 1;
@@ -319,8 +315,42 @@
       if (b && !b.f(p.area)) return false;
     }
     if (skip !== 'owner' && st.owner !== 'ALL' && p.owner !== st.owner) return false;
+    if (skip !== 'year' && st.year && st.year !== 'ALL' && matYear(p) !== st.year) return false;
     if (st.txt && !pass(st.txt, [p.name, p.owner, p.where, p.region, p.note, p.status])) return false;
     return true;
+  }
+  /* ── 만기 연도 축 — 딜브릿지 shell.js pipelineYears()·yearOf() 구조를 이 사이트 물건 DB(mat)에 맞춘 것 ──
+     연도는 하드코딩하지 않고 올해부터 5년(2026~2031)까지 계산합니다. 표기에 연도가 없으면 '미기재'. */
+  function pipelineYears() {
+    var nowY = new Date().getFullYear(), ys = [];
+    for (var i = 0; i <= 5; i++) ys.push(String(nowY + i));
+    return ys;
+  }
+  function matYear(p) {
+    var t = String(p.mat || '') + ' ' + String(p.matType || '');
+    if (!t.trim()) return '미기재';
+    var ys = pipelineYears();
+    for (var i = 0; i < ys.length; i++) {
+      var y = ys[i], yy = y.slice(2);
+      if (new RegExp('(^|[^0-9])(' + y + '|' + yy + ')(\\s*[.년]|$|[^0-9])').test(t)) return y;
+    }
+    if (/경과|도래/.test(t)) return '경과';
+    return '미기재';
+  }
+  function yearBarHTML(pop, st) {
+    var ys = pipelineYears(), cnt = {};
+    pop.forEach(function (p) { var y = matYear(p); cnt[y] = (cnt[y] || 0) + 1; });
+    var keys = ys.concat(['경과', '미기재']);
+    return '<div class="frow"><span class="fl">만기 연도</span><div class="chips">' +
+      '<button type="button" class="chip' + (st.year === 'ALL' ? ' on' : '') + '" data-year="ALL">전체 <b>' + nf.format(pop.length) + '</b></button>' +
+      keys.map(function (y) {
+        return '<button type="button" class="chip' + (st.year === y ? ' on' : '') + '" data-year="' + y + '">' + (y === '경과' || y === '미기재' ? y : y + '년') + ' <b>' + nf.format(cnt[y] || 0) + '</b></button>';
+      }).join('') + '</div></div>' +
+      '<p class="hint" style="margin:-2px 0 8px">만기 연도는 물건 DB의 만기 표기(mat)에서 읽습니다. 표기가 비어 있거나 연도를 특정할 수 없는 건은 <b>미기재</b>로 두었습니다(추정 없음). 데이터센터는 임대 만기 개념이 약해 이 축에서 제외했습니다.</p>';
+  }
+  function setYear(y) {
+    Object.keys(ST.f).forEach(function (k) { ST.f[k].year = y; });
+    route();
   }
   function facet(pop, st, key, val) {
     var c = 0, o = {};
@@ -454,6 +484,181 @@
           '<td>' + esc(x.deal || '-') + '</td><td>' + esc(x.op || '-') + '</td></tr>';
       }).join('') + '</tbody></table></div></details>';
   }
+  /* ══ 아티클 팝업 · 섹터 지표 타일 — 딜브릿지 양식 이식 ══════════════════════
+     · 목록/모달 : 딜브릿지 home.js artItemHTML()·openArticle()·articleBody()·openModal()·closeModal()
+     · 지표 타일 : 딜브릿지 home.js sectorStripHTML()·mktApply()·bindMktRot()
+     · 섹터 리포트: 딜브릿지 report.js open() (assets/report.js 로 이식)
+     · 본문 고유명사 링크: 딜브릿지 entlink.js link() 원칙(긴 이름 우선·데이터에 있는 이름만)
+     ───────────────────────────────────────────────────────────────────────── */
+
+  /* ── 본문 고유명사 → 물건 링크 (데이터에 있는 이름만 · 추정 금지) ── */
+  var ENT = null;
+  function entIndex() {
+    if (ENT) return ENT;
+    var seen = {}, out = [];
+    PROPS.forEach(function (p) {
+      [p.name, String(p.name || '').replace(/\s*\([^)]*\)\s*$/, '')].forEach(function (k) {
+        k = String(k || '').trim();
+        if (k.length < 3 || seen[k]) return;
+        seen[k] = 1; out.push({ k: k, id: p.id });
+      });
+    });
+    out.sort(function (a, b) { return b.k.length - a.k.length; });
+    ENT = out; return ENT;
+  }
+  function entLink(text) {
+    var idx = entIndex();
+    if (!idx.length || !text) return text;
+    var map = {};
+    idx.forEach(function (e) { if (map[e.k] === undefined) map[e.k] = e.id; });
+    var re = new RegExp('(' + idx.map(function (e) { return e.k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }).join('|') + ')');
+    return String(text).split(re).map(function (t, i) {
+      if (i % 2 === 1 && map[t] !== undefined) {
+        return '<button type="button" class="rd-ent" data-kind="asset" data-id="' + esc(map[t]) + '" title="물건 정보 열기">' + t + '</button>';
+      }
+      return t;
+    }).join('');
+  }
+
+  /* ── 아티클 목록 한 줄 (딜브릿지 artItemHTML) ── */
+  function artItemHTML(a, i) {
+    return '<div class="art-item" role="button" tabindex="0" data-art="' + i + '" aria-label="아티클 열기">' +
+      '<span class="ai-date">' + esc(a.date || '') + (/데일리\s*딜\s*브리핑/.test(String(a.title || '')) ? '<em class="ai-badge">데일리</em>' : '') + '</span>' +
+      '<span class="ai-title">' + entLink(esc(a.title || '(제목 없음)')) + '</span>' +
+      '<span class="ai-sum">' + entLink(esc(a.summary || '')) + '</span></div>';
+  }
+
+  /* ── 아티클 팝업 (딜브릿지 openModal·openArticle) ── */
+  var modalEl = null;
+  function escKey(e) { if (e.key === 'Escape') closeModal(); }
+  function closeModal() {
+    if (modalEl && modalEl.parentNode) modalEl.parentNode.removeChild(modalEl);
+    modalEl = null;
+    document.removeEventListener('keydown', escKey);
+  }
+  function openModal(title, bodyHTML, opts) {
+    closeModal();
+    opts = opts || {};
+    modalEl = document.createElement('div');
+    modalEl.className = 'home-modal' + (opts.wide ? ' wide' : '');
+    modalEl.innerHTML = '<div class="hm-card" role="dialog" aria-modal="true" aria-label="' + esc(title) + '">' +
+      '<div class="hm-head"><strong>' + esc(title) + '</strong><button type="button" class="hm-close" aria-label="닫기">×</button></div>' +
+      '<div class="hm-body">' + bodyHTML + '</div></div>';
+    document.body.appendChild(modalEl);
+    modalEl.addEventListener('click', function (e) {
+      if (e.target === modalEl || e.target.closest('.hm-close')) closeModal();
+    });
+    document.addEventListener('keydown', escKey);
+    return modalEl;
+  }
+  function articleBodyHTML(a) {
+    var body = String(a.body || '');
+    if (body.trim()) {
+      return /^\s*</.test(body) ? body : body.split(/\n{2,}/).map(function (x) {
+        return '<p>' + entLink(esc(x)).replace(/\n/g, '<br>') + '</p>';
+      }).join('');
+    }
+    return '<p>' + entLink(esc(a.summary || '')) + '</p>';
+  }
+  function openArticle(i) {
+    var a = ART[i];
+    if (!a) return;
+    var tags = String(a.tags || '').split(',').map(function (t) { return t.trim(); }).filter(Boolean);
+    var body = '<div class="read-meta">' + esc(a.date || '') + (a.source ? ' · ' + esc(a.source) : '') + '</div>' +
+      '<h2 class="read-title">' + esc(a.title || '') + '</h2>' +
+      (a.summary ? '<p class="read-sum">' + entLink(esc(a.summary)) + '</p>' : '') +
+      '<div class="read-body">' + articleBodyHTML(a) + '</div>' +
+      (tags.length ? '<div class="rd-tags">' + tags.map(function (t) { return '<span class="rd-tag">#' + esc(t) + '</span>'; }).join('') + '</div>' : '') +
+      (a.url ? '<p class="rp-hint"><a class="lnk" href="' + esc(a.url) + '" target="_blank" rel="noopener">원문 보기 →</a></p>' : '') +
+      '<p class="rp-hint">본문 문장 중 <b>밑줄</b>이 그어진 물건명을 누르면 그 물건 정보가 열립니다.</p>';
+    openModal('📰 ' + (a.title || '아티클'), body, { wide: true });
+  }
+
+  /* ── 섹터 지표 타일 (딜브릿지 sectorStripHTML·mktApply) ── */
+  var MKTR = { data: [], timer: null };
+  function mktData() {
+    var R = window.JKCM_MARKET_REPORT_2026Q3 || {};
+    if ((R.sectors_home_metrics || []).length) return R.sectors_home_metrics;
+    return [];
+  }
+  function mktMetrics(key) {
+    for (var i = 0; i < MKTR.data.length; i++) if (MKTR.data[i].key === key) return MKTR.data[i].metrics || [];
+    return [];
+  }
+  function mktApply(tile, i, anim) {
+    var list = mktMetrics(tile.getAttribute('data-sector'));
+    if (!list.length) return;
+    var n = list.length;
+    i = ((i % n) + n) % n;
+    tile.setAttribute('data-i', String(i));
+    var m = list[i];
+    function put(role, html) { var el = tile.querySelector('[data-role="' + role + '"]'); if (el) el.innerHTML = html; }
+    put('label', esc(m.label));
+    put('val', esc(m.value) + (m.unit ? '<small> ' + esc(m.unit) + '</small>' : ''));
+    put('delta', esc(m.delta || ''));
+    put('src', esc([m.src, m.as_of].filter(Boolean).join(' · ')));
+    var dots = tile.querySelectorAll('.mkt-dot');
+    for (var k = 0; k < dots.length; k++) dots[k].classList.toggle('on', k === i);
+    if (anim) { var b = tile.querySelector('.mkt-body'); if (b) { b.classList.remove('swap'); void b.offsetWidth; b.classList.add('swap'); } }
+  }
+  function mktStripHTML() {
+    var R = window.JKCM_MARKET_REPORT_2026Q3 || {};
+    MKTR.data = mktData();
+    if (!MKTR.data.length) return tickerHead() + '<section class="ticker" id="ticker">' + marketTicker() + '</section>';
+    var badge = {};
+    (R.sectors_home || []).forEach(function (x) { badge[x.key] = x.badge || ''; });
+    var total = MKTR.data.reduce(function (n, x) { return n + (x.metrics || []).length; }, 0);
+    var upd = (R.meta && R.meta.sectors_updated) || '';
+    var h = '<div class="tkh"><b>섹터별 3Q 지표</b><span>' + MKTR.data.length + '개 섹터 · 지표 ' + total + ' · 카드가 5초마다 다음 지표로 넘어갑니다 · 카드를 누르면 섹터 리포트</span>' +
+      '<a href="#/market" class="lnk">시장분석·사례 →</a></div>';
+    h += '<div class="mkt-grid" id="mktGrid">';
+    MKTR.data.forEach(function (x) {
+      var list = x.metrics || [];
+      var m = list[0] || { label: '', value: '-', unit: '', delta: '', src: '', as_of: '' };
+      var dots = list.length > 1 ? '<span class="mkt-dots">' + list.map(function (_, j) {
+        return '<span class="mkt-dot' + (j === 0 ? ' on' : '') + '" data-j="' + j + '"></span>';
+      }).join('') + '</span>' : '';
+      h += '<button type="button" class="mkt-tile" data-sector="' + esc(x.key) + '" data-i="0" title="' + esc(x.name) + ' 3Q 지표 — 누르면 섹터 리포트">' +
+        '<span class="mkt-top"><span class="mkt-i">' + esc(x.icon || '') + '</span><span class="mkt-n">' + esc(x.name) + '</span>' +
+        (badge[x.key] ? '<span class="mkt-new">' + esc(badge[x.key]) + '</span>' : '') + '</span>' +
+        '<span class="mkt-mlabel" data-role="label">' + esc(m.label) + '</span>' +
+        '<span class="mkt-body"><b data-role="val">' + esc(m.value) + (m.unit ? '<small> ' + esc(m.unit) + '</small>' : '') + '</b>' +
+        '<span class="mkt-d" data-role="delta">' + esc(m.delta || '') + '</span></span>' +
+        '<span class="mkt-src" data-role="src">' + esc([m.src, m.as_of].filter(Boolean).join(' · ')) + '</span>' + dots + '</button>';
+    });
+    h += '</div><p class="srcnote" style="margin-top:8px">' + (upd ? esc(upd) + ' 갱신 · ' : '') +
+      '시장 집계값만 실었습니다. 개별 딜의 매도인·매수인·Cap·임대료·NOC·렌트프리는 공개 화면에 넣지 않았습니다.</p>';
+    return h;
+  }
+  function bindMktStrip() {
+    var grid = $('#mktGrid');
+    if (!grid) return;
+    if (MKTR.timer) { clearInterval(MKTR.timer); MKTR.timer = null; }
+    if (!grid._bound) {
+      grid._bound = 1;
+      grid.addEventListener('click', function (e) {
+        var tile = e.target.closest('.mkt-tile');
+        if (!tile) return;
+        var dot = e.target.closest('.mkt-dot');
+        if (dot) { e.preventDefault(); mktApply(tile, Number(dot.getAttribute('data-j')), true); return; }
+        if (window.JKCM_REPORT) window.JKCM_REPORT.open(tile.getAttribute('data-sector'));
+      });
+      var sx = 0, cur = null;
+      grid.addEventListener('pointerdown', function (e) { var t = e.target.closest('.mkt-tile'); if (t) { cur = t; sx = e.clientX; } });
+      grid.addEventListener('pointerup', function (e) {
+        if (!cur) return;
+        var dx = e.clientX - sx;
+        if (Math.abs(dx) > 28) mktApply(cur, Number(cur.getAttribute('data-i') || 0) + (dx < 0 ? 1 : -1), true);
+        cur = null;
+      });
+    }
+    var tiles = Array.prototype.slice.call(grid.querySelectorAll('.mkt-tile'));
+    if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    MKTR.timer = setInterval(function () {
+      tiles.forEach(function (t) { mktApply(t, Number(t.getAttribute('data-i') || 0) + 1, true); });
+    }, 5000);
+  }
+
   /* ── 물건 탭 ── */
   function assetsView(sub) {
     var st = fState('props');
@@ -474,6 +679,7 @@
       SECS.map(function (s) { return '<div><b>' + nf.format(bySec[s] || 0) + '</b>' + esc(s) + '</div>'; }).join('') +
       '<div class="ex"><b>' + nf.format(pins.length) + '</b>탭핑 대상</div></div>';
 
+    if (st.sec !== '데이터센터') h += yearBarHTML(pop, st);
     h += fbarHTML(pop, st, false);
     h += '<div class="fcount"><b>' + nf.format(list.length) + '</b><span class="note">건 표시 ' +
       (st.sec !== 'ALL' || st.zone !== 'ALL' || st.qtr !== 'ALL' || st.area !== 'ALL' || st.owner !== 'ALL' || st.txt ? '· 필터 적용' : '· 필터 없음') +
@@ -507,6 +713,7 @@
       '<div><b>' + nf.format(pop.filter(function (p) { return p.area != null; }).length) + '</b>면적 확인</div>' +
       '<div><b>' + nf.format(Object.keys(pop.reduce(function (o, p) { o[p.owner] = 1; return o; }, {})).length) + '</b>운용사</div>' +
       '<div class="ex"><b>' + nf.format(pins.length) + '</b>탭핑 대상</div></div>';
+    if (sec !== '데이터센터') h += yearBarHTML(pop, st);
     h += fbarHTML(pop, st, true);
     h += '<div class="fcount"><b>' + nf.format(list.length) + '</b><span class="note">건 표시' +
       (st.zone !== 'ALL' || st.qtr !== 'ALL' || st.area !== 'ALL' || st.owner !== 'ALL' || st.txt ? ' · 필터 적용' : ' · 필터 없음') + '</span></div>';
@@ -549,14 +756,29 @@
     bindTable(r.st, hotelView);
   }
 
+  /* ── 데이터센터 단계 구분 ──
+     임대 만기 축은 DC에 쓰지 않습니다(임대 만기 개념이 약함). 대신 단계로 나눕니다.
+     ① 매각·매입 진행 ② 운영(준공·기존DC) ③ 개발·인허가. 어느 쪽인지 데이터로 판정되지 않으면 '개발·인허가'가 아니라 '미분류'로 둡니다. */
+  function dcGroup(x) {
+    var d = String(x.deal || ''), st = String(x.stage || ''), ty = String(x.type || '');
+    if (/거래진행|거래 완료|거래완료|매물|매각|매수|매도/.test(d) || /매각|매도|매수/.test(st)) return 'deal';
+    if (/준공|운영/.test(st) || ty === '기존DC') return 'run';
+    if (/착공 전|공사 중|인허가/.test(st) || ty === '인허가') return 'dev';
+    return 'etc';
+  }
+  function dcGroupLabel(g) {
+    return { deal: '① 매각·매입 진행', run: '② 운영 중', dev: '③ 개발·인허가', etc: '미분류' }[g] || g;
+  }
   function dcView() {
     var r = sectorPage('데이터센터', 'dc', '만기·매각 대상 데이터센터입니다. 아래에 DC 스크리닝 모집단(전국 DC·후보지)을 함께 둡니다.', META.propsAsOf || '2026-12-13');
-    var stD = ST.fd || (ST.fd = { region: 'ALL', type: 'ALL', q: '', key: 'region', dir: 1, limit: 200 });
+    var stD = ST.fd || (ST.fd = { region: 'ALL', type: 'ALL', stage: 'ALL', q: '', key: 'region', dir: 1, limit: 200 });
     var REGIONS = ['서울', '수도권', '충청', '호남', '영남', '강원·제주'];
     var DCTYPES = ['인허가', '기존DC', '거래', '국공유지·공공후보지', '민간공매·유휴부지'];
     var cnt = {};
     REGIONS.forEach(function (rg) { cnt[rg] = DC.filter(function (x) { return x.region === rg; }).length; });
+    if (stD.stage === undefined) stD.stage = 'ALL';
     var list = DC.filter(function (x) {
+      if (stD.stage !== 'ALL' && dcGroup(x) !== stD.stage) return false;
       if (stD.region !== 'ALL' && x.region !== stD.region) return false;
       if (stD.type !== 'ALL' && x.type !== stD.type) return false;
       return pass(stD.q, [x.name, x.sgg, x.sido, x.stage, x.op, x.deal]);
@@ -564,8 +786,16 @@
     list = sortBy(list, stD.key, stD.dir, stD.key === 'mw' || stD.key === 'gfa');
 
     var h = r.html;
-    h += '<details class="block"' + (r.pop.length ? '' : ' open') + '><summary>DC 스크리닝 모집단 ' + DC.length + '건 — 2026-11-23 기준</summary>' +
-      '<p class="hint">수도권·지방 데이터센터와 개발·인허가 후보지입니다. 변전소 736건은 뺐습니다.</p>' +
+    var gCnt = { deal: 0, run: 0, dev: 0, etc: 0 };
+    DC.forEach(function (x) { gCnt[dcGroup(x)] = (gCnt[dcGroup(x)] || 0) + 1; });
+    h += '<details class="block" open><summary>데이터센터 전수 ' + nf.format(DC.length) + '건 — 단계별 (2026-11-23 기준)</summary>' +
+      '<p class="hint">매각 중인 건만이 아니라 전국 데이터센터·후보지 전수입니다. 전력 인프라점(변전소) 736건은 빼고, 실제 DC·후보지 ' + nf.format(DC.length) + '건을 실었습니다.</p>' +
+      '<div class="tools"><div class="chips">' +
+      ['deal', 'run', 'dev', 'etc'].filter(function (g) { return gCnt[g] > 0 || g === 'deal'; }).map(function (g) {
+        return '<button type="button" class="chip' + (stD.stage === g ? ' on' : '') + '" data-dcstg="' + g + '">' + dcGroupLabel(g) + '<span class="n">' + nf.format(gCnt[g] || 0) + '</span></button>';
+      }).join('') +
+      '<button type="button" class="chip' + (stD.stage === 'ALL' ? ' on' : '') + '" data-dcstg="ALL">전체<span class="n">' + nf.format(DC.length) + '</span></button>' +
+      '</div></div>' +
       '<div class="tools"><div class="chips">' +
       [{ v: 'ALL', label: '전체', n: DC.length }].concat(REGIONS.map(function (rg) { return { v: rg, label: rg, n: cnt[rg] }; })).map(function (c) {
         return '<button type="button" class="chip' + (stD.region === c.v ? ' on' : '') + '" data-dcreg="' + esc(c.v) + '">' + esc(c.label) + '<span class="n">' + nf.format(c.n) + '</span></button>';
@@ -594,6 +824,9 @@
     view.innerHTML = h + '<p class="footnote">만기·매각 대상은 만기 리스트·자문사 딜에서, 스크리닝 모집단은 DC 스크리닝(2026-11-23)에서 가져왔습니다. 두 목록은 기준 시점이 다릅니다.</p>';
     bindFbar(r.st, dcView);
     bindTable(r.st, dcView);
+    document.querySelectorAll('[data-dcstg]').forEach(function (b) {
+      b.addEventListener('click', function () { stD.stage = b.getAttribute('data-dcstg'); stD.limit = 200; dcView(); });
+    });
     document.querySelectorAll('[data-dcreg]').forEach(function (b) {
       b.addEventListener('click', function () { stD.region = b.getAttribute('data-dcreg'); stD.limit = 200; dcView(); });
     });
@@ -1667,7 +1900,11 @@
       }
       if (e.target.closest('a')) return;
       var r = e.target.closest('[data-kind]');
-      if (r) openDrawer(r.getAttribute('data-kind'), r.getAttribute('data-id'));
+      if (r) { openDrawer(r.getAttribute('data-kind'), r.getAttribute('data-id')); return; }
+      var yc = e.target.closest('[data-year]');
+      if (yc) { setYear(yc.getAttribute('data-year')); return; }
+      var ar = e.target.closest('[data-art]');
+      if (ar) { openArticle(Number(ar.getAttribute('data-art'))); }
     });
     var mask = $('#mask'); if (mask) mask.addEventListener('click', closeDrawer);
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeDrawer(); });
