@@ -785,3 +785,6 @@ dl.kv.wide{grid-template-columns:130px 1fr;font-size:14px}
 .tag.rt{color:#3f392e}
 .step{color:#4a4f55}
 .step.on{color:#7d3a1f;border-color:#7d3a1f}
+.refresh{margin-left:8px;white-space:nowrap}
+.rsync{font-size:12.5px;color:#4a4f55;margin-left:10px;white-space:nowrap}
+@media(max-width:760px){.rsync{display:none}}

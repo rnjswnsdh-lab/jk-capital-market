@@ -2504,7 +2504,41 @@
     window.scrollTo(0, 0);
   }
 
+  /* ── 새로 고침 — 캐시를 무시하고 데이터를 다시 받아 다시 그립니다(보던 필터·열린 상세는 그대로). ── */
+  function refreshData() {
+    var b = $('#refreshBtn'), msg = $('#rsync');
+    if (!b || b.disabled) return;
+    b.disabled = true; b.textContent = '불러오는 중…';
+    if (msg) msg.textContent = '업데이트된 물건·아티클을 다시 받아옵니다(지금 보던 화면·필터는 그대로)';
+    var v = String(Date.now());
+    var files = ['assets/data.js', 'assets/cm-data.js', 'assets/owner-contacts.js', 'assets/coords.js'];
+    Promise.all(files.map(function (u) {
+      return fetch(u + '?v=' + v, { cache: 'no-store' }).then(function (r) {
+        if (!r.ok) throw new Error(u + ' ' + r.status);
+        return r.text();
+      });
+    })).then(function (txts) {
+      var art0 = (D.articles || []).length, props0 = (D.props || []).length, ct0 = (XCT && Object.keys(XCT).length) || 0;
+      txts.forEach(function (t) { try { (0, eval)(t); } catch (e) {} });
+      var D2 = window.JKCM || {}, X2 = window.JKCM_DATA || {};
+      var art1 = (D2.articles || []).length, props1 = (D2.props || []).length;
+      var diff = Math.max(0, art1 - art0) + Math.max(0, props1 - props0);
+      var stamp = kstNow();
+      try { localStorage.setItem('jkcm:lastSync', stamp); } catch (e) {}
+      if (msg) msg.textContent = '동기화 ' + stamp + (diff ? ' · 새 항목 ' + diff + '건' : ' · 새 항목 없음');
+      /* 데이터를 새로 받았으니 그 데이터로 화면을 다시 그립니다(캐시 무시 재적재). */
+      location.replace(location.pathname + '?v=' + v + (location.hash || ''));
+    }).catch(function (e) {
+      b.disabled = false; b.textContent = '새로 고침';
+      if (msg) msg.textContent = '새로 고침 실패 — ' + String((e && e.message) || e);
+    });
+  }
+
   document.addEventListener('DOMContentLoaded', function () {
+    var rb = $('#refreshBtn');
+    if (rb) rb.addEventListener('click', refreshData);
+    var rs = $('#rsync');
+    if (rs) { try { var ls = localStorage.getItem('jkcm:lastSync'); if (ls) rs.textContent = '마지막 동기화 ' + ls; } catch (e) {} }
     var fa = $('#footAsof');
     if (fa && META.asof) fa.textContent = META.asof.replace(/-/g, '.');
     window.addEventListener('hashchange', route);
