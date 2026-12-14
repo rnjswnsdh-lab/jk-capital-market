@@ -636,6 +636,8 @@
     var root = document.getElementById('ana-' + (p && p.id));
     if (!root || !p) return;
     Array.prototype.forEach.call(root.querySelectorAll('[data-anaact]'), function (b) {
+      if (b.getAttribute('data-bound') === '1') return;   /* 같은 버튼에 두 번 붙이지 않습니다 */
+      b.setAttribute('data-bound', '1');
       b.addEventListener('click', function (e) {
         e.preventDefault(); e.stopPropagation();
         var k = b.getAttribute('data-anaact');
@@ -645,7 +647,11 @@
         else if (k === 'apply') applyInputs(p);
       });
     });
-    if (activeTab(p.id) === 'val') { try { openVal(p, a); } catch (e) { /* noop */ } }
+    var vh = root.querySelector('#valView');
+    if (vh && vh.getAttribute('data-vmounted') !== '1') {
+      vh.setAttribute('data-vmounted', '1');
+      try { openVal(p, a); } catch (e) { /* noop */ }
+    }
   }
   /* 탭 전울은 app.js 가 합니다 — 같은 물건 상세의 탭 바를 직접 눌러 줍니다. */
   function showTabFor(p, tab) {
@@ -653,6 +659,32 @@
     var b = bar && bar.querySelector('[data-anatab="' + (p.id) + '|' + tab + '"]');
     if (b) { b.click(); return; }
     if (window.JKCM_ANALYSIS && window.JKCM_ANALYSIS.showTab) window.JKCM_ANALYSIS.showTab(tab);
+  }
+
+  /* 이 화면은 상세를 다시 그릴 때마다 DOM을 새로 만듭니다 —
+     새로 생긴 분석 탭 본문을 찾아 버튼·밸류에이션을 그 자리에서 연결합니다. */
+  function ensureBound() {
+    if (!window.JKCM) return;
+    Array.prototype.forEach.call(document.querySelectorAll('[id^="ana-"]'), function (root) {
+      var id = String(root.id || '').slice(4);
+      if (!id) return;
+      var p = propById(id);
+      if (!p) return;
+      var a = (window.JKCM_DATA && window.JKCM_DATA.assets) ? (window.JKCM_DATA.assets[id] || {}) : {};
+      try { bind(p, a); } catch (e) { /* noop */ }
+    });
+  }
+  function ensureSoon() {
+    clearTimeout(ensureBound._t);
+    ensureBound._t = setTimeout(ensureBound, 60);
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', ensureSoon);
+  else ensureSoon();
+  document.addEventListener('hashchange', ensureSoon);
+  if (window.MutationObserver) {
+    try {
+      new MutationObserver(ensureSoon).observe(document.body, { childList: true, subtree: true });
+    } catch (e) { /* noop */ }
   }
 
   /* ─────────────── 7. 공개 API ─────────────── */
