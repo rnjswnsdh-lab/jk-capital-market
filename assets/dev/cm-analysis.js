@@ -466,7 +466,8 @@
     h += '<div class="anaacts">' +
       '<button type="button" class="btn sm" data-anaact="mass">🧱 개략설계 열기</button>' +
       '<button type="button" class="btn sm' + (d ? '' : ' off') + '" data-anaact="case"' + (d ? '' : ' disabled') + '>📊 사업수지 (IRR·역산 매입가)</button>' +
-      '<button type="button" class="btn sm" data-anaact="val">📊 밸류에이션 →</button></div>';
+      '<button type="button" class="btn sm" data-anaact="val">📊 밸류에이션 →</button>' +
+      '<button type="button" class="btn sm" data-anaact="doc">📄 자료 만들기 (티저·IM)</button></div>';
     return h;
   }
 
@@ -562,6 +563,25 @@
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', wrapDevcase);
   else setTimeout(wrapDevcase, 0);
 
+  /* 자료 만들기 — 티저·IM 요약을 물건 DB에서 자동 생성합니다(doc-spec.js 가 유일한 생성처). */
+  function docOpts(p) {
+    if (!OVER['doc:' + p.id]) OVER['doc:' + p.id] = {};
+    return OVER['doc:' + p.id];
+  }
+  function openDoc(p) {
+    if (!window.JKCM_DOC || !window.JKCM_DOC_UI) { window.naiToast('자료 생성 모듈을 불러오지 못했습니다.', true); return; }
+    var opt = docOpts(p);
+    var redraw = function (field, val) {
+      if (val === '' || val == null) delete opt[field]; else opt[field] = Number(val);
+      overSave();
+      var s2 = window.JKCM_DOC.build(p.id, opt);
+      window.JKCM_DOC_UI.open(s2, redraw);
+    };
+    var spec = window.JKCM_DOC.build(p.id, opt);
+    if (!spec) { window.naiToast('이 물건으로는 자료를 만들 수 없습니다.', true); return; }
+    window.JKCM_DOC_UI.open(spec, redraw);
+  }
+
   function openCase(p, a) {
     if (!window.NAI_DEVCASE) { window.naiToast('사업수지 모듈을 불러오지 못했습니다.', true); return; }
     wrapDevcase();
@@ -645,6 +665,7 @@
         else if (k === 'case') openCase(p, a);
         else if (k === 'val') { showTabFor(p, 'val'); }
         else if (k === 'apply') applyInputs(p);
+        else if (k === 'doc') openDoc(p);
       });
     });
     var vh = root.querySelector('#valView');
