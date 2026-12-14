@@ -329,6 +329,28 @@
     for (var i = 0; i <= 5; i++) ys.push(String(nowY + i));
     return ys;
   }
+  /* ── 만기 표기 정규화(화면 표시 전용) ──
+     원본 데이터는 그대로 두고 보이는 글자만 다듬습니다.
+     ① 두 자리 연도(26.4Q) → 네 자리(2026.4Q)
+     ② 연도 없이 쓰인 반기(2026.4Q~2H) → 앞 연도 다음 해로 풀어 2026.4Q~2027.2H(E) 로 표기 + (E)=추정
+     ③ H1=상반기 · H2=하반기 범례는 화면 하단에 한 줄로 적습니다. */
+  function fmtMat(m) {
+    var t = String(m == null ? '' : m).trim();
+    if (!t) return '미기재';
+    var out = t.replace(/(^|[^0-9])(\d{2})(\s*[.년])/g, function (all, pre, yy, tail) {
+      var n = parseInt(yy, 10);
+      return pre + (n >= 20 ? '20' : '19') + yy + tail;
+    });
+    out = out.replace(/(^|[^0-9])([12]H)(?!\s*년)/g, function (all, pre, h) {
+      if (/(\d{4})[.\s]?\d?$/.test(pre)) return all;
+      var ys = out.match(/(\d{4})/g) || [];
+      var y = ys.length ? Number(ys[ys.length - 1]) + 1 : null;
+      return pre + (y ? y + '.' + h + '(E)' : h);
+    });
+    return out;
+  }
+  var MAT_LEGEND = '만기 표기 범례 — H1 = 상반기 · H2 = 하반기 · (E) = 추정(원문에 연도 표기가 없어 앞 연도 기준으로 풀어 쓴 값) · 경과 = 만기 지난 건';
+
   function matYear(p) {
     var t = String(p.mat || '') + ' ' + String(p.matType || '');
     if (!t.trim()) return '미기재';
@@ -436,7 +458,7 @@
         '<td class="nm">' + esc(p.name) + (advNames(p) ? '<span class="sub">자문사 ' + esc(advNames(p)) + '</span>' : (p.gap ? '<span class="sub">자문사 선정 전 — 편입 검토</span>' : '')) + '</td>' +
         '<td class="tx jb">' + esc(p.where || p.region || '-') + '</td>' +
         '<td>' + esc(p.owner) + '</td>' +
-        '<td>' + esc(p.mat || '미기재') + (p.q !== '미정·기타' && String(p.mat || '').indexOf('Q') < 0 ? ' <span class="kv-mini">' + esc(p.q) + '</span>' : '') + '</td>' +
+        '<td>' + esc(fmtMat(p.mat)) + (p.q !== '미정·기타' && String(p.mat || '').indexOf('Q') < 0 ? ' <span class="kv-mini">' + esc(p.q) + '</span>' : '') + '</td>' +
         '<td class="num">' + (p.area ? num(p.area) : '-') + '</td>' +
         '<td class="num">' + (p.value ? num(p.value) : '-') + (p.basis ? ' <span class="kv-mini">' + esc(p.basis) + '</span>' : '') + '</td>' +
         '<td class="tx st">' + esc(p.status || '-') + '</td>' +
@@ -448,7 +470,7 @@
     return rows.map(function (p) {
       return '<div class="row" data-kind="asset" data-id="' + esc(p.id) + '"><div class="l1"><span class="t">' + esc(p.name) + '</span>' +
         secTag(p.sec) + '</div>' +
-        '<div class="l2">' + esc(p.zone) + ' · ' + esc(p.owner) + ' · 만기 ' + esc(p.mat || '미기재') + '</div>' +
+        '<div class="l2">' + esc(p.zone) + ' · ' + esc(p.owner) + ' · 만기 ' + esc(fmtMat(p.mat)) + '</div>' +
         '<div class="l3">' + (p.area ? num(p.area) + '평 · ' : '') + (p.value ? num(p.value) + '억 · ' : '') + esc(p.status || '') +
         ' ' + pinBtn(p.id) + ' ' + mapBtn(p) + '</div></div>';
     }).join('');
@@ -469,7 +491,7 @@
       '<p class="hint">탭핑은 우선순위가 아니라 <b>지금은 내놓지 않음</b> 표시입니다. 아래 표의 순서는 그대로이고, 이 상자에서만 따로 모아 봅니다. 한 번 더 누르면 진행으로 돌아옵니다.</p><div class="pinlist">' +
       list.map(function (p) {
         return '<div class="pinrow2">' + secTag(p.sec) + '<a class="nm lnk" href="#/asset/' + esc(p.id) + '">' + esc(p.name) + '</a>' +
-          '<span class="mt">' + esc(p.owner) + ' · 만기 ' + esc(p.mat || '미기재') + (p.area ? ' · ' + num(p.area) + '평' : '') +
+          '<span class="mt">' + esc(p.owner) + ' · 만기 ' + esc(fmtMat(p.mat)) + (p.area ? ' · ' + num(p.area) + '평' : '') +
           ' · 지정 ' + esc((pinned('asset', p.id) || {}).at || '') + '</span><span class="sp"></span>' + pinBtn(p.id) + '</div>';
       }).join('') + '</div></div>';
   }
@@ -699,6 +721,7 @@
 
     h += pinBoxHTML(pins, '우선 탭핑 대상');
     h += table(list, propsHead(st), propRows, propCards, st, '조건에 맞는 물건이 없습니다. 필터를 풀어 보십시오.');
+    h += '<p class="hint">' + esc(MAT_LEGEND) + '</p>';
 
     if (st.sec === '물류') h += zoningHTML();
     if (st.sec === '데이터센터') h += dcScreenHTML();
@@ -732,6 +755,7 @@
       (st.zone !== 'ALL' || st.qtr !== 'ALL' || st.area !== 'ALL' || st.owner !== 'ALL' || st.txt ? ' · 필터 적용' : ' · 필터 없음') + '</span></div>';
     h += pinBoxHTML(pins, '우선 탭핑 대상');
     h += table(list, propsHead(st), propRows, propCards, st, '조건에 맞는 물건이 없습니다.');
+    h += '<p class="hint">' + esc(MAT_LEGEND) + '</p>';
     return { html: h, st: st, pop: pop };
   }
 
@@ -1581,7 +1605,7 @@
       title = a.name;
       rows = [['용도', a.sec], ['권역', a.zone], ['위치', a.where || a.region || '-'],
         ['운용사', a.owner + (a.ownerRaw && normOwn(a.ownerRaw) !== a.ownerRaw ? ' (원문 ' + a.ownerRaw + ')' : '')],
-        ['만기', (a.mat || '미기재') + (a.matType ? ' · ' + a.matType : '')],
+        ['만기', fmtMat(a.mat) + (a.matType ? ' · ' + a.matType : '')],
         ['만기 분기', a.q], ['면적', a.size || (a.area ? num(a.area) + '평' : '미기재')],
         ['금액', a.value ? nf.format(a.value) + '억 (' + (a.basis || '보도 금액') + ')' : '미공개'],
         ['상태', a.status || '미기재'],
@@ -1620,7 +1644,7 @@
         '<h3>보유·만기 물건 ' + o.items.length + '건 — 자본구조·대출·매입가격</h3><div class="tablewrap"><table><thead><tr><th>용도</th><th>물건</th><th>만기</th><th class="num">매입가(억)</th><th>자본구조·대출</th><th>탭핑</th></tr></thead><tbody>' +
         o.items.map(function (p) {
           return '<tr class="row" data-kind="asset" data-id="' + esc(p.id) + '"><td>' + secTag(p.sec) + '</td><td class="nm">' + esc(p.name) + '</td>' +
-            '<td>' + esc(p.mat || '미기재') + '</td><td class="num">' + (p.buy ? num(p.buy) : (p.value ? num(p.value) : '-')) + '</td><td class="tx">' + esc(p.cap && p.cap.txt ? p.cap.txt : '미확보') + '</td><td>' + pinBtn(p.id) + '</td></tr>';
+            '<td>' + esc(fmtMat(p.mat)) + '</td><td class="num">' + (p.buy ? num(p.buy) : (p.value ? num(p.value) : '-')) + '</td><td class="tx">' + esc(p.cap && p.cap.txt ? p.cap.txt : '미확보') + '</td><td>' + pinBtn(p.id) + '</td></tr>';
         }).join('') + '</tbody></table></div>' +
         '<h3>제안할 수 있는 것</h3><p class="kv-note">매각 자문(만기 도래 자산) · 임차 자문(공실·재계약) · 매입 후보 소개</p>' +
         '<h3>컨택·마케팅·회의 기록</h3><div id="recWrap"></div>';
