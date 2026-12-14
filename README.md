@@ -6,12 +6,14 @@
 - `assets/style.css` — 스타일
 - `assets/app.js` — 화면 동작(해시 라우터 `#/`)
 - `assets/data.js` — 화면에 쓰는 데이터(물건·AMC·SI·DC·사업계획)
+- `assets/cm-projects.js` — **프로젝트 스테이터스(On-going Deal)** 원본 엑셀 파싱 결과(생성 파일)
 - `assets/coords.js` — 물건 좌표(위경도)와 좌표 등급
 - `assets/map.js` — 카카오맵 모듈(마커·묶음·인포윈도우·실패 안내)
 - `assets/market/` — **시장분석 공통 모듈**(원본 저장소에서 동기화, 아래 참고)
 - `assets/dev/` — **물건 분석 모듈**(개략설계·사업수지·밸류에이션, 아래 참고)
 - `scripts/sync_market.sh` — 원본 → 이 화면 시장분석 동기화
 - `scripts/build_data.py` — 물건 모집단·자문사 스냅샷 재생성
+- `scripts/build_cm_projects.py` — `Capital Markets Project Status_On-going Deal_*.xlsx` → `assets/cm-projects.js`
 - `robots.txt` — 검색 수집 차단
 
 배포: GitHub Pages (main 브랜치 루트)
@@ -99,3 +101,18 @@
 - `#/meeting` 회의 — 안건 기록과 날짜별 자동 취합
 - `#/plan` 2027 사업계획 — Project status(수임 체크 시 진행 중), 7블록 진척도
 - `#/market` 시장분석 — 섹터 탭 7개, 시계열 차트 12종, 거래사례 286건 표
+
+## 프로젝트 스테이터스 (2027 사업계획 탭)
+
+`2027 사업계획` 탭 위쪽의 **프로젝트 스테이터스 (On-going Deal)** 은 진행 중인 딜 목록입니다.
+
+- 원본: `downloads/Capital Markets Project Status_On-going Deal_261204-2.xlsx` (Deal Status 시트, 헤더 4행)
+- 갱신: `python3 scripts/build_cm_projects.py [원본.xlsx]` → `assets/cm-projects.js`
+- 싣는 칸: 프로젝트·매도인·주소(도로명/지번)·주용도·진행상황·매각면적(㎡/평)·RFP 배포일·입찰일·Closing Date·Status 메모.
+  **금액·수수료·수익 인식 칸은 싣지 않습니다**(2027 사업계획 탭에서 금액을 빼라는 지시).
+- 화면에서 `+ 프로젝트 추가`·`수정`·`삭제(되돌리기)` 가 됩니다. 고친 값은 이 브라우저(localStorage,
+  `jkcm:state:v2` 의 `pjEdit`·`pjNew`·`pjDel`·`pjHist`)에 남고, 엑셀을 다시 받아도 **고친 칸이 우선**입니다
+  (원본과 같아진 칸은 수정 기록에서 빠집니다).
+- 물건 DB(`assets/data.js` 의 assets)에 같은 물건이 있으면 이름표를 눌러 `#/asset/<id>` 로 이동합니다.
+  연결은 **이름 일치** 또는 **매도인 일치 + 매각면적 1평 이내** 일 때만 붙입니다(추정 연결 없음).
+- 옛 공용폴더 18건 표는 화면에서 뺐고, 그때의 숨김 상태(`cmDel`)는 `pjArch` 로 한 번 보관한 뒤 새 목록과 분리했습니다.

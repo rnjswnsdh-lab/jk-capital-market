@@ -2007,6 +2007,8 @@
   function pjRowOf(rec) {
     var o = rec.src || {}, e = (ST.pjEdit || {})[rec.key], r = { key: rec.key, added: !!rec.added, edited: false };
     PJF.forEach(function (k) { r[k] = (o[k] == null) ? '' : o[k]; });
+    /* 물건 DB 연결은 원본에서만 옵니다(사용자가 고치는 칸이 아님). */
+    r.assetId = o.assetId || ''; r.assetWhy = o.assetWhy || '';
     if (e && e.f) {
       var any = false;
       Object.keys(e.f).forEach(function (k) {
@@ -2043,11 +2045,12 @@
     if (ST.pjHist.length > 300) ST.pjHist = ST.pjHist.slice(-300);
     save();
   }
-  function pjNum(v, dec) {
+  /* 면적 — 원본 값(소수 둘째 자리)을 그대로 살리고 끝의 0만 뺍니다. */
+  function pjArea(v) {
     var n = Number(String(v == null ? '' : v).replace(/,/g, ''));
     if (!v || isNaN(n)) return '';
-    if (dec) return n.toLocaleString('ko-KR', { minimumFractionDigits: dec, maximumFractionDigits: dec });
-    return nf.format(Math.round(n));
+    var s = n.toFixed(2).replace(/0+$/, '').replace(/\.$/, ''), p = s.split('.');
+    return p[0].replace(/\B(?=(\d{3})+(?!\d))/g, ',') + (p[1] ? '.' + p[1] : '');
   }
   function pjDate(v) { return String(v || '').trim() || '-'; }
   function pjNoteOne(v) { return String(v || '').replace(/\s*\n\s*/g, ' · ').trim(); }
@@ -2124,7 +2127,7 @@
         '<td>' + esc(r.use || '-') + '</td>' +
         '<td><button type="button" class="pjbadgewrap" data-pjstp="' + esc(r.key) + '" title="눌러서 진행상황 바꾸기">' +
           '<span class="badge ' + pjCls(r.status) + '">' + esc(r.status || '미기재') + '</span></button></td>' +
-        '<td class="num">' + (pjNum(r.areaPyeong, 1) || '-') + '</td>' +
+        '<td class="num">' + (pjArea(r.areaPyeong) || '-') + '</td>' +
         '<td>' + esc(pjDate(r.rfp)) + '</td>' +
         '<td>' + esc(pjDate(r.bid)) + '</td>' +
         '<td>' + (r.owner ? esc(r.owner) : '<span class="mut">미기재</span>') + '</td>' +
