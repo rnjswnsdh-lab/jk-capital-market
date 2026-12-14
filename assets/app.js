@@ -1480,6 +1480,7 @@
   var MAPST = { sec: 'ALL', q: '', sel: '', own: '' };
   function mapView(selId, ownArg) {
     var st = MAPST;
+    var explicit = !!selId;
     if (selId) st.sel = selId;
     if (ownArg !== undefined) st.own = ownArg || '';
     var base = PROPS.filter(function (p) {
@@ -1521,7 +1522,7 @@
         '<span class="cg no">좌표 미확보</span></button>';
     }).join('') : '') + '</div><div class="mapbox">' +
       (sel ? '<div class="maphead"><b>' + esc(sel.name) + '</b><span>' + esc(sel.where || sel.region || '-') + '</span>' +
-        '<span class="cgh">좌표 ' + esc(sel.cg || '미확보') + (sel.cp ? ' (' + esc(sel.cp) + ')' : '') + '</span>' +
+        '<span class="cgh">좌표 ' + esc(sel.cg || '미확보') + (sel.cp && sel.cp !== sel.cg ? ' (' + esc(sel.cp) + ')' : '') + '</span>' +
         '<a class="lnk" href="#/asset/' + esc(sel.id) + '">물건 상세 →</a>' +
         '<a class="lnk" target="_blank" rel="noopener" href="https://map.kakao.com/?q=' + encodeURIComponent(q) + '">카카오맵에서 보기 →</a></div>' : '') +
       '<div class="kmap" id="kmap"><div class="kmap-load">지도를 불러오는 중입니다…</div></div>' +
@@ -1545,8 +1546,8 @@
     var host = $('#kmap');
     if (host && window.JKMap) {
       window.JKMap.render(host, {
-        items: list, selectedId: sel && sel.lat ? sel.id : '',
-        onSelect: function (id) { st.sel = id; mapView(); }
+        items: list, selectedId: explicit && sel && sel.lat ? sel.id : '',
+        onSelect: function (id) { st.sel = id; mapView(id); }
       });
     } else if (host) {
       host.innerHTML = '<div class="kmap-fail"><b>지도 모듈을 불러오지 못했습니다.</b><span>목록·물건 상세는 그대로 쓸 수 있습니다.</span></div>';
@@ -1555,7 +1556,7 @@
       b.addEventListener('click', function () { st.sec = b.getAttribute('data-mapsec'); mapView(); });
     });
     document.querySelectorAll('[data-mapsel]').forEach(function (b) {
-      b.addEventListener('click', function () { st.sel = b.getAttribute('data-mapsel'); mapView(); });
+      b.addEventListener('click', function () { var id = b.getAttribute('data-mapsel'); st.sel = id; mapView(id); });
     });
     var os = $('#mapOwn');
     if (os) os.addEventListener('change', function () { st.own = os.value; mapView(); });
