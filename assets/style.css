@@ -772,3 +772,16 @@ dl.kv.wide{grid-template-columns:130px 1fr;font-size:14px}
 .progbar i{display:block;height:100%;background:var(--accent)}
 .progtxt{margin-top:7px;font-size:15px;color:var(--ink2)}
 .progtxt b{font-size:17px}
+/* ── 배지·단계 표기 대비 확보(색 규칙 유지, 글자만 진하게) ── */
+.badge{background:#efece6;color:#2f3338}
+.b-run{background:#e6efe4;color:#22501f}
+.b-hold{background:#f6eede;color:#5f4610}
+.b-del{background:#ece7e5;color:#4d3d38}
+.b-ex{background:#e9edf2;color:#33404f}
+.b-priv{background:#f7e2de;color:#6f1e14}
+.b-team{background:#e3eaf1;color:#1f3a54}
+.b-own{background:#efe8d9;color:#4f4012}
+.tag{color:#3c342a}
+.tag.rt{color:#3f392e}
+.step{color:#4a4f55}
+.step.on{color:#7d3a1f;border-color:#7d3a1f}
