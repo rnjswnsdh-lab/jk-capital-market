@@ -50,7 +50,38 @@
 
   /* ── 표기 규칙 ── */
   var SECS = ['오피스', '물류', '호텔', '데이터센터', '골프'];
-  var ZONES = ['CBD', 'GBD', 'YBD', 'BBD', '기타'];
+  /* 권역은 고정 목록을 쓰지 않고, 화면을 그릴 때 그 용도의 물건에 실제로 있는 값만 계산합니다.
+     오피스·호텔은 권역 구분(CBD·GBD·YBD·BBD·기타)을, 물류·데이터센터·골프는 데이터에 적힌 지역(경기·인천·부산…)을 씁니다.
+     아래 ZONE_RANK 는 '목록'이 아니라 이미 있는 값의 표시 순서만 정하는 값입니다. */
+  var ZONE_RANK = { 'CBD': 1, 'GBD': 2, 'YBD': 3, 'BBD': 4, '기타': 5 };
+  /* 권역을 지역(시·도) 표기로 읽는 용도 — 데이터의 zone 이 전부 '기타'라 권역 축이 되지 못함 */
+  function zoneIsRegion(sec) { return sec === '물류' || sec === '데이터센터' || sec === '골프'; }
+  function zoneValOf(p, sec) {
+    if (!p) return '';
+    return zoneIsRegion(sec) ? String(p.region || '') : String(p.zone || '');
+  }
+  /* 선택된 용도(전체 포함)의 물건에 실제로 있는 권역만 — 개수 많은 순, 권역 구분은 CBD→기타 순 */
+  function zoneOptsFor(st) {
+    var sec = (st && st.sec) || 'ALL', cnt = {}, out = [];
+    PROPS.forEach(function (p) {
+      if (sec !== 'ALL' && p.sec !== sec) return;
+      var v = zoneValOf(p, sec);
+      if (!v) return;
+      if (cnt[v] === undefined) { cnt[v] = 0; out.push(v); }
+      cnt[v]++;
+    });
+    out.sort(function (a, b) {
+      var ra = ZONE_RANK[a] || 99, rb = ZONE_RANK[b] || 99;
+      if (ra !== rb) return ra - rb;
+      return cnt[b] - cnt[a] || col.compare(a, b);
+    });
+    return out;
+  }
+  /* 용도를 바꿔 이미 고른 권역이 새 목록에 없으면 '전체 권역'으로 되돌립니다(빈 화면 방지). */
+  function fixZone(st) {
+    if (!st || st.zone === 'ALL' || st.zone === undefined) return;
+    if (zoneOptsFor(st).indexOf(st.zone) < 0) st.zone = 'ALL';
+  }
   var QTRS = ['2027 1Q', '2027 2Q', '2027 3Q', '2027 4Q', '미정·기타'];
   var AREAS = [
     { v: '1만평 이하', f: function (a) { return a != null && a <= 10000; } },
@@ -399,7 +430,7 @@
   }
   function propMatch(p, st, skip) {
     if (skip !== 'sec' && st.sec !== 'ALL' && p.sec !== st.sec) return false;
-    if (skip !== 'zone' && st.zone !== 'ALL' && p.zone !== st.zone) return false;
+    if (skip !== 'zone' && st.zone !== 'ALL' && zoneValOf(p, st.sec) !== st.zone) return false;
     if (skip !== 'qtr' && st.qtr !== 'ALL' && p.q !== st.qtr) return false;
     if (skip !== 'area' && st.area !== 'ALL') {
       var b = AREAS.filter(function (x) { return x.v === st.area; })[0];
@@ -501,7 +532,7 @@
   function fbarHTML(pop, st, hideSec) {
     var h = '<div class="fbar">';
     if (!hideSec) h += frowHTML('용도', 'sec', [{ v: 'ALL' }].concat(SECS.map(function (s) { return { v: s }; })), st, pop);
-    h += frowHTML('권역', 'zone', [{ v: 'ALL' }].concat(ZONES.map(function (z) { return { v: z }; })), st, pop);
+    h += frowHTML('권역', 'zone', [{ v: 'ALL' }].concat(zoneOptsFor(st).map(function (z) { return { v: z }; })), st, pop);
     h += frowHTML('만기 분기', 'qtr', [{ v: 'ALL' }].concat(QTRS.map(function (q) { return { v: q }; })), st, pop);
     h += frowHTML('면적', 'area', [{ v: 'ALL' }].concat(AREAS.map(function (a) { return { v: a.v }; })), st, pop);
     /* 운영사 — 목록이 길어 select */
@@ -583,7 +614,7 @@
     return rows.map(function (p) {
       return '<div class="row" data-kind="asset" data-id="' + esc(p.id) + '"><div class="l1"><span class="t">' + esc(p.name) + '</span>' +
         secTag(p.sec) + '</div>' +
-        '<div class="l2">' + esc(p.zone) + ' · ' + esc(p.owner) + ' · 만기 ' + esc(fmtMat(p.mat)) + '</div>' +
+        '<div class="l2">' + esc(zoneValOf(p, p.sec)) + ' · ' + esc(p.owner) + ' · 만기 ' + esc(fmtMat(p.mat)) + '</div>' +
         '<div class="l3">' + (p.area ? num(p.area) + '평 · ' : '') + (p.value ? num(p.value) + '억 · ' : '') + esc(p.status || '') +
         ' ' + pinBtn(p.id) + ' ' + mapBtn(p) + '</div></div>';
     }).join('');
@@ -625,16 +656,96 @@
           '<td>' + esc(x.farApplied || '미확보') + '</td><td class="num">' + (x.pyeong ? num(x.pyeong) : '-') + '</td></tr>';
       }).join('') + '</tbody></table></div></details>';
   }
-  function dcScreenHTML() {
-    return '<details class="block"><summary>DC 스크리닝 모집단 ' + DC.length + '건 — 2026-11-23 기준</summary>' +
-      '<p class="hint">전국 데이터센터·후보지입니다. 변전소 736건은 뺐습니다.</p>' +
-      '<div class="tablewrap"><table><thead><tr><th>권역</th><th>유형</th><th>자산명</th><th>단계</th><th class="num">수전(MW)</th><th>거래 상태</th><th>사업주체</th></tr></thead><tbody>' +
-      DC.slice(0, 200).map(function (x) {
-        return '<tr class="row" data-kind="dc" data-id="' + esc(x.id) + '"><td>' + esc(x.region) + '</td><td>' + tag('dc', x.type) + '</td>' +
-          '<td class="nm">' + esc(x.name) + '<span class="sub">' + esc((x.sido + ' ' + x.sgg).trim()) + '</span></td>' +
-          '<td class="tx">' + esc(x.stage || '-') + '</td><td class="num">' + (x.mw ? num(x.mw) : '-') + '</td>' +
-          '<td>' + esc(x.deal || '-') + '</td><td>' + esc(x.op || '-') + '</td></tr>';
-      }).join('') + '</tbody></table></div></details>';
+  /* ── 데이터센터 전수(177건) ──
+     물건 탭의 용도=데이터센터 화면과 #/dc 가 같은 함수를 씁니다(한 벌).
+     접힌 블록으로 숨기지 않고 펼친 상태로 두고, 단계·권역·유형·검색으로 좁힙니다.
+     임대 만기 축은 DC에 쓰지 않습니다(임대 개념이 약함). 데이터로 판정되지 않으면 '미분류'. */
+  function dcGroup(x) {
+    var d = String(x.deal || ''), st = String(x.stage || ''), ty = String(x.type || '');
+    if (/거래진행|거래 완료|거래완료|매물|매각|매수|매도/.test(d) || /매각|매도|매수/.test(st)) return 'deal';
+    if (/준공|운영/.test(st) || ty === '기존DC') return 'run';
+    if (/착공 전|공사 중|인허가/.test(st) || ty === '인허가') return 'dev';
+    return 'etc';
+  }
+  function dcGroupLabel(g) {
+    return { deal: '① 매각·매입 진행', run: '② 운영 중', dev: '③ 개발·인허가', etc: '미분류' }[g] || g;
+  }
+  function dcState() {
+    var s = ST.fd || (ST.fd = {});
+    if (s.region === undefined) s.region = 'ALL';
+    if (s.type === undefined) s.type = 'ALL';
+    if (s.stage === undefined) s.stage = 'ALL';
+    if (s.q === undefined) s.q = '';
+    if (s.limit === undefined) s.limit = 200;
+    return s;
+  }
+  function dcFullHTML() {
+    var stD = dcState();
+    /* 권역·유형 선택지도 데이터에서 계산합니다(하드코딩 목록 없음). */
+    var cnt = {}, types = [], gCnt = { deal: 0, run: 0, dev: 0, etc: 0 };
+    DC.forEach(function (x) {
+      var rg = String(x.region || '');
+      if (rg) cnt[rg] = (cnt[rg] || 0) + 1;
+      var ty = String(x.type || '');
+      if (ty && types.indexOf(ty) < 0) types.push(ty);
+      gCnt[dcGroup(x)] = (gCnt[dcGroup(x)] || 0) + 1;
+    });
+    var regions = Object.keys(cnt).sort(function (a, b) { return cnt[b] - cnt[a] || col.compare(a, b); });
+    if (stD.region !== 'ALL' && regions.indexOf(stD.region) < 0) stD.region = 'ALL';
+    if (stD.type !== 'ALL' && types.indexOf(stD.type) < 0) stD.type = 'ALL';
+    var list = DC.filter(function (x) {
+      if (stD.stage !== 'ALL' && dcGroup(x) !== stD.stage) return false;
+      if (stD.region !== 'ALL' && String(x.region || '') !== stD.region) return false;
+      if (stD.type !== 'ALL' && String(x.type || '') !== stD.type) return false;
+      return pass(stD.q, [x.name, x.sgg, x.sido, x.stage, x.op, x.deal]);
+    });
+    var head = '<div class="dchead"><h2>데이터센터 전수 ' + nf.format(DC.length) + '건 <span class="mut">— 단계별 · 2026-11-23 기준</span></h2>' +
+      '<p class="hint">매각 중인 건만이 아니라 전국 데이터센터·후보지 전수입니다. 전력 인프라점(변전소) 736건은 빼고 실제 DC·후보지 ' + nf.format(DC.length) + '건을 실었습니다.</p></div>';
+    var bars = '<div class="tools"><div class="chips">' +
+      ['deal', 'run', 'dev', 'etc'].map(function (g) {
+        return '<button type="button" class="chip' + (stD.stage === g ? ' on' : '') + '" data-dcstg="' + g + '">' + dcGroupLabel(g) + '<span class="n">' + nf.format(gCnt[g] || 0) + '</span></button>';
+      }).join('') +
+      '<button type="button" class="chip' + (stD.stage === 'ALL' ? ' on' : '') + '" data-dcstg="ALL">전체<span class="n">' + nf.format(DC.length) + '</span></button>' +
+      '</div></div>' +
+      '<div class="tools"><div class="chips">' +
+      [{ v: 'ALL', label: '전체 권역', n: DC.length }].concat(regions.map(function (rg) { return { v: rg, label: rg, n: cnt[rg] }; })).map(function (c) {
+        return '<button type="button" class="chip' + (stD.region === c.v ? ' on' : '') + '" data-dcreg="' + esc(c.v) + '">' + esc(c.label) + '<span class="n">' + nf.format(c.n) + '</span></button>';
+      }).join('') + '</div>' +
+      '<select id="dcType"><option value="ALL">유형 전체</option>' + types.map(function (t) {
+        return '<option value="' + esc(t) + '"' + (stD.type === t ? ' selected' : '') + '>' + esc(t) + '</option>';
+      }).join('') + '</select>' +
+      '<input type="search" id="dq" placeholder="자산명·시군구·사업주체 검색" value="' + esc(stD.q) + '">' +
+      '<span class="sp"></span><span class="cnt">' + nf.format(list.length) + '건</span></div>';
+    var body = table(list, thp('권역') + thp('유형') + thp('자산명') + thp('단계') + thp('수전(MW)', 'num') + thp('연면적(㎡)', 'num') + thp('허가일') + thp('거래 상태') + thp('사업주체'),
+      function (rows) {
+        return rows.map(function (x) {
+          return '<tr class="row" data-kind="dc" data-id="' + esc(x.id) + '"><td>' + esc(x.region) + '</td>' +
+            '<td>' + tag(x.type === '인허가' ? 'off' : x.type === '기존DC' ? 'log' : 'dc', x.type) + '</td>' +
+            '<td class="nm">' + esc(x.name) + '<span class="sub">' + esc((x.sido + ' ' + x.sgg).trim()) + '</span></td>' +
+            '<td class="tx">' + esc(x.stage || '-') + '</td><td class="num">' + (x.mw ? num(x.mw) : '-') + '</td>' +
+            '<td class="num">' + (x.gfa ? num(x.gfa) : '-') + '</td><td>' + esc(x.permit || '-') + '</td>' +
+            '<td>' + esc(x.deal || '-') + '</td><td>' + esc(x.op || '-') + '</td></tr>';
+        }).join('');
+      },
+      function (x) {
+        return '<div class="row" data-kind="dc" data-id="' + esc(x.id) + '"><div class="l1"><span class="t">' + esc(x.name) + '</span>' + tag('dc', x.type) + '</div>' +
+          '<div class="l2">' + esc(x.region) + ' · ' + esc((x.sido + ' ' + x.sgg).trim()) + '</div>' +
+          '<div class="l3">' + esc(x.stage || '-') + (x.mw ? ' · ' + num(x.mw) + 'MW' : '') + (x.deal ? ' · ' + esc(x.deal) : '') + '</div></div>';
+      }, stD, '조건에 맞는 데이터센터가 없습니다.');
+    return '<section class="dcblock">' + head + bars + body + '</section>';
+  }
+  /* 전수 블록의 단계·권역·유형·검색 바인딩 — 다시 그릴 화면을 넘겨받습니다. */
+  function bindDc(redraw) {
+    var stD = dcState();
+    document.querySelectorAll('[data-dcstg]').forEach(function (b) {
+      b.addEventListener('click', function () { stD.stage = b.getAttribute('data-dcstg'); stD.limit = 200; redraw(); });
+    });
+    document.querySelectorAll('[data-dcreg]').forEach(function (b) {
+      b.addEventListener('click', function () { stD.region = b.getAttribute('data-dcreg'); stD.limit = 200; redraw(); });
+    });
+    var ts = $('#dcType'); if (ts) ts.addEventListener('change', function () { stD.type = ts.value; stD.limit = 200; redraw(); });
+    searchBind('#dq', stD, 'q', redraw);
+    bindTable(stD, redraw);
   }
   /* ══ 아티클 팝업 · 섹터 지표 타일 — 원본 사이트 양식 이식 ══════════════════════
      · 목록/모달 : 원본 사이트 home.js artItemHTML()·openArticle()·articleBody()·openModal()·closeModal()
@@ -815,6 +926,7 @@
   function assetsView(sub) {
     var st = fState('props');
     if (sub) st.sec = sub;
+    fixZone(st);   /* 용도를 바꾸면 그 용도에 없는 권역 선택은 전체로 되돌립니다 */
     var pop = PROPS;
     var list = pop.filter(function (p) { return propMatch(p, st); });
     list = sortBy(list, st.key, st.dir, st.key === 'area' || st.key === 'value' || st.key === 'qi');
@@ -829,6 +941,7 @@
     h += subTabs([['#/assets', '전체', pop.length]].concat(SECS.map(function (x) { return ['#/assets/' + x, x, bySec[x] || 0]; })), st.sec === 'ALL' ? '전체' : st.sec);
     h += '<div class="sumline"><div><b>' + nf.format(pop.length) + '</b>전체</div>' +
       SECS.map(function (s) { return '<div><b>' + nf.format(bySec[s] || 0) + '</b>' + esc(s) + '</div>'; }).join('') +
+      (st.sec === '데이터센터' ? '<div><b>' + nf.format(DC.length) + '</b>DC 전수</div>' : '') +
       '<div class="ex"><b>' + nf.format(pins.length) + '</b>탭핑 대상</div></div>';
 
     if (st.sec !== '데이터센터') h += yearBarHTML(pop, st);
@@ -844,12 +957,13 @@
     h += '<p class="hint">' + esc(MAT_LEGEND) + '</p>';
 
     if (st.sec === '물류') h += zoningHTML();
-    if (st.sec === '데이터센터') h += dcScreenHTML();
+    if (st.sec === '데이터센터') h += dcFullHTML();
     h += '<p class="footnote">모집단은 2027 만기·매각 예상 75건, 자문사 딜 76건 중 만기 목록에 없는 물건, 자산 DB 22건을 합쳐 이름·자산 ID 로 중복을 뺀 ' + nf.format(pop.length) + '건입니다. ' +
       '면적은 연면적·대지·매각면적 원문 표기에서 평 단위 하나를 뽑았고, 원문이 실·홀 단위뿐인 건은 미기재입니다. 금액은 매입가·거론가·감정가이며 현재 가치가 아닙니다. ' +
       '만기 분기는 2027 1~4분기만 나누고, 연도만 있는 표기·상하반기·경과·미정은 ‘미정·기타’로 묶었습니다(표의 만기 칸에 원문 표기).</p>';
     view.innerHTML = h;
     bindFbar(st, function () { assetsView(st.sec === 'ALL' ? '' : st.sec); });
+    if (st.sec === '데이터센터') bindDc(function () { assetsView('데이터센터'); });
     var ps = $('#propSort');
     if (ps) ps.addEventListener('change', function () {
       Object.keys(ST.f).forEach(function (k) { ST.f[k].key = ps.value; ST.f[k].dir = (ps.value === 'name' || ps.value === 'owner') ? 1 : 1; });
@@ -861,6 +975,7 @@
   function sectorPage(sec, tab, lead, asof) {
     var st = fState(tab, sec);
     st.sec = sec;
+    fixZone(st);
     var pop = PROPS.filter(function (p) { return p.sec === sec; });
     var list = pop.filter(function (p) { return propMatch(p, st); });
     list = sortBy(list, st.key, st.dir, st.key === 'area' || st.key === 'value' || st.key === 'qi');
@@ -920,82 +1035,6 @@
     if (ps3) ps3.addEventListener('change', function () { Object.keys(ST.f).forEach(function (k) { ST.f[k].key = ps3.value; }); hotelView(); });
   }
 
-  /* ── 데이터센터 단계 구분 ──
-     임대 만기 축은 DC에 쓰지 않습니다(임대 만기 개념이 약함). 대신 단계로 나눕니다.
-     ① 매각·매입 진행 ② 운영(준공·기존DC) ③ 개발·인허가. 어느 쪽인지 데이터로 판정되지 않으면 '개발·인허가'가 아니라 '미분류'로 둡니다. */
-  function dcGroup(x) {
-    var d = String(x.deal || ''), st = String(x.stage || ''), ty = String(x.type || '');
-    if (/거래진행|거래 완료|거래완료|매물|매각|매수|매도/.test(d) || /매각|매도|매수/.test(st)) return 'deal';
-    if (/준공|운영/.test(st) || ty === '기존DC') return 'run';
-    if (/착공 전|공사 중|인허가/.test(st) || ty === '인허가') return 'dev';
-    return 'etc';
-  }
-  function dcGroupLabel(g) {
-    return { deal: '① 매각·매입 진행', run: '② 운영 중', dev: '③ 개발·인허가', etc: '미분류' }[g] || g;
-  }
-  function dcView() {
-    var r = sectorPage('데이터센터', 'dc', '만기·매각 대상 데이터센터입니다. 아래에 DC 스크리닝 모집단(전국 DC·후보지)을 함께 둡니다.', META.propsAsOf || '2026-12-13');
-    var stD = ST.fd || (ST.fd = { region: 'ALL', type: 'ALL', stage: 'ALL', q: '', key: 'region', dir: 1, limit: 200 });
-    var REGIONS = ['서울', '수도권', '충청', '호남', '영남', '강원·제주'];
-    var DCTYPES = ['인허가', '기존DC', '거래', '국공유지·공공후보지', '민간공매·유휴부지'];
-    var cnt = {};
-    REGIONS.forEach(function (rg) { cnt[rg] = DC.filter(function (x) { return x.region === rg; }).length; });
-    if (stD.stage === undefined) stD.stage = 'ALL';
-    var list = DC.filter(function (x) {
-      if (stD.stage !== 'ALL' && dcGroup(x) !== stD.stage) return false;
-      if (stD.region !== 'ALL' && x.region !== stD.region) return false;
-      if (stD.type !== 'ALL' && x.type !== stD.type) return false;
-      return pass(stD.q, [x.name, x.sgg, x.sido, x.stage, x.op, x.deal]);
-    });
-    list = sortBy(list, stD.key, stD.dir, stD.key === 'mw' || stD.key === 'gfa');
-
-    var h = r.html;
-    var gCnt = { deal: 0, run: 0, dev: 0, etc: 0 };
-    DC.forEach(function (x) { gCnt[dcGroup(x)] = (gCnt[dcGroup(x)] || 0) + 1; });
-    h += '<details class="block" open><summary>데이터센터 전수 ' + nf.format(DC.length) + '건 — 단계별 (2026-11-23 기준)</summary>' +
-      '<p class="hint">매각 중인 건만이 아니라 전국 데이터센터·후보지 전수입니다. 전력 인프라점(변전소) 736건은 빼고, 실제 DC·후보지 ' + nf.format(DC.length) + '건을 실었습니다.</p>' +
-      '<div class="tools"><div class="chips">' +
-      ['deal', 'run', 'dev', 'etc'].filter(function (g) { return gCnt[g] > 0 || g === 'deal'; }).map(function (g) {
-        return '<button type="button" class="chip' + (stD.stage === g ? ' on' : '') + '" data-dcstg="' + g + '">' + dcGroupLabel(g) + '<span class="n">' + nf.format(gCnt[g] || 0) + '</span></button>';
-      }).join('') +
-      '<button type="button" class="chip' + (stD.stage === 'ALL' ? ' on' : '') + '" data-dcstg="ALL">전체<span class="n">' + nf.format(DC.length) + '</span></button>' +
-      '</div></div>' +
-      '<div class="tools"><div class="chips">' +
-      [{ v: 'ALL', label: '전체', n: DC.length }].concat(REGIONS.map(function (rg) { return { v: rg, label: rg, n: cnt[rg] }; })).map(function (c) {
-        return '<button type="button" class="chip' + (stD.region === c.v ? ' on' : '') + '" data-dcreg="' + esc(c.v) + '">' + esc(c.label) + '<span class="n">' + nf.format(c.n) + '</span></button>';
-      }).join('') + '</div>' +
-      '<select id="dcType"><option value="ALL">유형 전체</option>' + DCTYPES.map(function (t) {
-        return '<option value="' + esc(t) + '"' + (stD.type === t ? ' selected' : '') + '>' + esc(t) + '</option>';
-      }).join('') + '</select>' +
-      '<input type="search" id="dq" placeholder="자산명·시군구·사업주체 검색" value="' + esc(stD.q) + '">' +
-      '<span class="sp"></span><span class="cnt">' + nf.format(list.length) + '건</span></div>' +
-      table(list, thp('권역') + thp('유형') + thp('자산명') + thp('단계') + thp('수전(MW)', 'num') + thp('연면적(㎡)', 'num') + thp('허가일') + thp('거래 상태') + thp('사업주체'),
-        function (rows) {
-          return rows.map(function (x) {
-            return '<tr class="row" data-kind="dc" data-id="' + esc(x.id) + '"><td>' + esc(x.region) + '</td>' +
-              '<td>' + tag(x.type === '인허가' ? 'off' : x.type === '기존DC' ? 'log' : 'dc', x.type) + '</td>' +
-              '<td class="nm">' + esc(x.name) + '<span class="sub">' + esc((x.sido + ' ' + x.sgg).trim()) + '</span></td>' +
-              '<td class="tx">' + esc(x.stage || '-') + '</td><td class="num">' + (x.mw ? num(x.mw) : '-') + '</td>' +
-              '<td class="num">' + (x.gfa ? num(x.gfa) : '-') + '</td><td>' + esc(x.permit || '-') + '</td>' +
-              '<td>' + esc(x.deal || '-') + '</td><td>' + esc(x.op || '-') + '</td></tr>';
-          }).join('');
-        },
-        function (x) {
-          return '<div class="row" data-kind="dc" data-id="' + esc(x.id) + '"><div class="l1"><span class="t">' + esc(x.name) + '</span>' + tag('dc', x.type) + '</div>' +
-            '<div class="l2">' + esc(x.region) + ' · ' + esc((x.sido + ' ' + x.sgg).trim()) + '</div>' +
-            '<div class="l3">' + esc(x.stage || '-') + (x.mw ? ' · ' + num(x.mw) + 'MW' : '') + (x.deal ? ' · ' + esc(x.deal) : '') + '</div></div>';
-        }, stD) + '</details>';
-    view.innerHTML = h + '<p class="footnote">만기·매각 대상은 만기 리스트·자문사 딜에서, 스크리닝 모집단은 DC 스크리닝(2026-11-23)에서 가져왔습니다. 두 목록은 기준 시점이 다릅니다.</p>';
-    bindFbar(r.st, dcView);
-    document.querySelectorAll('[data-dcstg]').forEach(function (b) {
-      b.addEventListener('click', function () { stD.stage = b.getAttribute('data-dcstg'); stD.limit = 200; dcView(); });
-    });
-    document.querySelectorAll('[data-dcreg]').forEach(function (b) {
-      b.addEventListener('click', function () { stD.region = b.getAttribute('data-dcreg'); stD.limit = 200; dcView(); });
-    });
-    var ts = $('#dcType'); if (ts) ts.addEventListener('change', function () { stD.type = ts.value; stD.limit = 200; dcView(); });
-    searchBind('#dq', stD, 'q', dcView);
-  }
 
 
   function custHead(cur) {
@@ -1981,6 +2020,7 @@
     window.scrollTo(0, y);
     var el = document.getElementById('w-' + kind + '-' + id);
     if (el && el.scrollIntoView) el.scrollIntoView({ block: 'nearest' });
+    setTimeout(mountOpenAna, 30);
   }
   function closeDetail(kind, id) {
     delete ST.open[kind + ':' + id]; save();
@@ -2160,6 +2200,36 @@
     route();
   }
 
+  /* ══ 물건 분석 탭 — 시장분석 → 임차인 분석 → 권리 분석 → 개략설계 → 밸류에이션 ══
+     탭 본문은 assets/dev/cm-analysis.js 가 그립니다. 계산은 원본 모듈(개략설계·사업수지·
+     밸류에이션)을 그대로 쓰고, 이 화면은 물건 시트 값과 근거 등급만 옮겨 줍니다. */
+  function anaTab(p) { return (ST.ana || {})[p.id] || 'market'; }
+  function anaHTML(p) {
+    var A = window.JKCM_ANALYSIS;
+    if (!A) return '<div class="dsec"><h3>물건 분석</h3><p class="kv-note">분석 모듈을 불러오지 못했습니다 — 새로 고침해 주십시오.</p></div>';
+    var cur = anaTab(p);
+    return '<div class="ana" id="ana-' + esc(p.id) + '">' +
+      '<div class="anabar">' + A.TABS.map(function (t) {
+        return '<button type="button" data-anatab="' + esc(p.id) + '|' + t[0] + '"' + (cur === t[0] ? ' class="on"' : '') + '>' + esc(t[1]) + '</button>';
+      }).join('') + '</div>' +
+      '<div class="anabody" id="anabody-' + esc(p.id) + '"' + (cur === 'val' ? ' data-needval="1"' : '') + '>' +
+      A.tabHTML(p, assetX(p.id), cur) + '</div></div>';
+  }
+  /* 탭 본문을 붙인 직후 — 버튼·값 입력과 밸류에이션 화면을 모듈에 연결합니다. */
+  function mountAna(id, tab) {
+    var A = window.JKCM_ANALYSIS; if (!A) return;
+    var p = PROPS.filter(function (x) { return x.id === id; })[0];
+    if (!p) return;
+    try { if (A.bind) A.bind(p, assetX(id)); } catch (e) { /* noop */ }
+  }
+  function mountOpenAna() {
+    Array.prototype.forEach.call(document.querySelectorAll('[data-needval="1"]'), function (el) {
+      var id = String(el.id || '').replace(/^anabody-/, '');
+      el.removeAttribute('data-needval');
+      mountAna(id, 'val');
+    });
+  }
+
   function assetDetailHTML(p) {
     var a = assetX(p.id), c = capOf(p);
     var h = '<div class="dsum">' +
@@ -2169,10 +2239,12 @@
       '<div><b>' + esc(p.status || '미기재') + '</b>상태</div>' +
       '<div><b>' + esc(pmetaGrade(p)) + '</b>자본구조 등급</div></div>';
 
+    h += anaHTML(p);
+
     h += '<div class="dcols"><div class="dcol">';
     h += '<div class="dsec"><h3>① 기본</h3><dl class="kv">' +
       '<dt>용도</dt><dd>' + secTag(p.sec) + (p.form ? ' <span class="badge b-hold">' + esc(p.form) + '</span>' : '') + '</dd>' +
-      '<dt>권역</dt><dd>' + esc(p.zone || '-') + '</dd>' +
+      '<dt>권역</dt><dd>' + esc(zoneValOf(p, p.sec) || p.zone || '-') + '</dd>' +
       '<dt>위치</dt><dd>' + esc(p.where || p.region || '-') + '</dd>' +
       '<dt>운용사(매도인 측)</dt><dd>' + ownLink(p.owner) + '</dd>' +
       '<dt>만기</dt><dd>' + esc(fmtMat(p.mat)) + (p.matType ? ' · ' + esc(p.matType) : '') + '</dd>' +
@@ -2477,9 +2549,9 @@
     $('#nav').innerHTML = navHTML(cur);
     $('#who').innerHTML = isTeam() ? '<span class="badge b-team">팀 열람</span>' : '<span class="badge b-own">관리자</span>';
     if (tickerTimer) { clearInterval(tickerTimer); tickerTimer = null; }
-    if (parts[0] === 'asset' && parts[1]) { ST.open = ST.open || {}; ST.open['asset:' + parts[1]] = 1; save(); assetsView(); var _el = document.getElementById('w-asset-' + parts[1]); if (_el && _el.scrollIntoView) _el.scrollIntoView({ block: 'center' }); return; }
+    if (parts[0] === 'asset' && parts[1]) { ST.open = ST.open || {}; ST.open['asset:' + parts[1]] = 1; save(); assetsView(); var _el = document.getElementById('w-asset-' + parts[1]); if (_el && _el.scrollIntoView) _el.scrollIntoView({ block: 'center' }); setTimeout(mountOpenAna, 30); return; }
     if (parts[0] === 'log') { assetsView('물류'); if (parts[1]) openDrawer('log', parts[1]); return; }
-    if (parts[0] === 'hotel') { assetsView('호텔'); if (parts[1]) { ST.open = ST.open || {}; ST.open['asset:' + parts[1]] = 1; save(); assetsView('호텔'); } return; }
+    if (parts[0] === 'hotel') { assetsView('호텔'); if (parts[1]) { ST.open = ST.open || {}; ST.open['asset:' + parts[1]] = 1; save(); assetsView('호텔'); setTimeout(mountOpenAna, 30); } return; }
     if (parts[0] === 'dc') { assetsView('데이터센터'); return; }
     if (parts[0] === 'assets' && parts[1]) { document.title = '물건 · JK 캐피탈마켓'; assetsView(decodeURIComponent(parts[1])); return; }
     if (cur === 'assets') { document.title = '물건 · JK 캐피탈마켓'; assetsView(); }
@@ -2497,11 +2569,12 @@
     else if (cur === 'owners') { document.title = 'AMC·담당자 · JK 캐피탈마켓'; ownersView(); }
     else if (cur === 'si') { document.title = 'SI 고객 · JK 캐피탈마켓'; siView(); }
     else if (cur === 'co') { document.title = '기업 상세 · JK 캐피탈마켓'; companyView(parts[1]); }
-    else if (cur === 'dc') { document.title = '데이터센터 · JK 캐피탈마켓'; dcView(); }
+    else if (cur === 'dc') { document.title = '물건 · JK 캐피탈마켓'; assetsView('데이터센터'); }
     else if (cur === 'meeting') { document.title = '회의 · JK 캐피탈마켓'; meetingView(); }
     else if (cur === 'plan') { document.title = '2027 사업계획 · JK 캐피탈마켓'; planView(); }
     else { document.title = 'JK 캐피탈마켓'; homeView(); }
     window.scrollTo(0, 0);
+    setTimeout(mountOpenAna, 30);
   }
 
   /* ── 새로 고침 — 캐시를 무시하고 데이터를 다시 받아 다시 그립니다(보던 필터·열린 상세는 그대로). ── */
@@ -2616,6 +2689,25 @@
         ST.contacts[kk] = (ST.contacts[kk] || []).concat([{ n: n.trim(), t: ($('#cf-t') || {}).value || '', e: ($('#cf-e') || {}).value || '', p: ($('#cf-p') || {}).value || '' }]);
         save();
         var cl = $('#cfList'); if (cl) cl.innerHTML = contactListHTML(cf.getAttribute('data-cf'), cf.getAttribute('data-cfk'));
+        return;
+      }
+      var at = e.target.closest('[data-anatab]');
+      if (at) {
+        e.preventDefault(); e.stopPropagation();
+        var av = String(at.getAttribute('data-anatab')).split('|');
+        var aid = av[0], atab = av[1];
+        var ap = PROPS.filter(function (x) { return x.id === aid; })[0];
+        if (!ap) return;
+        ST.ana = ST.ana || {}; ST.ana[aid] = atab; save();
+        var body = document.getElementById('anabody-' + aid);
+        if (body && window.JKCM_ANALYSIS) {
+          body.innerHTML = window.JKCM_ANALYSIS.tabHTML(ap, assetX(aid), atab);
+          var bar = document.getElementById('ana-' + aid);
+          if (bar) Array.prototype.forEach.call(bar.querySelectorAll('[data-anatab]'), function (b) {
+            b.className = (b.getAttribute('data-anatab') === aid + '|' + atab) ? 'on' : '';
+          });
+          mountAna(aid, atab);
+        }
         return;
       }
       if (e.target.closest('a')) return;
