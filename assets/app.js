@@ -34,7 +34,19 @@
   function isTeam() { return /(\?|&)view=team/.test(location.search); }
   function statusOf(kind, id, dflt) { return ST.st[kind + ':' + id] || dflt || '진행중'; }
   function pinned(kind, id) { return ST.pin[kind + ':' + id]; }
-  function nowStr() { return new Date().toISOString().slice(0, 16).replace('T', ' '); }
+  function nowStr() { return kstNow(); }
+  /* 옛 기록(한 줄 메모)을 날짜 기록으로 옮깁니다 — 지우지 않고 그대로 살립니다. */
+  (function migrateLogs() {
+    ST.act = ST.act || {};
+    Object.keys(ST.log || {}).forEach(function (k) {
+      if ((ST.act[k] || []).length) return;
+      (ST.log[k] || []).forEach(function (r) {
+        ST.act[k] = ST.act[k] || [];
+        ST.act[k].push({ d: r.date || '', type: '메모', who: '', note: r.memo || '', next: r.next || '', nd: '', at: (r.date || '') + ' 00:00' });
+      });
+    });
+    try { localStorage.setItem(SKEY, JSON.stringify(ST)); } catch (e) {}
+  })();
 
   /* ── 표기 규칙 ── */
   var SECS = ['오피스', '물류', '호텔', '데이터센터', '골프'];
@@ -62,6 +74,85 @@
   var ADVMAP = {};
   ADVS.forEach(function (a) { ADVMAP[a.id] = a.name; });
   ADV.forEach(function (a) { ADVMAP[a.id] = a.name; });
+
+  /* ── 보강 데이터 — 운용사 인덱스 · 컨택(이메일) · 자본구조 · 조사분석 ─────────
+     출처: 비공개 통합 물건 DB(assets `facts` · remember_contacts · investors),
+           CM 공용폴더 마케팅리스트 261126.  생성: scripts/build_cm_data.py
+     · 값은 원천에 적힌 것만 싣습니다. 없는 칸은 '미확보'입니다.
+     · 이메일은 리멤버 명함첩·통합 DB에 있는 주소만 쓰고, 만들어 넣지 않습니다. */
+  var X = window.JKCM_DATA || {};
+  var XO = X.owners || {}, XOF = X.ownerOf || {}, XCT = X.contacts || {},
+      XA = X.assets || {}, XSI = X.si || {}, XSIA = X.siAlias || {}, XM = X.meta || {};
+  var OWNER_CARD = { amc: 1, trust: 1, reit: 1, pe: 1, other: 1 };
+  function ownInfo(raw) { return XOF[raw] || { keys: [], kind: 'unknown', note: '' }; }
+  function ownCard(k) { return !!(XO[k] && OWNER_CARD[XO[k].kind]); }
+  function ownKeys(raw) {
+    return (ownInfo(raw).keys || []).filter(function (k) { return ownCard(k); });
+  }
+  /* 물건의 owner 문자열 → 운용사 카드 링크. 운용사가 아닌 값은 '소유주 미기재'로 드러냅니다. */
+  function ownLink(raw) {
+    var ks = ownKeys(raw);
+    if (ks.length) {
+      return ks.map(function (k) {
+        return '<button type="button" class="lnk ownlink" data-kind="owner" data-id="' + esc(k) + '">' + esc(k) + '</button>';
+      }).join(' <span class="mut">·</span> ');
+    }
+    var info = ownInfo(raw);
+    var label = (raw === '미확인' || !raw) ? '운용사 미확인' : (info.kind === 'asset' ? '소유주 미기재' : raw);
+    var note = info.kind === 'asset' ? ' — 자산명·운영사 표기(운용사 아님)'
+      : (info.kind === 'multi' ? ' — 복수 표기(정리 필요)' : (info.kind === 'pe' ? ' — 투자자(PE)' : ''));
+    return '<span class="mut">' + esc(label) + '</span>' + (note ? '<span class="sub2">' + esc(note) + '</span>' : '');
+  }
+  function ownerTypeLabel(kind) {
+    return { amc: '자산운용사(AM)', trust: '신탁사', reit: '리츠', pe: '투자자(PE)', other: '회사',
+      asset: '자산명·운영사', spc: 'SPC', multi: '복수 표기', unknown: '미확인' }[kind] || '기타';
+  }
+  function capGrade(g) {
+    var t = String(g || '');
+    if (/^A/.test(t)) return 'A · 확인';
+    if (/^B/.test(t)) return 'B · 2차자료';
+    if (/^C/.test(t)) return 'C · 추정';
+    if (/^X/.test(t)) return 'X · 미확인';
+    return '등급 미기재';
+  }
+  function capClass(g) {
+    var t = String(g || '');
+    return /^A/.test(t) ? 'b-run' : /^B/.test(t) ? 'b-hold' : /^C/.test(t) ? 'b-ex' : 'b-priv';
+  }
+  function assetX(id) { return XA[id] || {}; }
+  function capOf(p) { return (XA[p.id] || {}).cap || p.cap || null; }
+  function capTxt(p) { var c = capOf(p); return c ? (c.txt || '') : ''; }
+  /* 연간 기록·다음 액션 — 날짜가 붙은 마케팅·회의 기록 */
+  /* 날짜는 한국시간(KST) 기준으로 표시·저장합니다. */
+  function todayStr() { return kstDate(new Date()); }
+  function kstDate(d) {
+    try { return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit' }).format(d); }
+    catch (e) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+  }
+  function kstNow() {
+    try {
+      var p = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date());
+      return p.replace('T', ' ');
+    } catch (e) { return new Date().toISOString().slice(0, 16).replace('T', ' '); }
+  }
+  function actKey(kind, id) { return kind + ':' + id; }
+  function readAct(kind, id) { ST.act = ST.act || {}; return ST.act[actKey(kind, id)] || []; }
+  function writeAct(kind, id, arr) { ST.act = ST.act || {}; ST.act[actKey(kind, id)] = arr; save(); }
+  function nearestNext(kind, id) {
+    var t = todayStr(), best = null;
+    readAct(kind, id).forEach(function (r) {
+      if (r.nd && (!best || r.nd < best.nd)) best = { nd: r.nd, next: r.next || r.note || '', overdue: r.nd < t };
+    });
+    return best;
+  }
+  function allActs() {
+    ST.act = ST.act || {};
+    var out = [];
+    Object.keys(ST.act).forEach(function (k) {
+      (ST.act[k] || []).forEach(function (r) { out.push({ k: k, r: r }); });
+    });
+    return out;
+  }
 
   function tag(cls, txt) { return '<span class="tag ' + cls + '">' + esc(txt) + '</span>'; }
   function secTag(sec) { return tag(SEC_CLASS[sec] || '', sec); }
@@ -334,6 +425,12 @@
      ① 두 자리 연도(26.4Q) → 네 자리(2026.4Q)
      ② 연도 없이 쓰인 반기(2026.4Q~2H) → 앞 연도 다음 해로 풀어 2026.4Q~2027.2H(E) 로 표기 + (E)=추정
      ③ H1=상반기 · H2=하반기 범례는 화면 하단에 한 줄로 적습니다. */
+  /* ── 만기 표기 정규화(화면 표시 전용) ──
+     원본 데이터는 그대로 두고 보이는 글자만 다듬습니다.
+     ① 두 자리 연도(26.4Q) → 네 자리(2026.4Q)
+     ② 연도 없이 쓰인 반기(2026.4Q~2H) → 앞 연도 다음 해로 풀어 2026.4Q~2027.2H(E)
+     ③ 이미 연도가 붙은 반기(2027.1H)는 그대로 — 다시 연도를 붙이지 않습니다.
+     ④ H1=상반기 · H2=하반기 · (E)=추정 범례는 목록·상세에 한 줄로 적습니다. */
   function fmtMat(m) {
     var t = String(m == null ? '' : m).trim();
     if (!t) return '미기재';
@@ -341,16 +438,15 @@
       var n = parseInt(yy, 10);
       return pre + (n >= 20 ? '20' : '19') + yy + tail;
     });
-    out = out.replace(/(^|[^0-9])([12]H)(?!\s*년)/g, function (all, pre, h) {
-      if (/(\d{4})[.\s]?\d?$/.test(pre)) return all;
+    out = out.replace(/(^|[^0-9])([12]H)(?!\s*년)/g, function (all, pre, h, off, str) {
+      var before = str.slice(0, off);
+      if (/(\d{4})[.\s년]?$/.test(before)) return all;          /* 연도가 이미 앞에 있음 */
       var ys = out.match(/(\d{4})/g) || [];
       var y = ys.length ? Number(ys[ys.length - 1]) + 1 : null;
       return pre + (y ? y + '.' + h + '(E)' : h);
     });
     return out;
   }
-  var MAT_LEGEND = '만기 표기 범례 — H1 = 상반기 · H2 = 하반기 · (E) = 추정(원문에 연도 표기가 없어 앞 연도 기준으로 풀어 쓴 값) · 경과 = 만기 지난 건';
-
   function matYear(p) {
     var t = String(p.mat || '') + ' ' + String(p.matType || '');
     if (!t.trim()) return '미기재';
@@ -368,7 +464,7 @@
       '<button type="button" class="chip' + (st.tap === 'ALL' ? ' on' : '') + '" data-tap="ALL">전체 <b>' + nf.format(pop.length) + '</b></button>' +
       '<button type="button" class="chip' + (st.tap === 'normal' ? ' on' : '') + '" data-tap="normal">정상 진행 <b>' + nf.format(pop.length - n) + '</b></button>' +
       '<button type="button" class="chip' + (st.tap === 'pin' ? ' on' : '') + '" data-tap="pin">탭핑 보류 <b>' + nf.format(n) + '</b></button>' +
-      '</div></div><p class="hint" style="margin:-2px 0 8px">탭핑은 <b>지금은 내놓지 않음(보류)</b> 표시입니다. 우선순위를 올리지 않고 목록 순서도 그대로 두며, 다시 누르면 진행으로 돌아옵니다.</p>';
+      '</div></div><p class="hint" style="margin:-2px 0 8px">탭핑하면 그 물건이 <b>회의 안건</b>으로 넘어갑니다. 지정한 날짜가 물건 기록에 남고, 회의 탭에서 논의·다음 액션을 날짜별로 쌓습니다. 다시 누르면 해제됩니다.</p>';
   }
   function yearBarHTML(pop, st) {
     var ys = pipelineYears(), cnt = {};
@@ -452,18 +548,34 @@
     if (p.stage) return STAGE_LABEL[p.stage] || p.stage;
     return '';
   }
-  function propRows(rows) {
-    return rows.map(function (p) {
-      return '<tr class="row" data-kind="asset" data-id="' + esc(p.id) + '"><td>' + secTag(p.sec) + '</td>' +
-        '<td class="nm">' + esc(p.name) + (advNames(p) ? '<span class="sub">자문사 ' + esc(advNames(p)) + '</span>' : (p.gap ? '<span class="sub">자문사 선정 전 — 편입 검토</span>' : '')) + '</td>' +
-        '<td class="tx jb">' + esc(p.where || p.region || '-') + '</td>' +
-        '<td>' + esc(p.owner) + '</td>' +
-        '<td>' + esc(fmtMat(p.mat)) + (p.q !== '미정·기타' && String(p.mat || '').indexOf('Q') < 0 ? ' <span class="kv-mini">' + esc(p.q) + '</span>' : '') + '</td>' +
-        '<td class="num">' + (p.area ? num(p.area) : '-') + '</td>' +
-        '<td class="num">' + (p.value ? num(p.value) : '-') + (p.basis ? ' <span class="kv-mini">' + esc(p.basis) + '</span>' : '') + '</td>' +
-        '<td class="tx st">' + esc(p.status || '-') + '</td>' +
-        '<td class="pinc">' + pinBtn(p.id) + '</td><td class="mapc">' + mapBtn(p) + '</td></tr>';
-    }).join('');
+  function propSortSel(st, redraw) {
+    var opt = [['qi', '만기 분기'], ['value', '금액'], ['area', '면적'], ['name', '물건명'], ['owner', '운용사']];
+    return '<select id="propSort">' + opt.map(function (o) {
+      return '<option value="' + o[0] + '"' + (st.key === o[0] ? ' selected' : '') + '>' + o[1] + ' 순</option>';
+    }).join('') + '</select>';
+  }
+  function propListHTML(rows) {
+    if (!rows.length) return '<div class="nodata">조건에 맞는 물건이 없습니다. 필터를 풀어 보십시오.</div>';
+    return '<div class="lst">' + rows.map(function (p) {
+      var c = capOf(p), open = isOpen('asset', p.id);
+      return '<div class="liwrap' + (open ? ' open' : '') + '" id="w-asset-' + esc(p.id) + '">' +
+        '<div class="li asset" data-kind="asset" data-id="' + esc(p.id) + '">' +
+          '<div class="c-sec">' + secTag(p.sec) + '</div>' +
+          '<div class="c-nm"><b>' + esc(p.name) + '</b>' +
+            '<span class="sub">' + esc(p.where || p.region || '-') +
+            (advNames(p) ? ' · 자문사 ' + esc(advNames(p)) : (p.gap ? ' · 자문사 미선정' : '')) + '</span></div>' +
+          '<div class="c-own"><span class="k">운용사</span>' + ownLink(p.owner) + '</div>' +
+          '<div class="c-mat"><span class="k">만기</span>' + esc(fmtMat(p.mat)) + '</div>' +
+          '<div class="c-num"><span class="k">면적</span>' + (p.area ? num(p.area) + '평' : '미기재') +
+            '<span class="k">금액</span>' + (p.value ? num(p.value) + '억' : '미확보') + '</div>' +
+          '<div class="c-st">' + (c ? '<span class="badge ' + capClass(c.grade) + '">' + esc(capGrade(c.grade)) + '</span>' : '<span class="badge b-priv">자본구조 미확보</span>') +
+            (c && (c.ltv || c.rate) ? '<span class="sub">' + (c.ltv ? 'LTV ' + esc(shortName(c.ltv, 12)) + ' ' : '') + (c.rate ? '금리 ' + esc(shortName(c.rate, 12)) : '') + '</span>' : '') +
+            '<span class="sub">' + esc(p.status || '-') + '</span></div>' +
+          '<div class="c-pin">' + pinBtn(p.id) + '<span class="chev">' + (open ? '닫기' : '상세') + '</span></div>' +
+        '</div>' +
+        (open ? '<div class="detail">' + assetDetailHTML(p) + '</div>' : '') +
+      '</div>';
+    }).join('') + '</div>';
   }
   function propCards(rows) {
     if (!Array.isArray(rows)) rows = [rows];
@@ -486,17 +598,23 @@
   }
 
   function pinBoxHTML(list, title) {
-    if (!list.length) return '';
-    return '<div class="pinbox"><h2>' + esc(title || '탭핑 보류') + ' ' + nf.format(list.length) + '건</h2>' +
-      '<p class="hint">탭핑은 우선순위가 아니라 <b>지금은 내놓지 않음</b> 표시입니다. 아래 표의 순서는 그대로이고, 이 상자에서만 따로 모아 봅니다. 한 번 더 누르면 진행으로 돌아옵니다.</p><div class="pinlist">' +
+    if (!list.length) {
+      return '<div class="pinbox"><h2>' + esc(title || '우선 탭핑 대상') + ' 0건</h2>' +
+        '<p class="hint">아직 없습니다. 목록에서 <b>탭핑 지정</b>을 누르면 그 물건이 회의 안건으로 올라오고, 여기와 회의 탭에 함께 붙습니다.</p></div>';
+    }
+    return '<div class="pinbox"><h2>' + esc(title || '우선 탭핑 대상') + ' ' + nf.format(list.length) + '건</h2>' +
+      '<p class="hint">탭핑한 물건은 <b>회의 안건</b>입니다. 여기서 물건을 누르면 상세가 펼쳐지고, 운용사를 누르면 그 운용사 카드가 열립니다. 회의에서 정한 논의·다음 액션은 물건 기록에 날짜로 쌓입니다.</p><div class="pinlist">' +
       list.map(function (p) {
-        return '<div class="pinrow2">' + secTag(p.sec) + '<a class="nm lnk" href="#/asset/' + esc(p.id) + '">' + esc(p.name) + '</a>' +
-          '<span class="mt">' + esc(p.owner) + ' · 만기 ' + esc(fmtMat(p.mat)) + (p.area ? ' · ' + num(p.area) + '평' : '') +
-          ' · 지정 ' + esc((pinned('asset', p.id) || {}).at || '') + '</span><span class="sp"></span>' + pinBtn(p.id) + '</div>';
+        var open = isOpen('asset', p.id), nx = nearestNext('asset', p.id);
+        return '<div class="liwrap' + (open ? ' open' : '') + '" id="w-pin-' + esc(p.id) + '">' +
+          '<div class="li pin" data-kind="asset" data-id="' + esc(p.id) + '">' + secTag(p.sec) +
+          '<div class="c-nm"><b>' + esc(p.name) + '</b><span class="sub">' + esc(fmtMat(p.mat)) + (p.area ? ' · ' + num(p.area) + '평' : '') + '</span></div>' +
+          '<div class="c-own"><span class="k">운용사</span>' + ownLink(p.owner) + '</div>' +
+          '<div class="c-next"><span class="k">다음 액션</span>' + (nx ? (nx.overdue ? '<span class="badge b-priv">기한 지남</span> ' : '') + esc(nx.nd) + ' ' + esc(shortName(nx.next, 40)) : '<span class="mut">미정</span>') + '</div>' +
+          '<div class="c-pin">' + pinBtn(p.id) + '</div></div>' +
+          (open ? '<div class="detail">' + assetDetailHTML(p) + '</div>' : '') + '</div>';
       }).join('') + '</div></div>';
   }
-
-
   function zoningHTML() {
     return '<details class="block"><summary>용도지역 전수 확인 ' + LOG.length + '건 — 토지이음 2026-12-13 확인</summary>' +
       '<div class="tablewrap"><table><thead><tr><th>구분</th><th>물건</th><th>지번</th><th>용도지역</th><th>법정 용적률</th><th>적용 용적률</th><th class="num">대지면적(평)</th></tr></thead><tbody>' +
@@ -720,7 +838,8 @@
       ' · 면적 미기재 ' + nf.format(list.filter(function (p) { return p.area == null; }).length) + '건</span></div>';
 
     h += pinBoxHTML(pins, '우선 탭핑 대상');
-    h += table(list, propsHead(st), propRows, propCards, st, '조건에 맞는 물건이 없습니다. 필터를 풀어 보십시오.');
+    h += '<div class="lsttools">' + propSortSel(st, null) + '<span class="note">행을 누르면 그 자리에서 상세가 펼쳐집니다.</span></div>';
+    h += propListHTML(list);
     h += '<p class="hint">' + esc(MAT_LEGEND) + '</p>';
 
     if (st.sec === '물류') h += zoningHTML();
@@ -730,7 +849,11 @@
       '만기 분기는 2027 1~4분기만 나누고, 연도만 있는 표기·상하반기·경과·미정은 ‘미정·기타’로 묶었습니다(표의 만기 칸에 원문 표기).</p>';
     view.innerHTML = h;
     bindFbar(st, function () { assetsView(st.sec === 'ALL' ? '' : st.sec); });
-    bindTable(st, function () { assetsView(st.sec === 'ALL' ? '' : st.sec); });
+    var ps = $('#propSort');
+    if (ps) ps.addEventListener('change', function () {
+      Object.keys(ST.f).forEach(function (k) { ST.f[k].key = ps.value; ST.f[k].dir = (ps.value === 'name' || ps.value === 'owner') ? 1 : 1; });
+      assetsView(st.sec === 'ALL' ? '' : st.sec);
+    });
   }
 
   /* ── 용도별 탭 (물류·호텔·데이터센터) ── */
@@ -754,7 +877,8 @@
     h += '<div class="fcount"><b>' + nf.format(list.length) + '</b><span class="note">건 표시' +
       (st.zone !== 'ALL' || st.qtr !== 'ALL' || st.area !== 'ALL' || st.owner !== 'ALL' || st.txt ? ' · 필터 적용' : ' · 필터 없음') + '</span></div>';
     h += pinBoxHTML(pins, '우선 탭핑 대상');
-    h += table(list, propsHead(st), propRows, propCards, st, '조건에 맞는 물건이 없습니다.');
+    h += '<div class="lsttools">' + propSortSel(st, null) + '<span class="note">행을 누르면 그 자리에서 상세가 펼쳐집니다.</span></div>';
+    h += propListHTML(list);
     h += '<p class="hint">' + esc(MAT_LEGEND) + '</p>';
     return { html: h, st: st, pop: pop };
   }
@@ -782,7 +906,8 @@
         }, stL) + '</details>';
     view.innerHTML = h;
     bindFbar(r.st, logisticsView);
-    bindTable(r.st, logisticsView);
+    var ps2 = $('#propSort');
+    if (ps2) ps2.addEventListener('change', function () { Object.keys(ST.f).forEach(function (k) { ST.f[k].key = ps2.value; }); logisticsView(); });
     searchBind('#lq', stL, 'q', logisticsView);
   }
 
@@ -790,7 +915,8 @@
     var r = sectorPage('호텔', 'hotel', '만기·매각 대상 호텔입니다. 자문사가 붙은 건은 진행 단계를 함께 표시합니다.', META.asof || '2026-12-13');
     view.innerHTML = r.html + '<p class="footnote">객실·성급만 확인된 건은 면적이 미기재입니다. 금액은 매입가·거론가이며 현재 가치가 아닙니다.</p>';
     bindFbar(r.st, hotelView);
-    bindTable(r.st, hotelView);
+    var ps3 = $('#propSort');
+    if (ps3) ps3.addEventListener('change', function () { Object.keys(ST.f).forEach(function (k) { ST.f[k].key = ps3.value; }); hotelView(); });
   }
 
   /* ── 데이터센터 단계 구분 ──
@@ -860,7 +986,6 @@
         }, stD) + '</details>';
     view.innerHTML = h + '<p class="footnote">만기·매각 대상은 만기 리스트·자문사 딜에서, 스크리닝 모집단은 DC 스크리닝(2026-11-23)에서 가져왔습니다. 두 목록은 기준 시점이 다릅니다.</p>';
     bindFbar(r.st, dcView);
-    bindTable(r.st, dcView);
     document.querySelectorAll('[data-dcstg]').forEach(function (b) {
       b.addEventListener('click', function () { stD.stage = b.getAttribute('data-dcstg'); stD.limit = 200; dcView(); });
     });
@@ -894,21 +1019,22 @@
     return s.slice(0, Math.min(2, at)) + '•••' + s.slice(at);
   }
   function ctTablePart(list, ownerName) {
-    if (!list || !list.length) return '<p class="kv-note">담당자 미확보 — 확인되는 대로 아래 양식으로 등록할 수 있습니다.</p>';
-    return ['투자 PART', 'AM PART', '부서 미기재'].map(function (part) {
-      var rows = list.filter(function (c) { return partOf(c) === part; });
-      if (!rows.length) return '';
-      return '<h3>' + part + ' ' + rows.length + '명</h3><div class="tablewrap"><table class="fin"><thead><tr><th>이름</th><th>직급·직책</th><th>부서</th><th>이메일</th></tr></thead><tbody>' +
-        rows.map(function (x) {
-          var saved = (ST.contacts[ownerName + ':' + x.n] || {}).email || '';
-          var em = x.email || saved;
-          return '<tr><td>' + esc(x.n) + '</td><td>' + esc(x.t || '-') + '</td><td>' + esc(x.dept || '-') + '</td><td>' +
-            (em ? '<a class="lnk" href="mailto:' + esc(em) + '">' + esc(em) + '</a>'
-              : (isTeam() ? '<span class="mut">미확보</span>'
-                : '<button class="btn sm" type="button" data-ctmail="' + esc(ownerName) + '" data-ctwho="' + esc(x.n) + '">메일 등록</button>')) + '</td></tr>';
-        }).join('') + '</tbody></table></div>';
-    }).join('');
+    if (!list || !list.length) {
+      return '<p class="kv-note">담당자 미확보 — 마케팅리스트·리멤버 명함첩에서 확인되는 대로 채웁니다.</p>';
+    }
+    var withMail = list.filter(function (c) { return c.mail; });
+    return '<p class="kv-note">컨택 <b>' + lang(list.length) + '</b> 중 이메일 <b>' + lang(withMail.length) + '</b>. 이메일이 없으면 전화·우편 대상입니다(주소를 만들어 넣지 않았습니다).</p>' +
+      '<div class="cts">' + list.map(function (c) {
+        return '<div class="ctrow">' +
+          '<div class="cn"><b>' + esc(c.n) + '</b><span class="sub">' + esc([c.t, c.dept].filter(Boolean).join(' · ') || '직급·부서 미기재') + '</span></div>' +
+          '<div class="ce">' + (c.mail
+            ? '<span class="mail">' + esc(c.mail) + '</span><button class="btn sm" type="button" data-mail="' + esc(ownerName) + '|' + esc(c.n) + '">메일 쓰기</button>'
+            : '<span class="badge b-priv">이메일 미보유</span><span class="sub">전화·우편 대상</span>') + '</div>' +
+          '<div class="cs">' + (c.src ? esc(c.src) : '') + (c.asof ? ' ' + esc(c.asof) : '') + '</div>' +
+        '</div>';
+      }).join('') + '</div>';
   }
+  function lang(n) { return nf.format(n || 0); }
   function contactFormHTML(scope, key) {
     if (isTeam()) return '';
     return '<h3>컨택포인트 등록</h3><div class="logform cform">' +
@@ -959,132 +1085,219 @@
   }
   function amcRows() {
     var m = {};
-    PROPS.forEach(function (p) {
-      var k = p.owner || '미확인';
-      var o = m[k] || (m[k] = { n: k, cnt: 0, items: [], q: {}, pin: 0, contact: 0, advs: {} });
+    function add(k, p) {
+      var o = m[k] || (m[k] = { n: k, cnt: 0, items: [], q: {}, pin: 0 });
+      if (!p) return o;
       o.cnt++; o.items.push(p); o.q[p.q] = (o.q[p.q] || 0) + 1;
-      if (p.contact) o.contact++;
       if (pinned('asset', p.id)) o.pin++;
-      (p.advs || []).forEach(function (a) { o.advs[a] = 1; });
-    });
+      return o;
+    }
+    PROPS.forEach(function (p) { ownKeys(p.owner).forEach(function (k) { add(k, p); }); });
+    Object.keys(XO).forEach(function (k) { if (ownCard(k)) add(k, null); });
     return Object.keys(m).map(function (k) {
-      var o = m[k], ct = ctOf(k);
-      o.ct = ct; o.type = typeOf(k, ct); o.cts = (ct && ct.cts) || [];
-      o.ctn = o.cts.length;
+      var o = m[k], cts = XCT[k] || [];
+      o.cts = cts; o.ctn = cts.length;
+      o.mailn = cts.filter(function (c) { return c.mail; }).length;
+      o.kind = (XO[k] || {}).kind || 'other';
+      o.type = ownerTypeLabel(o.kind);
+      o.next = nearestNext('owner', k);
+      o.actn = readAct('owner', k).length;
+      var last = readAct('owner', k).slice().sort(function (a, b) { return String(b.d || '').localeCompare(String(a.d || '')); })[0];
+      o.last = last ? last.d : '';
+      o.soon = o.items.filter(function (p) { return /경과|2026|2027\.1Q|2027\.2Q/.test(String(p.mat || '')); }).length;
       return o;
     }).sort(function (a, b) {
-      if ((a.n === '미확인') !== (b.n === '미확인')) return a.n === '미확인' ? 1 : -1;
-      return (b.pin - a.pin) || (b.cnt - a.cnt) || col.compare(a.n, b.n);
+      if (SO.key === 'soon') return (b.soon - a.soon) || (b.cnt - a.cnt) || col.compare(a.n, b.n);
+      if (SO.key === 'cnt') return (b.cnt - a.cnt) || (b.soon - a.soon) || col.compare(a.n, b.n);
+      if (SO.key === 'name') return col.compare(a.n, b.n);
+      return (b.soon - a.soon) || (b.pin - a.pin) || (b.cnt - a.cnt) || col.compare(a.n, b.n);
     });
   }
+  function amcCount() { return amcRows().length; }
   function ownLabel(n) { return n === '미확인' ? '운용사 미확인' : n; }
-  function amcCount() { return amcRows().filter(function (o) { return o.cnt > 0; }).length; }
 
   var SO = { q: '', key: 'pin', dir: -1, limit: 200 };
-  function ownersView(head) {
-    var st = SO;
-    var rows = amcRows();
-    var list = rows.filter(function (o) { return pass(st.q, [o.n, o.type]); });
-    list = sortBy(list, st.key, st.dir, true);
-    var pins = PROPS.filter(function (p) { return pinned('asset', p.id); });
-    var pinOwners = {};
-    pins.forEach(function (p) { pinOwners[p.owner] = 1; });
-    var withCt = pins.filter(function (p) { var c = ctOf(p.owner); return c && c.cts && c.cts.length; }).length;
-    var ctTotal = rows.reduce(function (a, o) { return a + o.ctn; }, 0);
+  var SO = { q: '', only: 'ALL' };
+  function ownFilter(o, only) {
+    if (only === 'HASCT') return o.ctn > 0;
+    if (only === 'NOCT') return o.ctn === 0;
+    if (only === 'MAIL') return o.mailn > 0;
+    if (only === 'PIN') return o.pin > 0;
+    return true;
+  }
+  function ownerListHTML(list) {
+    if (!list.length) return '<div class="nodata">조건에 맞는 운용사가 없습니다.</div>';
+    return '<div class="lst">' + list.map(function (o) {
+      return ownerItemHTML(o, 'owner');
+    }).join('') + '</div>';
+  }
+  function ownerItemHTML(o, wrapPrefix) {
+    var open = isOpen('owner', o.n), nx = nearestNext('owner', o.n);
+    return '<div class="liwrap' + (open ? ' open' : '') + '" id="w-owner-' + esc(o.n) + '">' +
+      '<div class="li owner" data-kind="owner" data-id="' + esc(o.n) + '">' +
+        '<div class="c-nm"><b>' + esc(o.n) + '</b><span class="sub">' + esc(o.type) + '</span></div>' +
+        '<div class="c-num"><span class="k">보유·만기</span>' + lang(o.cnt) + '건<span class="k">만기 임박</span>' + lang(o.soon) + '건' + (o.pin ? '<span class="k">탭핑</span>' + lang(o.pin) + '건' : '') + '</div>' +
+        '<div class="c-ct">' + (o.ctn
+          ? '<span class="k">컨택</span>' + lang(o.ctn) + '명 <span class="k">이메일</span>' + lang(o.mailn) + '명'
+          : '<span class="badge b-priv">담당자 미확보</span>') + '</div>' +
+        '<div class="c-next"><span class="k">최근 접촉</span>' + (o.last ? esc(o.last) : '<span class="mut">없음</span>') +
+          '<span class="k">다음 액션</span>' + (nx ? (nx.overdue ? '<span class="badge b-priv">기한 지남</span> ' : '') + esc(nx.nd) + ' ' + esc(shortName(nx.next, 28)) : '<span class="mut">미정</span>') + '</div>' +
+        '<div class="c-pin"><span class="chev">' + (open ? '닫기' : '상세') + '</span></div>' +
+      '</div>' + (open ? '<div class="detail">' + ownerDetailHTML(o) + '</div>' : '') + '</div>';
+  }
+  function ownerDetailHTML(o) {
+    var x = XO[o.n] || {};
+    var h = '';
+    h += '<div class="dsum"><div><b>' + lang(o.cnt) + '</b>보유·만기 물건</div><div><b>' + lang(o.pin) + '</b>탭핑</div>' +
+      '<div><b>' + lang(o.ctn) + '</b>컨택</div><div><b>' + lang(o.mailn) + '</b>이메일 확보</div>' +
+      '<div><b>' + lang(o.actn) + '</b>기록</div></div>';
+    if (!o.cnt && x.note) h += '<p class="kv-note">' + esc(x.note) + '</p>';
 
-    var h = '<div class="phead"><div><h1>AMC·담당자</h1>' +
-      '<p class="lead">운용사가 곧 고객입니다. 운용사 → 그 운용사의 담당자 → 이번에 고른 탭핑 물건이 그 운용사에서 나오는지 순서로 봅니다.</p></div>' +
-      '<span class="sp"></span><div class="asof">기준 ' + esc(META.asof || '2026-12-13') + '<br>만기 리스트 · CM 공용폴더 담당자</div></div>';
+    /* ① 컨택 포인트 + 바로 메일 */
+    h += '<div class="dsec"><h3>① 컨택 포인트 ' + lang(o.ctn) + '명</h3>' + ctTablePart(o.cts, o.n) +
+      '<p class="kv-note">출처 리멤버 명함첩(통합 DB) · CM 공용폴더 마케팅리스트 261126 · 기준 ' + esc((XM.asOf || '2026-12-15')) + '. 메일 쓰기를 누르면 발송 전 편집 창이 열립니다(자동 발송 없음).</p></div>';
 
-    if (head) h = head + h;
-    h += '<div class="sumline"><div><b>' + nf.format(rows.length) + '</b>운용사</div>' +
-      '<div><b>' + nf.format(ctTotal) + '</b>담당자</div>' +
-      '<div><b>' + nf.format(rows.reduce(function (a, o) { return a + o.cnt; }, 0)) + '</b>보유·만기 물건</div>' +
-      '<div class="ex"><b>' + nf.format(pins.length) + '</b>탭핑 대상</div>' +
-      '<div><b>' + nf.format(withCt) + '</b>탭핑 건 중 담당자 확인</div></div>';
+    /* ② 마케팅·회의 기록 — 날짜가 붙은 기록 */
+    h += '<div class="dsec"><h3>② 활동 기록 ' + lang(o.actn) + '건 <span class="sub2">접촉 단계 ' + esc(contactStage('owner', o.n)) + '</span></h3>' +
+      actListHTML('owner', o.n) + actFormHTML('owner', o.n) + contactFormHTML('owner', o.n) + '</div>';
 
-    /* ① 이번 탭핑 대상 — 운용사별 접점 */
-    h += '<div class="pinbox"><h2>이번 탭핑 대상 — 운용사별 접점 ' + nf.format(pins.length) + '건</h2>' +
-      '<p class="hint">고른 물건이 어느 운용사에서 나오는지, 그 운용사에 담당자가 있는지 바로 봅니다.</p>';
-    if (!pins.length) {
-      h += '<p class="kv-note muted">아직 탭핑 대상이 없습니다. 물건 탭에서 지정하면 여기에 운용사와 함께 붙습니다.</p>';
+    /* ③ 보유·만기 물건 — 자문사는 물건별로만 */
+    h += '<div class="dsec"><h3>③ 보유·만기 물건 ' + lang(o.cnt) + '건</h3>';
+    if (!o.items.length) {
+      h += '<p class="kv-note">이 화면의 물건 목록에서 확인된 보유 자산이 없습니다.</p>';
     } else {
-      h += '<div class="pinlist">' + pins.slice().sort(function (a, b) { return col.compare(a.owner, b.owner); }).map(function (p) {
-        var ct = ctOf(p.owner);
-        var cts = (ct && ct.cts) || [];
-        return '<div class="pinrow2">' + secTag(p.sec) + '<a class="nm lnk" href="#/asset/' + esc(p.id) + '">' + esc(p.name) + '</a>' +
-          '<span class="mt">' + esc(p.owner) + ' · 만기 ' + esc(p.mat || '미기재') + '</span><span class="sp"></span>' +
-          (cts.length
-            ? '<span class="badge b-run">담당자 ' + cts.length + '명</span> <span class="mt">' + esc(cts.slice(0, 2).map(function (c) { return c.n + (c.t ? ' ' + c.t : ''); }).join(', ')) + (cts.length > 2 ? ' 외' : '') + '</span>'
-            : '<span class="badge b-priv">담당자 미확보</span>') + pinBtn(p.id) + '</div>';
+      h += '<div class="lst sub">' + o.items.map(function (p) {
+        var c = capOf(p);
+        return '<div class="li stripe" data-kind="asset" data-id="' + esc(p.id) + '">' + secTag(p.sec) +
+          '<div class="c-nm"><b>' + esc(p.name) + '</b><span class="sub">' + esc(p.where || p.region || '-') + ' · 만기 ' + esc(fmtMat(p.mat)) + '</span></div>' +
+          '<div class="c-num"><span class="k">면적</span>' + (p.area ? num(p.area) + '평' : '미기재') + '<span class="k">금액</span>' + (p.value ? num(p.value) + '억' : '미확보') + '</div>' +
+          '<div class="c-st"><span class="k">자문사</span>' + (advNames(p) ? esc(advNames(p)) : '<span class="mut">자문사 미선정</span>') +
+            (p.stage ? ' <span class="badge b-hold">' + esc(STAGE_LABEL[p.stage] || p.stage) + '</span>' : '') + '</div>' +
+          '<div class="c-own"><span class="k">자본구조</span>' + (c ? '<span class="badge ' + capClass(c.grade) + '">' + esc(capGrade(c.grade)) + '</span>' : '<span class="mut">미확보</span>') + '</div>' +
+          '<div class="c-pin">' + pinBtn(p.id) + '</div></div>';
       }).join('') + '</div>';
+      h += '<p class="kv-note">자문사는 <b>물건별</b> 값입니다(운용사 대표값 아님). 물건을 누르면 그 물건 상세가 열립니다.</p>';
     }
     h += '</div>';
 
-    /* 담당자 미확보 운용사 — 이름이라도 등록해 둘 곳을 한 번에 보여 줍니다. */
-    var noCt = rows.filter(function (o) { return !o.ctn && pass(st.q, [o.n, o.type]); });
-    var noCtProps = noCt.reduce(function (a, o) { return a + o.cnt; }, 0);
-    if (noCt.length) {
-      h += '<details class="block" open><summary>담당자 미확보 운용사 ' + noCt.length + '곳 — 물건 ' + nf.format(noCtProps) + '건</summary>' +
-        '<p class="hint">마케팅리스트에 담당자가 없거나, 운용사명만 확인된 곳입니다. 행을 누르면 담당자·메일을 그 자리에서 등록할 수 있습니다.</p>' +
-        '<div class="tablewrap"><table><thead><tr><th>운용사</th><th>유형</th><th class="num">물건</th><th class="num">탭핑</th><th>만기 분기</th><th>지도</th></tr></thead><tbody>' +
-        noCt.map(function (o) {
-          var qs = QTRS.filter(function (q) { return o.q[q]; }).map(function (q) { return q.replace('2027 ', '') + ' ' + o.q[q]; }).join(' · ');
-          var np = o.items.filter(function (p) { return p.lat && p.lng; }).length;
-          return '<tr class="row" data-kind="owner" data-id="' + esc(o.n) + '"><td class="nm">' + esc(ownLabel(o.n)) + '</td><td>' + esc(o.type) + '</td>' +
-            '<td class="num">' + o.cnt + '</td><td class="num">' + (o.pin || '-') + '</td><td class="kv-mini">' + esc(qs || '-') + '</td>' +
-            '<td>' + (np ? '<a class="lnk" href="#/map/own/' + encodeURIComponent(o.n) + '">' + np + '건</a>' : '<span class="mut">좌표 없음</span>') + '</td></tr>';
-        }).join('') + '</tbody></table></div>' +
-        '<p class="footnote">운용사명마저 비어 있는 물건은 “운용사 미확인”으로 묶었습니다. 담당자 이름·직급·부서는 마케팅리스트 기준이고, 전화·직통은 싣지 않습니다(메일은 등록한 것만 표시).</p></details>';
-    }
+    h += '<div class="dsec"><h3>④ 제안할 수 있는 것</h3><p class="kv-note">매각 자문(만기 도래 자산) · 임차 자문(공실·재계약) · 매입 후보 소개</p></div>';
+    return h;
+  }
+  function ownersView(head) {
+    var st = SO;
+    var rows = amcRows();
+    var list = rows.filter(function (o) { return pass(st.q, [o.n, o.type]) && ownFilter(o, st.only); });
+    var withCt = rows.filter(function (o) { return o.ctn; }).length;
+    var withMail = rows.filter(function (o) { return o.mailn; }).length;
+    var noCt = rows.filter(function (o) { return !o.ctn; });
+
+    var h = '<div class="phead"><div><h1>AMC·담당자</h1>' +
+      '<p class="lead">운용사가 곧 고객입니다. 운용사를 누르면 그 자리에서 담당자·이메일·기록·보유 물건이 펼쳐집니다.</p></div>' +
+      '<span class="sp"></span><div class="asof">기준 ' + esc(XM.asOf || META.asof || '2026-12-15') + '<br>리멤버 명함첩 · CM 공용폴더</div></div>';
+    if (head) h = head + h;
+    h += '<div class="sumline"><div><b>' + lang(rows.length) + '</b>운용사</div>' +
+      '<div><b>' + lang(rows.reduce(function (a, o) { return a + o.ctn; }, 0)) + '</b>컨택</div>' +
+      '<div><b>' + lang(rows.reduce(function (a, o) { return a + o.mailn; }, 0)) + '</b>이메일</div>' +
+      '<div><b>' + lang(rows.reduce(function (a, o) { return a + o.cnt; }, 0)) + '</b>보유·만기 물건</div>' +
+      '<div class="ex"><b>' + lang(rows.reduce(function (a, o) { return a + o.pin; }, 0)) + '</b>탭핑</div></div>';
 
     h += '<div class="tools"><input type="search" id="oq" placeholder="운용사·유형 검색" value="' + esc(st.q) + '">' +
-      '<span class="sp"></span><span class="cnt">' + nf.format(list.length) + '곳</span></div>';
+      '<div class="chips">' +
+      [['ALL', '전체', rows.length], ['MAIL', '이메일 있음', withMail], ['HASCT', '담당자 있음', withCt],
+       ['NOCT', '담당자 미확보', noCt.length], ['PIN', '탭핑 있음', rows.filter(function (o) { return o.pin; }).length]].map(function (c) {
+        return '<button type="button" class="chip' + (st.only === c[0] ? ' on' : '') + '" data-ownf="' + c[0] + '">' + esc(c[1]) + '<span class="n">' + lang(c[2]) + '</span></button>';
+      }).join('') + '</div><span class="sp"></span><span class="cnt">' + lang(list.length) + '곳</span></div>';
 
-    h += table(list,
-      th('n', '운용사', '', st) + '<th>유형</th>' + th('ctn', '담당자', 'num', st) + th('cnt', '보유·만기 물건', 'num', st) +
-      '<th>만기 분기</th>' + th('pin', '이번 탭핑', 'num', st) + '<th>자문사 진행</th>',
-      function (rws) {
-        return rws.map(function (o) {
-          var qs = QTRS.filter(function (q) { return o.q[q]; }).map(function (q) { return q.replace('2027 ', '') + ' ' + o.q[q]; }).join(' · ');
-          var adv = Object.keys(o.advs).map(function (a) { return ADVMAP[a] || a; }).join(' · ');
-          return '<tr class="row" data-kind="owner" data-id="' + esc(o.n) + '"><td class="nm">' + esc(ownLabel(o.n)) + '</td>' +
-            '<td>' + esc(o.type) + '</td>' +
-            '<td class="tx">' + (o.ctn ? '<b>' + o.ctn + '명</b> <span class="kv-mini">' + esc(o.cts.slice(0, 2).map(function (c) { return c.n + (c.t ? ' ' + c.t : ''); }).join(', ')) + (o.ctn > 2 ? ' 외' : '') + '</span>' : tag('ex', '미확보')) + '</td>' +
-            '<td class="num">' + nf.format(o.cnt) + '</td>' +
-            '<td class="kv-mini">' + esc(qs) + '</td>' +
-            '<td class="num">' + (o.pin ? '<b>' + o.pin + '</b>' : '-') + '</td>' +
-            '<td class="tx">' + esc(adv || '-') + '</td></tr>';
-        }).join('');
-      },
-      function (o) {
-        return '<div class="row" data-kind="owner" data-id="' + esc(o.n) + '"><div class="l1"><span class="t">' + esc(ownLabel(o.n)) + '</span>' +
-          (o.ctn ? tag('si', '담당자 ' + o.ctn + '명') : tag('ex', '미확보')) + '</div>' +
-          '<div class="l2">' + esc(o.type) + ' · 물건 ' + o.cnt + '건' + (o.pin ? ' · 탭핑 ' + o.pin + '건' : '') + '</div>' +
-          '<div class="l3">' + (o.ctn ? esc(o.cts.slice(0, 2).map(function (c) { return c.n; }).join(', ')) + (o.ctn > 2 ? ' 외' : '') : '담당자 확인 필요') + '</div></div>';
-      }, st);
-    h += '<p class="footnote">담당자는 CM 공용폴더 마케팅리스트(2026-11-26)의 이름·직급·부서·역할이고, 전화·이메일은 싣지 않습니다. 퇴사·부서 이동은 확인 전입니다. ' +
-      '운용사는 원문 표기에서 대표 운용사 하나만 남겼습니다(괄호 안 펀드·수탁·지분 표기는 뺌). 담당자는 ' + nf.format(rows.filter(function (o) { return o.ctn; }).length) + '개 운용사에서 확인됐습니다.</p>';
+    h += ownerListHTML(list);
+    h += '<p class="footnote">담당자는 리멤버 명함첩(통합 DB)과 CM 공용폴더 마케팅리스트 261126의 이름·직급·부서이며, 이메일은 명함첩·통합 DB에 있는 주소만 실었습니다(없는 주소를 만들지 않음). ' +
+      '물건의 소유주 값이 운용사가 아닌 경우(골프장·호텔 자산명, SPC, 미확인)는 운용사로 세지 않고 <b>소유주 미기재</b>로 표시합니다.</p>';
     view.innerHTML = h;
     searchBind('#oq', st, 'q', function () { ownersView(head); });
-    bindTable(st, function () { ownersView(head); });
+    document.querySelectorAll('[data-ownf]').forEach(function (b) {
+      b.addEventListener('click', function () { st.only = b.getAttribute('data-ownf'); ownersView(head); });
+    });
   }
-
-  /* ── 고객②: SI 고객 ── */
   var SS = { axis: 'asset', g: 'ALL', q: '', list: 'ALL', listed: 'ALL', key: 'ast', dir: -1, limit: 200 };
   var SFL = { cat: 'ALL', only: 'ALL', q: '', key: 'ast', dir: -1, limit: 200 };
   function revLabel(c) { return c.rev != null ? nf.format(c.rev) + '억(' + c.revy + ')' : '미확보'; }
+  /* ── 기업(si) — 영업 대상분류(cat)와 부동산 자산 성격(re)을 분리해 보여 줍니다.
+     `re` 는 기업 레코드에 적힌 근거(보유·임차 기술·비고)에서 다시 뽑은 값입니다(scripts/build_cm_data.py). */
+  function siRe(c) {
+    var x = XSI[c.id];
+    if (x && x.re && x.re.length) return { re: x.re, basis: x.basis || '', src: x.src || '' };
+    return { re: c.re || [], basis: '', src: '' };
+  }
+  function reTags(c) {
+    var r = siRe(c);
+    if (!r.re.length) return '<span class="badge b-priv">미기재</span><span class="sub2">물류 외 자산 미확인</span>';
+    return r.re.map(function (t) { return '<span class="tag rt">' + esc(t) + '</span>'; }).join(' ');
+  }
+  function catBadge(c) {
+    return '<span class="badge ' + (c.cat === '물류 화주/임차' ? 'b-team' : 'b-hold') + '">' + esc(c.cat || '분류 미기재') + '</span>';
+  }
+  function siIsAlias(id) { return !!XSIA[id]; }
+  function caseList(c) {
+    var s = String(c.case || '').trim();
+    if (!s) return [];
+    return s.split(/\s*;\s*/).filter(Boolean);
+  }
+  function coDetailHTML(c) {
+    var r = siRe(c), axes = { asset: '부동산 보유 많은 기업', growth: '성장 산업', succ: '승계 국면' };
+    var h = '<div class="dsum">' +
+      '<div><b>' + (c.ast != null ? nf.format(c.ast) : '미확보') + '</b>자산(2025, 억원)</div>' +
+      '<div><b>' + (c.rev != null ? nf.format(c.rev) : '미확보') + '</b>매출(' + esc(c.revy || '-') + ')</div>' +
+      '<div><b>' + esc(c.own || '미기재') + '</b>자가·임차</div>' +
+      '<div><b>' + lang(caseList(c).length) + '</b>확인된 보유 부동산</div>' +
+      '<div><b>' + lang((c.ct ? 1 : 0) + ((c.cts || []).length)) + '</b>컨택</div></div>';
+
+    h += '<div class="dcols"><div class="dcol">';
+    h += '<div class="dsec"><h3>① 회사 개요</h3><dl class="kv">' +
+      '<dt>업종</dt><dd>' + esc(c.ind || '미기재') + '</dd>' +
+      '<dt>영업 대상분류</dt><dd>' + catBadge(c) + ' <span class="sub2">물류 화주 TFT 관점 분류 — 부동산 성격과 별개</span></dd>' +
+      '<dt>부동산 자산 성격</dt><dd>' + reTags(c) + (r.basis ? '<span class="sub2">근거: ' + esc(r.basis) + '</span>' : '') + '</dd>' +
+      '<dt>성장산업·축</dt><dd>' + ((c.axes || []).map(function (a) { return '<span class="tag rt">' + esc(axes[a] || a) + '</span>'; }).join(' ') || '미기재') + '</dd>' +
+      '<dt>상장</dt><dd>' + esc(c.listed || '확인 전') + '</dd>' +
+      '<dt>자가·임차</dt><dd>' + esc(c.own || '미기재') + '</dd></dl>' +
+      '<p class="kv-note">자산 성격은 이 화면에 있는 자료(통합 물건 DB si 레코드의 보유·임차 기술·비고)에서 확인된 것만 복수로 표시했습니다. ' +
+      '없는 성격은 <b>미기재</b>이며 ‘없다’는 뜻이 아닙니다.</p></div>';
+    h += '<div class="dsec"><h3>② 보유 부동산 ' + lang(caseList(c).length) + '건 <span class="sub2">확인된 것만</span></h3>';
+    if (!caseList(c).length) h += '<p class="kv-note">보유 부동산 목록 미기재 — 자산 리스트(필지·건물 단위) 확인 전입니다.</p>';
+    else h += '<ul class="blist">' + caseList(c).map(function (t) {
+      return '<li>' + esc(t) + '</li>';
+    }).join('') + '</ul>' +
+      '<p class="kv-note">출처 통합 물건 DB si 레코드(보유·임차 기술) · 기준 ' + esc((XM.asOf || '2026-12-15')) + '. 자산명·권역·면적은 건별 자산 DB와 대조되면 물건 상세에서 확인합니다.</p>';
+    h += '</div></div><div class="dcol">';
+
+    h += '<div class="dsec"><h3>③ 매수·매각·임차 움직임</h3>';
+    if (c.note) h += '<p class="kv-val">' + esc(c.note) + '</p>';
+    else h += '<p class="kv-note">움직임 기록 미기재.</p>';
+    h += '<p class="kv-note">출처 통합 물건 DB si 레코드 · 리멤버 · 기준 ' + esc((XM.asOf || '2026-12-15')) + '. 진행/완료 구분은 원문에 적힌 경우만 표시합니다.</p></div>';
+
+    h += '<div class="dsec"><h3>④ 재무 <span class="sub2">' + esc((c.fin && c.fin.asof) || '미확인') + '</span></h3>' + finTable(c.fin) + '</div>';
+    h += '<div class="dsec"><h3>⑤ 컨택 포인트</h3>';
+    var cts = [];
+    if (c.ct) cts.push({ n: c.ct.n, t: c.ct.t, dept: '', mail: '', src: c.ct.src, asof: c.ct.asof });
+    (c.cts || []).forEach(function (x) { cts.push({ n: x.n, t: x.t, dept: x.dept, mail: x.mail || '', src: 'CM 공용폴더 마케팅리스트 261126', asof: '2026-11-26' }); });
+    h += ctTablePart(cts, c.name);
+    h += '</div>';
+    h += '<div class="dsec"><h3>⑥ 마케팅·회의 기록 ' + lang(readAct('co', c.id).length + readAct('si', c.id).length) + '건</h3>' +
+      actListHTML('co', c.id) + actListHTML('si', c.id) + actFormHTML('co', c.id) + '</div>';
+    h += '</div></div>';
+    return h;
+  }
   function siRowHTML(rows) {
     return rows.map(function (c) {
-      return '<tr class="row" data-kind="co" data-id="' + esc(c.id) + '">' +
-        '<td class="nm">' + esc(c.name) + (c.listed ? '<span class="sub">' + esc(c.listed) + '</span>' : '') + (c.dart ? '<span class="sub">DART 공시</span>' : '') + '</td>' +
-        '<td>' + esc(c.ind || '미확보') + '</td>' +
-        '<td class="num">' + esc(revLabel(c)) + '</td>' +
-        '<td>' + esc(c.own || '미확보') + '</td>' +
-        '<td class="tx">' + ((c.re && c.re.length) ? c.re.map(function (r) { return tag('rt', r); }).join(' ') : '미확보') + '</td>' +
-        '<td class="tx">' + esc(c.case || '미확보') + '</td>' +
-        '<td class="tx">' + esc(c.note || '미확보') + '</td>' +
-        '<td>' + (c.ct ? esc(c.ct.n) + (c.ct.t ? ' <span class="sub">' + esc(c.ct.t) + '</span>' : '') + (c.cts && c.cts.length ? ' <span class="badge b-run">+' + c.cts.length + '</span>' : '') : tag('ex', '미확보')) + '</td></tr>';
+      var open = isOpen('co', c.id) || isOpen('si', c.id);
+      var id = isOpen('si', c.id) ? c.id : c.id;
+      return '<div class="liwrap' + (open ? ' open' : '') + '" id="w-co-' + esc(c.id) + '">' +
+        '<div class="li co" data-kind="co" data-id="' + esc(c.id) + '">' +
+        '<div class="c-nm"><b>' + esc(c.name) + '</b><span class="sub">' + esc(c.ind || '미기재') + (c.listed ? ' · ' + esc(c.listed) : '') + '</span></div>' +
+        '<div class="c-sec">' + catBadge(c) + '</div>' +
+        '<div class="c-re">' + reTags(c) + '</div>' +
+        '<div class="c-num"><span class="k">매출</span>' + esc(revLabel(c)) + '<span class="k">자산</span>' + (c.ast != null ? nf.format(c.ast) : '미확보') + '</div>' +
+        '<div class="c-ct">' + (c.ct ? esc(shortName(c.ct.n, 12)) + (c.cts && c.cts.length ? ' <span class="badge b-run">+' + c.cts.length + '</span>' : '') : '<span class="badge b-priv">컨택 미확보</span>') + '</div>' +
+        '<div class="c-pin"><span class="chev">' + (open ? '닫기' : '상세') + '</span></div></div>' +
+        (open ? '<div class="detail">' + coDetailHTML(c) + '</div>' : '') + '</div>';
     }).join('');
   }
   function siCards(rows) {
@@ -1099,7 +1312,7 @@
   function siView(head) {
     var st = SS;
     var q = st.q;
-    var all = SI.filter(function (c) { return pass(q, [c.name, c.ind, c.case, c.note, c.ct ? c.ct.n : '', c.role]); });
+    var all = SI.filter(function (c) { return !siIsAlias(c.id) && pass(q, [c.name, c.ind, c.case, c.note, c.ct ? c.ct.n : '', c.role]); });
     var axis = { asset: '부동산 보유 많은 기업', growth: '성장 산업', succ: '승계 국면' };
     var AC = CNT.asset || 0, GC = CNT.growth || 0, SC = CNT.succ || 0;
 
@@ -1140,9 +1353,7 @@
         }).join('') + '</div></div>';
     }
 
-    h += table(rows,
-      th('name', '기업명', '', st) + th('ind', '업종', '', st) + th('ast', '매출(기준연도)', 'num', st) + '<th>자가·임차</th><th>자산 성격</th><th>보유 부동산</th><th>매수·매각 움직임</th><th>컨택 포인트</th>',
-      siRowHTML, siCards, st, '조건에 맞는 기업이 없습니다.');
+    h += '<div class="lst">' + siRowHTML(rows) + '</div>';
     h += '<p class="footnote">표는 자산 규모(2025 총자산) 순입니다. 값이 없는 칸은 ‘미확보’입니다. 행을 누르면 기업 상세가 열립니다.</p>';
 
     /* 전체 목록 */
@@ -1166,8 +1377,7 @@
         return '<option value="' + esc(c) + '"' + (fl.cat === c ? ' selected' : '') + '>' + esc(c) + '</option>';
       }).join('') + '</select>' +
       '<input type="search" id="q2" placeholder="기업명·업종·보유 부동산 검색" value="' + esc(fl.q) + '"></div>' +
-      table(flist, th('name', '기업명', '', fl) + th('ind', '업종', '', fl) + th('ast', '매출(기준연도)', 'num', fl) + '<th>자가·임차</th><th>자산 성격</th><th>보유 부동산</th><th>매수·매각 움직임</th><th>컨택 포인트</th>',
-        siRowHTML, siCards, fl) + '</div>';
+      '<div class="lst">' + siRowHTML(flist.slice(0, fl.limit)) + '</div></div>';
 
     view.innerHTML = h;
     document.querySelectorAll('[data-axis]').forEach(function (b) {
@@ -1183,7 +1393,7 @@
     var cs = $('#catSel2'); if (cs) cs.addEventListener('change', function () { fl.cat = cs.value; fl.limit = 200; siView(head); });
     searchBind('#q', st, 'q', function () { siView(head); });
     searchBind('#q2', fl, 'q', function () { siView(head); });
-    bindTable(st, function () { siView(head); });
+    var fs = $('#fSort'); if (fs) fs.addEventListener('change', function () { st.key = fs.value; siView(head); });
   }
 
   /* ── 기업 상세 ── */
@@ -1222,58 +1432,11 @@
   function companyView(id) {
     var c = SI.filter(function (x) { return x.id === id; })[0];
     if (!c) { view.innerHTML = '<div class="empty">기업을 찾을 수 없습니다.</div>'; return; }
-    var axes = { asset: '부동산 보유 많은 기업', growth: '성장 산업', succ: '승계 국면' };
-    var stage = { asset: '① 자산 구조 파악', judge: '② 매각·활용 기회 판단', contact: '③ 컨택 확보', offer: '④ 만남 제안', none: '미착수' }[c.stage] || '미착수';
-    var h = '<div class="phead"><div><h1>' + esc(c.name) + '</h1>' +
-      '<p class="lead">' + esc((c.axes || []).map(function (a) { return axes[a]; }).join(' · ') || '축 미지정') +
-      (c.listed ? ' · ' + esc(c.listed) : '') + '</p></div><span class="sp"></span><div class="asof">씨오파트너 ' + esc(c.fin ? c.fin.asof : '미확인') + '<br>통합 물건 DB</div></div>';
-
-    h += '<div class="sumline"><div><b>' + (c.ast != null ? nf.format(c.ast) : '미확보') + '</b>자산(2025, 억원)</div>' +
-      '<div><b>' + (c.rev != null ? nf.format(c.rev) : '미확보') + '</b>매출(' + (c.revy || '-') + ', 억원)</div>' +
-      '<div><b>' + esc(c.own || '미확보') + '</b>자가·임차</div>' +
-      '<div><b>' + (c.ct ? esc(c.ct.n) : '미확보') + '</b>컨택 포인트</div></div>';
-
-    h += '<div class="block" style="margin-top:4px"><h2>진행 단계</h2><div class="steps">' +
-      ['① 자산 구조 파악', '② 매각·활용 기회 판단', '③ 컨택 확보', '④ 만남 제안'].map(function (s) {
-        return '<span class="step ' + (s === stage ? 'on' : '') + '">' + esc(s) + '</span>';
-      }).join('') + '<span class="kv-note" style="margin-left:8px">현재: ' + esc(stage) + '</span></div></div>';
-
-    h += '<div class="grp"><h3>① 기업 개요</h3>' + (c.cop ?
-      '<dl><dt>설립</dt><dd>' + esc(c.cop.founded) + '</dd><dt>업종</dt><dd>' + esc(c.cop.industry) + '</dd>' +
-      '<dt>상장</dt><dd>' + esc(c.cop.market || '비상장') + '</dd><dt>종업원</dt><dd>' + esc(nf.format(c.cop.emp)) + '명</dd>' +
-      '<dt>기업 규모</dt><dd>' + esc(c.cop.size) + '</dd><dt>주요 제품</dt><dd>' + esc(c.cop.products) + '</dd></dl>' +
-      '<p class="kv-note">출처 ' + esc(c.cop.src) + '</p>' :
-      '<p class="kv-note">업종 ' + esc(c.ind || '미확보') + ' · 상장 ' + esc(c.listed || '확인 필요') + ' — 설립·종업원·상장 여부는 씨오파트너 미확인</p>') + '</div>';
-
-    h += '<div class="grp"><h3>② 매출·영업이익 5개년 추이</h3>' + finTable(c.fin) + '</div>';
-    h += '<div class="grp"><h3>③ 주요 재무지표</h3>' + (c.fin && c.fin.ast && c.fin.ast.length ?
-      '<p class="kv-note">2025년 자산 ' + nf.format(c.fin.ast[c.fin.ast.length - 1] || 0) + '억 · 부채 ' + nf.format(c.fin.dbt[c.fin.dbt.length - 1] || 0) + '억 · 자본 ' + nf.format(c.fin.eq[c.fin.eq.length - 1] || 0) + '억 · 부채비율 ' +
-      (c.fin.eq[c.fin.eq.length - 1] ? (Math.round(c.fin.dbt[c.fin.dbt.length - 1] / c.fin.eq[c.fin.eq.length - 1] * 100)) + '%' : '미확보') + '</p>' + dartTable(c) : dartTable(c)) + '</div>';
-
-    h += '<div class="grp"><h3>④ 보유·임차 부동산</h3>' +
-      '<p class="kv-note">자산 성격: ' + ((c.re && c.re.length) ? c.re.map(function (r) { return tag('rt', r); }).join(' ') : '미확보') + '</p>' +
-      '<p class="kv-note">' + esc(c.case || '미확보 — 자산 리스트(필지·건물 단위) 확인 전입니다.') + '</p>' +
-      '<p class="kv-note">자가/임차: ' + esc(c.own || '미확보') + (c.role ? ' (근거: ' + esc(c.role) + ')' : '') + '</p></div>';
-    if (c.succ) {
-      h += '<div class="grp"><h3>승계 국면</h3><dl><dt>승계인</dt><dd>' + esc(c.succ.who) + '</dd><dt>시기</dt><dd>' + esc(c.succ.when) + '</dd>' +
-        '<dt>지분 구조</dt><dd>' + esc(c.succ.stake) + '</dd><dt>진행 단계</dt><dd>' + esc(c.succ.stage) + '</dd>' +
-        '<dt>이슈</dt><dd>' + esc(c.succ.issue) + '</dd></dl><p class="kv-note">출처 ' + esc(c.succ.src) + '</p></div>';
-    }
-    h += '<div class="grp"><h3>⑤ 부동산 움직임</h3><p class="kv-note">' + esc(c.note || '미확보') + '</p></div>';
-
-    h += '<div class="grp"><h3>⑥ 컨택 포인트</h3>' + (c.ct ?
-      '<dl><dt>이름</dt><dd>' + esc(c.ct.n) + '</dd><dt>직급·직책</dt><dd>' + esc(c.ct.t || '미확인') + '</dd>' +
-      '<dt>출처</dt><dd>' + esc(c.ct.src) + ' · ' + esc(c.ct.asof) + '</dd></dl><p class="kv-note">연락처는 화면에 싣지 않습니다.</p>' :
-      '<p class="kv-note">미확보 — 리멤버·CM팀 공유 폴더에서 담당자를 확인하면 채웁니다.</p>') +
-      (c.cts && c.cts.length ? '<h3 style="margin-top:14px">추가 담당자 ' + c.cts.length + '명 <span class="kv-note">CM 공용폴더 마케팅리스트 2026-11-26</span></h3>' + ctTable(c.cts) : '') + '</div>';
-
-    h += '<div class="grp"><h3>⑦ 연락 시점 · 접촉 이슈</h3><p class="kv-note">연락 시점: ' + esc(c.touch || '미확인') + '</p>' +
-      '<p class="kv-note">접촉 이슈: ' + esc(c.issue || '미확인') + '</p></div>';
-    h += '<div class="grp"><h3>⑧ 기록 · 다음 액션</h3><div id="recWrap"></div></div>';
-    view.innerHTML = h;
-    var rw = $('#recWrap');
-    if (rw) rw.innerHTML = logBlock('si', c.id);
-    bindLog('si', c.id, function () { companyView(c.id); });
+    document.title = c.name + ' · JK 캐피탈마켓';
+    view.innerHTML = '<div class="phead"><div><h1>' + esc(c.name) + '</h1><p class="lead">' + esc(c.ind || '업종 미기재') +
+      ' · ' + esc(c.listed || '상장 확인 전') + '</p></div><span class="sp"></span><div class="asof">기준 ' + esc(XM.asOf || '2026-12-15') +
+      '<br>통합 물건 DB · 리멤버 · 씨오파트너</div></div><div class="detail open">' + coDetailHTML(c) + '</div>' +
+      '<p class="footnote"><a class="lnk" href="#/customers/si">← 기업 목록으로</a></p>';
   }
   function ctTable(list) {
     if (!list || !list.length) return '<p class="kv-note">미확보</p>';
@@ -1284,148 +1447,238 @@
   }
 
   /* ── 2027 사업계획 ── */
-  function planView() {
-    var h = '<div class="phead"><div><h1>2027 사업계획 진행</h1>' +
-      '<p class="lead">팀워크샵 사업계획 실행 과제와 최근 진행입니다. 화요일 팀장회의에서 이 화면으로 보고합니다.</p></div>' +
-      '<span class="sp"></span><div class="asof">기준 2026-12-12<br>덱 7·11쪽 · 진행 기록</div></div>';
-
-    var run = PLAN.filter(function (p) { return statusOf('plan', p.id, p.status) === '진행중'; }).length;
-    var hold = PLAN.filter(function (p) { return statusOf('plan', p.id, p.status) === '보류'; }).length;
-    h += '<div class="sumline"><div><b>' + PLAN.length + '</b>과제</div><div><b>' + run + '</b>진행중</div><div><b>' + hold + '</b>보류</div>' +
-      '<div><b>' + PROJ.length + '</b>진행 프로젝트</div><div><b>' + nf.format(CNT.si || 0) + '</b>SI 고객</div></div>';
-
-
-    /* 2027 Project status */
-    var CATS = ['진행 중', '사전 마케팅 중', '비전속 마케팅 중', '제안서 작성 중'];
-    function projCat(p) {
-      var o = ST.proj[p.deal] || {};
-      if (o.win) return '진행 중';
-      if (o.cat) return o.cat;
-      var t = p.status || '';
-      if (/마케팅|진행|수의|SPA|선정완료/.test(t)) return '진행 중';
-      if (/선정대기|제안|RFP/.test(t)) return '제안서 작성 중';
-      return '사전 마케팅 중';
-    }
-    var feeSum = PROJ.reduce(function (a, p) { return a + (Number((ST.proj[p.deal] || {}).fee) || 0); }, 0);
-    h += '<div class="grp"><h3>2027 Project status</h3>' +
-      '<p class="kv-note">수임을 체크하면 진행 중으로 올라갑니다. 컨소시엄·예상 보수(억원)·클로징 가능성을 건별로 입력할 수 있습니다(이 브라우저 저장).</p>' +
-      '<div class="fee10"><b>예상 보수 합계 ' + nf.format(feeSum) + '억원</b> / 10억원 기준 ' +
-      '<span class="barin wide"><i style="width:' + Math.min(100, Math.round(feeSum / 10 * 100)) + '%"></i></span> ' +
-      Math.round(feeSum / 10 * 100) + '%</div>' +
-      '<div class="projgrid">' + CATS.map(function (cat) {
-        var items = PROJ.filter(function (p) { return projCat(p) === cat; });
-        return '<div class="projcol"><h4>' + cat + ' ' + items.length + '건</h4>' + (items.length ? items.map(function (p) {
-          var o = ST.proj[p.deal] || {};
-          return '<div class="projcard"><b>' + esc(p.deal) + '</b><span class="mt">' + esc(p.seller || '-') +
-            (p.pm ? ' · PM ' + esc(p.pm) : '') + (p.status ? ' · ' + esc(p.status) : '') + '</span>' +
-            (isTeam() ? '' :
-            '<label class="chk"><input type="checkbox" data-pwin="' + esc(p.deal) + '"' + (o.win ? ' checked' : '') + '> 수임</label>' +
-            '<select data-pcat="' + esc(p.deal) + '">' + CATS.map(function (c2) {
-              return '<option value="' + c2 + '"' + (cat === c2 ? ' selected' : '') + '>' + c2 + '</option>';
-            }).join('') + '</select>' +
-            '<input type="text" placeholder="컨소시엄 구성" value="' + esc(o.cons || p.consortium || '') + '" data-pcons="' + esc(p.deal) + '">' +
-            '<input type="number" step="0.1" placeholder="예상 보수(억원)" value="' + esc(o.fee || '') + '" data-pfee="' + esc(p.deal) + '">' +
-            '<select data-pclose="' + esc(p.deal) + '"><option value="">클로징 가능성</option>' +
-            ['상', '중', '하'].map(function (v) { return '<option value="' + v + '"' + (o.close === v ? ' selected' : '') + '>' + v + '</option>'; }).join('') +
-            '</select>') + '</div>';
-        }).join('') : '<p class="kv-note mut">없음</p>') + '</div>';
-      }).join('') + '</div></div>';
-
-    /* 사업계획 ①~⑦ */
-    var SEC7 = [
-      ['① 회사소개·섹터별 전략 Material', ['p2'], []],
-      ['② 오피스 예상매물 사전검토 (신한L타워·오투타워)', ['p3'], ['오피스']],
-      ['③ 물류 딜 예상매물 사전검토·수임 및 물류화주 TFT 출범', ['p4', 'p5'], ['물류']],
-      ['④ 호텔 딜 예상매물 사전검토·수임', ['p6'], ['호텔']],
-      ['⑤ 데이터센터 딜 예상매물 사전검토·수임', ['p7'], ['데이터센터']],
-      ['⑥ 진행 중 딜 10억 기준 진행', ['p9'], SECS.slice()],
-      ['⑦ 고객 초청세미나', ['p10'], []]
-    ];
-    var logBySec = {};
-    Object.keys(ST.log).forEach(function (k) {
-      var i = k.indexOf(':'), kind = k.slice(0, i), id = k.slice(i + 1);
-      var sec = '기타';
-      if (kind === 'asset') { var p0 = PROPS.filter(function (x) { return x.id === id; })[0]; sec = p0 ? p0.sec : '기타'; }
-      else if (kind === 'si' || kind === 'co') sec = '고객';
-      else if (kind === 'owner') sec = '운용사';
-      logBySec[sec] = (logBySec[sec] || 0) + (ST.log[k] || []).length;
-    });
-    h += '<div class="grp"><h3>2027 사업계획 구성 ①~⑦</h3>' +
-      '<p class="hint">진척도는 그 블록의 과제 상태이고, 아래에 그 블록에 걸린 물건·탭핑·활동 기록을 다른 탭에서 그대로 가져와 붙였습니다.</p>' +
-      '<div class="plan7">' + SEC7.map(function (sec, i) {
-      var tasks = PLAN.filter(function (p) { return sec[1].indexOf(p.id) >= 0; });
-      var done = tasks.filter(function (p) { return statusOf('plan', p.id, p.status) === '진행중'; }).length;
-      var pct = i === 5 ? Math.min(100, Math.round(feeSum / 10 * 100)) : (tasks.length ? Math.round(done / tasks.length * 100) : 0);
-      var props = sec[2].length ? PROPS.filter(function (p) { return sec[2].indexOf(p.sec) >= 0; }) : [];
-      var pins = props.filter(function (p) { return pinned('asset', p.id); });
-      var logs = sec[2].reduce(function (a, s) { return a + (logBySec[s] || 0); }, 0) + (i === 6 ? (logBySec['고객'] || 0) : 0);
-      return '<div class="plan7row"><b>' + esc(sec[0]) + '</b>' +
-        '<span class="barin wide"><i style="width:' + pct + '%"></i></span><span>' + pct + '%</span>' +
-        '<span class="mt">' + tasks.map(function (p) {
-          return esc(p.task) + ' (' + esc(statusOf('plan', p.id, p.status)) + (p.next ? ' · 다음: ' + esc(p.next) : '') + ')';
-        }).join('<br>') +
-        (i === 5 ? '<br>예상 보수 ' + nf.format(feeSum) + '억원 / 10억원' : '') +
-        '<br>' + (sec[2].length ? '물건 ' + nf.format(props.length) + '건 · 탭핑 ' + nf.format(pins.length) + '건' : (i === 6 ? 'SI 고객 ' + nf.format(CNT.si || 0) + '개사' : '재료·과제 중심')) +
-        ' · 활동 기록 ' + nf.format(logs) + '건</span></div>';
-    }).join('') + '</div></div>';
-
-    h += '<div class="grp"><h3>실행 과제</h3><div class="tablewrap"><table class="plan"><thead><tr>' +
-      '<th>분기</th><th>과제</th><th>담당</th><th>상태</th><th>최근 진행</th><th>다음 액션</th><th>막힌 것</th></tr></thead><tbody>' +
-      PLAN.map(function (p) {
-        var last = (p.last && p.last.length) ? p.last.map(function (l) { return '<span class="ld">' + esc(l.d) + '</span> ' + esc(l.t); }).join('<br>') : '<span class="mut">기록 없음</span>';
-        return '<tr><td><b>' + esc(p.q) + '</b></td><td class="nm">' + esc(p.task) + '<span class="sub">' + esc(p.src) + '</span></td>' +
-          '<td>' + esc(p.owner) + '</td><td>' + statusBadge(p.status) +
-          (isTeam() ? '' : '<div class="ctlrow" style="margin:4px 0 0">' + ['진행중', '보류', '삭제', '나 제외'].map(function (v) {
-            return '<button class="btn sm' + (statusOf('plan', p.id, p.status) === v ? ' on' : '') + '" data-pl-st="' + esc(v) + '" data-pl="' + esc(p.id) + '" type="button">' + v + '</button>';
-          }).join('') + '</div>') + '</td>' +
-          '<td class="tx">' + last + '</td><td class="tx">' + esc(p.next || '미확인') + '</td>' +
-          '<td class="tx">' + esc(p.block || '미확인') + '</td></tr>';
-      }).join('') + '</tbody></table></div>' +
-      '<p class="footnote">상태는 이 브라우저에서만 바뀝니다.</p></div>';
-
-    if (PROJ.length) {
-      var pmN = PROJ.filter(function (p) { return p.pm; }).length;
-      h += '<div class="grp"><h3>진행 프로젝트 · 프로젝트 담당 ' + PROJ.length + '건 <span class="kv-note">CM 공용폴더 Project Status 261204</span></h3>' +
-        '<p class="kv-note">PM ' + pmN + '건 기재, ' + (PROJ.length - pmN) + '건 공란입니다.</p>' +
-        '<div class="tablewrap"><table class="plan"><thead><tr><th>프로젝트</th><th>매도인</th><th>PM</th><th>RFP 수령</th><th>컨소시엄</th><th>진행상황</th><th class="num">Share</th></tr></thead><tbody>' +
-        PROJ.map(function (p) {
-          var nm = p.match ? '<a href="#/asset/' + esc(p.match) + '" class="lnk">' + esc(p.deal) + '</a>' : esc(p.deal);
-          return '<tr><td class="nm">' + nm + '</td><td>' + esc(p.seller || '-') + '</td>' +
-            '<td>' + (p.pm ? esc(p.pm) : '<span class="mut">미기재</span>') + '</td><td>' + esc(p.rfp || '-') + '</td>' +
-            '<td>' + esc(p.consortium || '-') + (p.cons_setup ? '<span class="sub">구성 ' + esc(p.cons_setup) + '</span>' : '') + '</td>' +
-            '<td class="tx">' + esc(p.status || '확인 필요') + '</td>' +
-            '<td class="num">' + (p.share ? (Number(p.share) * 100).toFixed(2) + '%' : '-') + '</td></tr>';
-        }).join('') + '</tbody></table></div></div>';
-    }
-
-    h += '<div class="grp"><h3>화요일 팀장회의 순서</h3><div class="notes">' + AG.map(function (a) {
-      return '<div class="note-row"><div class="dt">' + esc(a.n) + '</div><div><b>' + esc(a.k) + '</b><span class="src">' + esc(a.d) + '</span></div></div>';
-    }).join('') + '</div></div>';
-
-    view.innerHTML = h;
-    if (!isTeam()) {
-      var pset = function (deal, k, v) { ST.proj[deal] = ST.proj[deal] || {}; ST.proj[deal][k] = v; save(); };
-      document.querySelectorAll('[data-pwin]').forEach(function (el) {
-        el.addEventListener('change', function () { pset(el.getAttribute('data-pwin'), 'win', el.checked); planView(); });
-      });
-      document.querySelectorAll('[data-pcat]').forEach(function (el) {
-        el.addEventListener('change', function () { pset(el.getAttribute('data-pcat'), 'cat', el.value); planView(); });
-      });
-      document.querySelectorAll('[data-pcons]').forEach(function (el) {
-        el.addEventListener('change', function () { pset(el.getAttribute('data-pcons'), 'cons', el.value); });
-      });
-      document.querySelectorAll('[data-pfee]').forEach(function (el) {
-        el.addEventListener('change', function () { pset(el.getAttribute('data-pfee'), 'fee', el.value); planView(); });
-      });
-      document.querySelectorAll('[data-pclose]').forEach(function (el) {
-        el.addEventListener('change', function () { pset(el.getAttribute('data-pclose'), 'close', el.value); });
-      });
-      document.querySelectorAll('[data-pl-st]').forEach(function (b) {
-        b.addEventListener('click', function () {
-          ST.st['plan:' + b.getAttribute('data-pl')] = b.getAttribute('data-pl-st'); save(); planView();
+  /* ── 2027 사업계획 — 인게이지먼트 · 예산 · 캐피탈마켓 수익 인식 ─────────────
+     기준 데이터는 덱에서 온 plan 12건(1Q~4Q·상시). 상태는 클릭해 고르고, 삭제는 이력을 남깁니다.
+     표기는 ‘이름 (상태)’ 한 줄 — 세부는 그 아래 하위로 펼칩니다. */
+  var PLAN_ST = ['미착수', '진행 중', '마케팅 중', '자문사 선정 중', '2차 진행 중', '우협 선정 중', '클로징', '완료', '보류'];
+  /* 사업계획 항목 — 덱 12건을 기준으로 하되, 확정 전 물건명은 제목에서 빼고 메모로 내립니다.
+     예상매물 사전검토는 섹터별로 각각 별개 항목(오피스 / 물류 / 호텔)으로 세웁니다. */
+  var PLAN_MEMO = {
+    p3: '후보로 적어 둔 물건명(신한L타워·오투타워)은 확정 전이라 제목에서 뺐습니다 — 실제 선정 시에만 표기.',
+    p5: '후보: 페블스톤 인천 원창동 · 켄달스퀘어 2~3건 — 확정 전이라 제목에는 섹터·규모·협업처만 둡니다.',
+    p6: '협업: 딜로이트 강동남 상무. 대상 호텔 자산은 확정 전.'
+  };
+  function planItems() {
+    var out = [];
+    PLAN.forEach(function (p) {
+      if (p.id === 'p3') {
+        ['오피스', '물류', '호텔'].forEach(function (sec, i) {
+          out.push({ id: 'p3-' + i, q: p.q, task: sec + ' 예상매물 사전검토', owner: p.owner,
+            status: '미착수', next: '', block: '', src: p.src, memo: i === 0 ? PLAN_MEMO.p3 : '', due: '2027-01-31', seed: sec === '오피스' });
         });
-      });
+        return;
+      }
+      var task = p.task;
+      if (p.id === 'p5') task = '물류 2만평 이상 예상매물 사전검토 (KPMG 협업)';
+      if (p.id === 'p6') task = '호텔 예상매물 사전검토 (딜로이트 협업)';
+      task = task.replace(/\s*\(신한L타워·오투타워\)\s*/, '').replace(/\s*—\s*페블스톤 인천 원창동·켄달스퀘어 2~3건\s*/, ' ');
+      out.push({ id: p.id, q: p.q, task: task, owner: p.owner, status: p.status, next: p.next,
+        block: p.block, src: p.src, last: p.last, memo: PLAN_MEMO[p.id] || '', due: '2027-01-31', seed: false });
+    });
+    return out;
+  }
+  function planNotes(id) {
+    ST.planNotes = ST.planNotes || {};
+    if (!ST.planNotes[id]) {
+      var it = planItems().filter(function (x) { return x.id === id; })[0] || {};
+      if (it.id && /^p3-/.test(id)) {
+        ST.planNotes[id] = [{ d: '2026-12-15', t: '2026-12-15 현재 미착수 — 섹터 사전검토 착수 전', at: nowStr() }];
+        save();
+      } else { ST.planNotes[id] = []; }
     }
+    return ST.planNotes[id];
+  }
+  function pitem(id) { return planItems().filter(function (x) { return x.id === id; })[0] || null; }
+
+  function planSt(id, dflt) { ST.planSt = ST.planSt || {}; return ST.planSt[id] || dflt || '진행 중'; }
+  function planDel(id) { ST.planDel = ST.planDel || {}; return !!ST.planDel[id]; }
+  function planAmt(id, k) { ST.planAmt = ST.planAmt || {}; return (ST.planAmt[id] || {})[k] || ''; }
+  function planHist(push) {
+    ST.planHist = ST.planHist || [];
+    if (push) { ST.planHist.push(push); save(); }
+    return ST.planHist;
+  }
+  function planSum(k) {
+    var t = 0, any = false;
+    planItems().forEach(function (p) {
+      if (planDel(p.id)) return;
+      var v = Number(planAmt(p.id, k));
+      if (v) { t += v; any = true; }
+    });
+    return any ? nf.format(Math.round(t)) + '억' : '미확보';
+  }
+  function planItemHTML(p) {
+    var st = planSt(p.id, p.status), open = isOpen('plan', p.id);
+    return '<div class="liwrap' + (open ? ' open' : '') + '" id="w-plan-' + esc(p.id) + '">' +
+      '<div class="li plan" data-kind="plan" data-id="' + esc(p.id) + '">' +
+      '<div class="c-nm"><b>' + esc(p.task) + ' <span class="pst">(' + esc(st) + ')</span></b>' +
+      '<span class="sub">' + esc(p.q) + ' · 기한 ' + esc(p.due || '2027-01 말') + ' · ' + esc(p.owner || '담당 미기재') + '</span></div>' +
+      '<div class="c-num"><span class="k">예산</span>' + (planAmt(p.id, 'budget') ? nf.format(Number(planAmt(p.id, 'budget'))) + '억' : '미확보') +
+      '<span class="k">수익 인식</span>' + (planAmt(p.id, 'rev') ? nf.format(Number(planAmt(p.id, 'rev'))) + '억' : '미확보') + '</div>' +
+      '<div class="c-next"><span class="k">다음</span>' + esc(shortName(p.next || '미기재', 46)) + '</div>' +
+      '<div class="c-pin"><span class="chev">' + (open ? '닫기' : '상세') + '</span></div></div>' +
+      (open ? '<div class="detail">' + planDetailHTML(p) + '</div>' : '') + '</div>';
+  }
+  function planDetailHTML(p) {
+    var h = '<div class="dsec"><h3>상태 <span class="sub2">눌러서 고릅니다</span></h3><div class="chips">' +
+      PLAN_ST.map(function (s) {
+        return '<button type="button" class="chip' + (planSt(p.id, p.status) === s ? ' on' : '') + '" data-pstat="' + esc(p.id) + '|' + esc(s) + '">' + esc(s) + '</button>';
+      }).join('') + '</div></div>';
+    h += '<div class="dsec"><h3>진행</h3><dl class="kv">' +
+      '<dt>분기</dt><dd>' + esc(p.q) + '</dd>' +
+      '<dt>과제</dt><dd>' + esc(p.task) + '</dd>' +
+      '<dt>담당</dt><dd>' + esc(p.owner || '미기재') + '</dd>' +
+      '<dt>최근</dt><dd>' + ((p.last && p.last.length) ? p.last.map(function (l) { return esc(l.d) + ' ' + esc(l.t); }).join('<br>') : '미기재') + '</dd>' +
+      '<dt>다음</dt><dd>' + esc(p.next || '미기재') + '</dd>' +
+      '<dt>애로</dt><dd>' + esc(p.block || '미기재') + '</dd>' +
+      '<dt>기한</dt><dd>' + esc(p.due || '2027-01 말') + '</dd>' +
+      (p.memo ? '<dt>비고</dt><dd>' + esc(p.memo) + '</dd>' : '') +
+      '<dt>출처</dt><dd class="srcq">' + esc(p.src || '미기재') + '</dd></dl></div>';
+    h += '<div class="dsec"><h3>예산·수익 인식 금액</h3><div class="salegrid">' +
+      '<label class="fld"><span>예산(억)</span><input type="text" class="pa-b" value="' + esc(planAmt(p.id, 'budget')) + '"></label>' +
+      '<label class="fld"><span>수익 인식(억)</span><input type="text" class="pa-r" value="' + esc(planAmt(p.id, 'rev')) + '"></label>' +
+      '<label class="fld"><span>근거·출처</span><input type="text" class="pa-s" value="' + esc(planAmt(p.id, 'src')) + '"></label>' +
+      '<label class="fld"><span>기준일</span><input type="date" class="pa-d" value="' + esc(planAmt(p.id, 'd') || todayStr()) + '"></label>' +
+      '</div><button class="btn" type="button" data-pamt="' + esc(p.id) + '">금액 저장</button>' +
+      '<p class="kv-note">금액은 덱·회계 자료에서 확인된 것만 넣습니다(추정 금지). 비어 있으면 <b>미확보</b>로 표시합니다.</p></div>';
+    if (p.id === 'p2') {
+      var R = window.JKCM_MARKET_REPORT_2026Q3 || {}, sd = R.sectors_detail || [];
+      h += '<div class="dsec"><h3>섹터별 전략 Material 재료 <span class="sub2">시장분석 탭과 같은 원본</span></h3>';
+      if (!sd.length) h += '<p class="kv-note">시장 분석 원본이 연결되지 않았습니다.</p>';
+      else h += '<div class="lst">' + sd.map(function (se) {
+        var kp = (se.kpis || []).slice(0, 2).map(function (x) { return esc(x.label) + ' ' + esc(x.value) + (x.unit ? esc(x.unit) : ''); }).join(' · ');
+        return '<div class="li stripe"><div class="c-nm"><b>' + esc(se.icon || '') + ' ' + esc(se.name) +
+          ' <span class="pst">(' + esc(se.grade || '등급 미기재') + ')</span></b>' +
+          '<span class="sub">' + esc(shortName(se.lead || '', 110)) + '</span></div>' +
+          '<div class="c-num"><span class="k">지표</span>' + (kp || '미확보') + '</div>' +
+          '<div class="c-pin"><button class="btn sm" type="button" data-gomarket="' + esc(se.key || '') + '">시장분석 →</button></div></div>';
+      }).join('') + '</div>';
+      h += '<p class="kv-note">작성 여부는 위 상태를 그대로 봅니다(미착수 섹터는 미착수). 숫자는 딜브릿지 3Q 리포트 한 벌만 씁니다.</p></div>';
+    }
+    h += '<div class="dsec"><h3>날짜별 진행</h3><div class="acts">' + (planNotes(p.id).length ? planNotes(p.id).map(function (n) {
+      return '<div class="actrow"><div class="ad">' + esc(n.d) + '</div><div class="ab">' + esc(n.t) + '</div></div>';
+    }).join('') : '<p class="kv-note">기록 없음</p>') + '</div>' +
+      '<div class="actform" data-scope="plan|' + esc(p.id) + '"><label class="fld"><span>날짜</span><input type="date" class="pn-d" value="' + todayStr() + '"></label>' +
+      '<label class="fld wide"><span>진행 한 줄</span><input class="pn-t" placeholder="예: 오피스 사전검토 착수 · 대상 3건 추림"></label>' +
+      '<button class="btn" type="button" data-pnote="' + esc(p.id) + '">진행 남기기</button></div></div>';
+    h += '<div class="dsec"><h3>삭제</h3><button class="btn sm" type="button" data-pdel="' + esc(p.id) + '">이 항목 삭제</button>' +
+      '<p class="kv-note">삭제해도 이력은 남고, ‘삭제한 항목 보기’에서 되돌릴 수 있습니다.</p></div>';
+    return h;
+  }
+  function planView() {
+    var tab = ST.planTab || 'eng';
+    var ALLP = planItems();
+    var live = ALLP.filter(function (p) { return !planDel(p.id); });
+    var del = ALLP.filter(function (p) { return planDel(p.id); });
+    var h = '<div class="phead"><div><h1>2027 사업계획 진행</h1>' +
+      '<p class="lead">덱 실행과제 12건이 기준입니다. 항목 이름 뒤 괄호의 상태를 눌러 바꾸고, 예산·수익 인식 금액은 확인된 것만 적습니다.</p></div>' +
+      '<span class="sp"></span><div class="asof">기준 ' + esc((XM.asOf || '2026-12-15')) + '<br>덱 7·11쪽 · 진행 기록</div></div>';
+    h += '<div class="sumline"><div><b>' + lang(live.length) + '</b>인게이지먼트</div>' +
+      '<div><b>' + esc(planSum('budget')) + '</b>예산 합계</div>' +
+      '<div><b>' + esc(planSum('rev')) + '</b>수익 인식 합계</div>' +
+      '<div class="ex"><b>' + lang(live.filter(function (p) { return planSt(p.id, p.status) === '완료'; }).length) + '</b>완료</div></div>';
+    h += '<div class="tools"><div class="chips">' +
+      [['eng', '⒜ 인게이지먼트'], ['bud', '⒝ 예산'], ['rev', '⒞ 수익 인식']].map(function (t) {
+        return '<button type="button" class="chip' + (tab === t[0] ? ' on' : '') + '" data-ptab="' + t[0] + '">' + t[1] + '</button>';
+      }).join('') + '</div><span class="sp"></span><span class="cnt">' + lang(live.length) + '건</span></div>';
+
+    h += '<div class="lst">' + live.map(planItemHTML).join('') + '</div>';
+
+    /* 옛 프로젝트 스테이터스 — 기본 숨김, 준오님이 고른 것만 남깁니다. */
+    var cm = (D.cmProjects || []).filter(function (x) { return !(ST.cmDel || {})[x.deal]; });
+    h += '<details class="block"' + (ST.cmOpen ? ' open' : '') + '><summary>옛 프로젝트 스테이터스 ' + lang(cm.length) + '건 — 기본 숨김 · 지워도 됩니다</summary>' +
+      '<p class="hint">CM팀 전체 DEAL(260824)에서 온 목록입니다. 지금 계획과 무관한 건 지우십시오. 지운 이력은 남습니다.</p>' +
+      '<div class="lst">' + cm.map(function (x) {
+        return '<div class="li stripe"><div class="c-nm"><b>' + esc(x.deal) + ' <span class="pst">(' + esc(x.status || '상태 미기재') + ')</span></b>' +
+          '<span class="sub">매도인 ' + esc(x.seller || '미기재') + ' · PM ' + esc(x.pm || '미기재') + '</span></div>' +
+          '<div class="c-num"><span class="k">자문사</span>' + esc(x.consortium || '미기재') + '</div>' +
+          '<div class="c-pin"><button class="btn sm" type="button" data-cmdel="' + esc(x.deal) + '">삭제</button></div></div>';
+      }).join('') + '</div>' +
+      (cm.length ? '<button class="btn sm" type="button" data-cmall="1">목록 전체 정리</button>' : '') + '</details>';
+
+    if (del.length) {
+      h += '<details class="block"><summary>삭제한 항목 ' + lang(del.length) + '건 — 이력</summary><div class="acts">' +
+        del.map(function (p) {
+          return '<div class="actrow"><div class="ad">' + esc((ST.planDel[p.id] || {}).at || '') + '</div><div class="ab">' +
+            esc(p.task) + ' <span class="sub2">직전 상태 ' + esc((ST.planDel[p.id] || {}).prev || '') + '</span> ' +
+            '<button class="btn sm" type="button" data-pundel="' + esc(p.id) + '">되돌리기</button></div></div>';
+        }).join('') + '</div></details>';
+    }
+    h += '<p class="footnote">상태·금액·삭제는 이 브라우저에 저장되고 날짜별 이력이 남습니다. 옛 목록은 준오님이 지운 것만 빠지고, 지운 이력은 위에 남습니다.</p>';
+    view.innerHTML = h;
+
+    document.querySelectorAll('[data-ptab]').forEach(function (b) {
+      b.addEventListener('click', function () { ST.planTab = b.getAttribute('data-ptab'); save(); planView(); });
+    });
+    document.querySelectorAll('[data-pstat]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var v = String(b.getAttribute('data-pstat')).split('|');
+        var prev = planSt(v[0], '');
+        ST.planSt = ST.planSt || {}; ST.planSt[v[0]] = v[1]; save();
+        planHist({ at: nowStr(), d: todayStr(), what: v[0], from: prev, to: v[1], kind: '상태' });
+        planView();
+      });
+    });
+    document.querySelectorAll('[data-pamt]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var id = b.getAttribute('data-pamt');
+        var box = document.getElementById('w-plan-' + id);
+        function v(sel) { var e = box ? box.querySelector(sel) : null; return e ? String(e.value || '').trim() : ''; }
+        var prev = ST.planAmt && ST.planAmt[id] ? JSON.stringify(ST.planAmt[id]) : '';
+        ST.planAmt = ST.planAmt || {};
+        ST.planAmt[id] = { budget: v('.pa-b'), rev: v('.pa-r'), src: v('.pa-s'), d: v('.pa-d') || todayStr(), at: nowStr() };
+        save();
+        planHist({ at: nowStr(), d: todayStr(), what: id, from: prev, to: JSON.stringify(ST.planAmt[id]), kind: '금액' });
+        planView();
+      });
+    });
+    document.querySelectorAll('[data-gomarket]').forEach(function (b) {
+      b.addEventListener('click', function () { location.hash = '#/market'; });
+    });
+    document.querySelectorAll('[data-pnote]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var id = b.getAttribute('data-pnote');
+        var box = null;
+        document.querySelectorAll('.actform').forEach(function (x) { if (x.getAttribute('data-scope') === 'plan|' + id) box = x; });
+        function v(sel) { var e = box ? box.querySelector(sel) : null; return e ? String(e.value || '').trim() : ''; }
+        if (!v('.pn-t')) return;
+        ST.planNotes = ST.planNotes || {};
+        ST.planNotes[id] = (ST.planNotes[id] || []).concat([{ d: v('.pn-d') || todayStr(), t: v('.pn-t'), at: nowStr() }]);
+        save(); planView();
+      });
+    });
+    document.querySelectorAll('[data-pdel]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var id = b.getAttribute('data-pdel');
+        if (!window.confirm('이 항목을 계획에서 지울까요? 이력은 남고 되돌릴 수 있습니다.')) return;
+        ST.planDel = ST.planDel || {};
+        var p = pitem(id) || {};
+        ST.planDel[id] = { at: nowStr(), d: todayStr(), prev: planSt(id, p.status) };
+        save(); planView();
+      });
+    });
+    document.querySelectorAll('[data-pundel]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        ST.planDel = ST.planDel || {};
+        var id = b.getAttribute('data-pundel');
+        planHist({ at: nowStr(), d: todayStr(), what: id, kind: '되돌림', from: '삭제', to: '복원' });
+        delete ST.planDel[id]; save(); planView();
+      });
+    });
+    document.querySelectorAll('[data-cmdel]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var k = b.getAttribute('data-cmdel');
+        if (!window.confirm('이 옛 프로젝트 항목을 지울까요?')) return;
+        ST.cmDel = ST.cmDel || {}; ST.cmDel[k] = { at: nowStr() }; save(); planView();
+      });
+    });
+    var ca = document.querySelector('[data-cmall]');
+    if (ca) ca.addEventListener('click', function () {
+      if (!window.confirm('옛 프로젝트 스테이터스 목록을 모두 정리할까요? (이력은 남습니다)')) return;
+      ST.cmDel = ST.cmDel || {};
+      (D.cmProjects || []).forEach(function (x) { ST.cmDel[x.deal] = { at: nowStr() }; });
+      save(); planView();
+    });
   }
   function statusBadge(s) {
     var m = { '진행중': 'b-run', '보류': 'b-hold', '삭제': 'b-del', '나 제외': 'b-ex' };
@@ -1433,121 +1686,148 @@
   }
 
   /* ── 회의 ── */
-  function todayStr() { var d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
   function mtgStore() { ST.mtg = ST.mtg || {}; ST.topics = ST.topics || {}; return ST.mtg; }
   function topicsOf(day) { mtgStore(); return ST.topics[day] || []; }
-  function matchItems(kw) {
-    if (!kw) return { a: [], c: [] };
-    return {
-      a: PROPS.filter(function (x) { return pass(kw, [x.name, x.where, x.owner, x.note]); }).slice(0, 8),
-      c: SI.filter(function (x) { return pass(kw, [x.name, x.ind, x.case, x.note]); }).slice(0, 8)
-    };
+  /* 회의 탭 — 물건·운용사에서 올라온 '판단·액션이 필요한' 안건만 모읍니다.
+     참고(아티클·시장 동향)는 안건과 섞지 않고 아래 참고 블록에 짧게 둡니다.
+     회의 결과는 다시 그 물건·운용사 기록에 날짜로 쌓입니다. */
+  function agendaItems(day) {
+    var out = [], seen = {};
+    function add(src, kind, id, label, why, ev) {
+      var k = kind + ':' + id + '|' + src;
+      if (seen[k]) return;
+      seen[k] = 1;
+      out.push({ src: src, kind: kind, id: id, label: label, why: why, ev: ev || '', key: kind + ':' + id });
+    }
+    PROPS.filter(function (x) { return pinned('asset', x.id); }).forEach(function (p) {
+      add('탭핑', 'asset', p.id, p.name, '탭핑 지정 ' + ((pinned('asset', p.id) || {}).at || ''), ownKeys(p.owner).join('·') + ' · 만기 ' + fmtMat(p.mat));
+    });
+    PROPS.filter(function (p) { return (p.advs && p.advs.length) && p.stage !== 'done'; }).forEach(function (p) {
+      add('자문사 진행', 'asset', p.id, p.name, (advNames(p) || '') + ' · ' + (STAGE_LABEL[p.stage] || '진행'), '만기 ' + fmtMat(p.mat));
+    });
+    PROPS.filter(function (p) {
+      var t = String(p.mat || ''), c = capOf(p);
+      return /경과|2026|2027\.1Q|2027\.2Q/.test(t) || (c && /^[CX]/.test(String(c.grade || '')));
+    }).forEach(function (p) {
+      var c = capOf(p);
+      add('만기·자본구조', 'asset', p.id, p.name,
+        /경과|2026|2027\.1Q|2027\.2Q/.test(String(p.mat || '')) ? '만기 ' + fmtMat(p.mat) : '',
+        c ? '자본구조 ' + capGrade(c.grade) : '자본구조 미확보');
+    });
+    allActs().forEach(function (x) {
+      if (!x.r.next && !x.r.nd) return;
+      var kind = x.k.split(':')[0], id = x.k.slice(x.k.indexOf(':') + 1);
+      if (kind === 'topic') return;
+      add('연락·미팅 약속', kind, id, actLabel(x.k), (x.r.nd ? x.r.nd + ' · ' : '') + (x.r.next || ''), (x.r.type || '') + ' ' + (x.r.d || ''));
+    });
+    amcRows().filter(function (o) { return o.pin > 0 || o.next; }).slice(0, 40).forEach(function (o) {
+      add('운용사 마케팅', 'owner', o.n, o.n, o.pin ? '탭핑 물건 ' + o.pin + '건' : '다음 액션 ' + (o.next ? o.next.nd : ''),
+        '컨택 ' + o.ctn + '명 · 이메일 ' + o.mailn + '명');
+    });
+    topicsOf(day).forEach(function (t) { add('직접 추가', 'topic', t, t, '회의에서 직접 올린 안건', ''); });
+    var ord = ST.agOrd || [];
+    out.sort(function (a, b) {
+      var ia = ord.indexOf(a.key), ib = ord.indexOf(b.key);
+      if (ia < 0 && ib < 0) return 0;
+      if (ia < 0) return 1;
+      if (ib < 0) return -1;
+      return ia - ib;
+    });
+    return out;
   }
-  function linkList(items) {
-    if (!items || !items.length) return '<span class="mut">연결된 항목 없음</span>';
-    return items.map(function (x) { return '<a class="lnk" href="#/' + (x.id && String(x.id).indexOf('si') === 0 ? 'co/' : 'asset/') + esc(x.id) + '">' + esc(x.name) + '</a>'; }).join(' · ');
-  }
-  /* 기록 키("asset:off-015")를 화면에 읽히는 이름으로 — 회의 탭 날짜별 취합에 씁니다. */
-  function labelOf(k) {
-    var s = String(k || ''), i = s.indexOf(':');
-    var kind = i >= 0 ? s.slice(0, i) : s, id = i >= 0 ? s.slice(i + 1) : '';
-    if (kind === '회의') return s;
-    var map = { asset: '물건', log: '물건·용도지역', owner: '운용사', co: '기업', si: '기업', dc: '데이터센터' };
-    var nm = id;
-    if (kind === 'asset') { var p = PROPS.filter(function (x) { return x.id === id; })[0]; nm = p ? p.name : id; }
-    else if (kind === 'log') { var g = LOG.filter(function (x) { return x.id === id; })[0]; nm = g ? g.name : id; }
-    else if (kind === 'owner') { nm = ownLabel(id); }
-    else if (kind === 'si' || kind === 'co') { var c = SI.filter(function (x) { return x.id === id; })[0]; nm = c ? c.name : id; }
-    else if (kind === 'dc') { var x2 = DC.filter(function (x) { return x.id === id; })[0]; nm = x2 ? x2.name : id; }
-    return (map[kind] || kind) + ' · ' + nm;
+  function moveAgenda(key, dir) {
+    var items = agendaItems(todayStr()).map(function (x) { return x.key; });
+    ST.agOrd = (ST.agOrd || []).filter(function (k) { return items.indexOf(k) >= 0; });
+    items.forEach(function (k) { if (ST.agOrd.indexOf(k) < 0) ST.agOrd.push(k); });
+    var i = ST.agOrd.indexOf(key), j = i + dir;
+    if (i < 0 || j < 0 || j >= ST.agOrd.length) return;
+    var tmp = ST.agOrd[i]; ST.agOrd[i] = ST.agOrd[j]; ST.agOrd[j] = tmp;
+    save(); meetingView();
   }
   function meetingView(dayArg) {
     var day = dayArg || todayStr();
-    var mins = mtgStore();
-    var mine = mins[day] = mins[day] || {};
-    var topics = topicsOf(day);
-    var custom = topics.map(function (t) {
-      var m = matchItems(t);
-      return { id: 'x:' + t, n: '주제 · ' + t, d: '직접 적은 안건 — 연결된 물건·기업을 자동으로 붙였습니다.', a: m.a, c: m.c };
+    var ag = agendaItems(day);
+    var acts = allActs();
+    var t0 = todayStr();
+    var ups = acts.filter(function (x) { return x.r.next || x.r.nd; }).sort(function (a, b) {
+      return String(a.r.nd || '9999').localeCompare(String(b.r.nd || '9999'));
     });
-    var pins = PROPS.filter(function (x) { return pinned('asset', x.id); });
-    var defs = [
-      { id: 'a1', n: '① 지난 미팅 정리', d: '지난 미팅·통화 결과를 해당 기업·물건 기록에 붙입니다.', a: [], c: [] },
-      { id: 'a2', n: '② 최근 아티클·시장 이슈', d: '“어제 이런 일이 있었다” — 각자 한 줄씩.', a: [], c: [] },
-      { id: 'a3', n: '③ 2027 만기·매각 물건 중 볼 만한 건', d: '탭핑 대상과 만기 임박 건에서 고릅니다.', a: pins.slice(0, 6).concat(PROPS.slice(0, 4)), c: [] },
-      { id: 'a4', n: '④ 만날 운용사·기업 결정', d: '탭핑 대상의 운용사와 지정 기업을 우선 봅니다.', a: pins.slice(0, 6), c: SI.filter(function (x) { return pinned('si', x.id); }).slice(0, 6) },
-      { id: 'a5', n: '⑤ 다음 액션 배정', d: '담당·기한과 함께 남깁니다.', a: [], c: [] }
-    ];
-    var ags = custom.concat(defs);
+    var bySrc = {};
+    ag.forEach(function (x) { bySrc[x.src] = (bySrc[x.src] || 0) + 1; });
+
     var h = '<div class="phead"><div><h1>회의</h1>' +
-      '<p class="lead">오늘의 안건입니다. 안건을 누르면 붙은 물건·기업이 펼쳐지고, 남긴 메모가 그 안건의 회의 기록으로 이어집니다.</p></div>' +
-      '<span class="sp"></span><div class="asof">' + esc(day) + '<br>화요일 팀장회의</div></div>';
+      '<p class="lead">물건·고객 화면에서 세팅한 것 중 <b>판단·액션이 필요한 것</b>만 안건으로 모입니다. 안건을 누르면 그 물건·운용사 기록으로 들어가고, 회의 결과는 그 항목에 날짜로 다시 쌓입니다.</p></div>' +
+      '<span class="sp"></span><div class="asof">' + esc(day) + '<br>안건 ' + lang(ag.length) + '건 · 기록 ' + lang(acts.length) + '건</div></div>';
+
+    h += '<div class="sumline">' + ['탭핑', '자문사 진행', '만기·자본구조', '연락·미팅 약속', '운용사 마케팅', '직접 추가'].map(function (k) {
+      return '<div><b>' + lang(bySrc[k] || 0) + '</b>' + esc(k) + '</div>';
+    }).join('') + '</div>';
+
     h += '<div class="tools"><input type="date" id="mtgDate" value="' + esc(day) + '">' +
-      '<button class="btn sm" type="button" id="mtgToday">오늘</button>' +
-      '<span class="cnt">날짜를 바꾸면 그날 안건·기록을 봅니다. 아래에 전체 기록을 날짜별로 모아 둡니다.</span></div>';
-    h += '<div class="tools"><input type="search" id="topicIn" placeholder="안건 추가 — 예: 신한 엘타워, 생활식품" value="">' +
-      (isTeam() ? '<span class="cnt">팀 열람 모드 · 안건 추가는 준오님만</span>' : '<button class="btn sm" id="topicAdd" type="button">안건 추가</button>') + '</div>';
-    h += '<div class="grp" style="border-top:0;padding-top:6px"><h3>오늘의 안건 ' + ags.length + '</h3>';
-    ags.forEach(function (a) {
-      var rec = mine[a.id] || {};
-      h += '<details class="ag"' + (a.id === 'a1' ? ' open' : '') + '><summary><b>' + esc(a.n) + '</b><span class="sub">' + esc(a.d) + '</span>' +
-        (rec.note ? ' <span class="badge b-run">기록 있음</span>' : '') + '</summary><div class="agb">' +
-        (a.a.length || a.c.length ? '<p class="kv-note">물건: ' + linkList(a.a) + (a.c.length ? '<br>기업: ' + linkList(a.c) : '') + '</p>' : '') +
-        (a.id === 'a2' && ART.length ? '<div class="arts">' + ART.slice(0, 3).map(function (t) {
-          return '<div class="art"><div class="dt">' + esc(t.date) + '</div><div><div class="tt">' + esc(t.title) + '</div></div></div>';
-        }).join('') + '</div>' : '') +
-        (a.id === 'a1' ? '<p class="kv-note">최근 기록: ' + (Object.keys(ST.log).slice(-4).map(function (k) {
-          var arr = ST.log[k]; var last = arr[arr.length - 1];
-          return esc(k) + ' — ' + esc((last && last.date) + ' ' + (last && last.memo));
-        }).join('<br>') || '없음') + '</p>' : '') +
-        (a.id === 'a5' ? '<p class="kv-note">' + PLAN.filter(function (p) { return p.next; }).slice(0, 5).map(function (p) {
-          return '· ' + esc(p.next) + ' <span class="sub">(' + esc(p.owner) + ')</span>';
-        }).join('<br>') + '</p>' : '') +
-        (isTeam() ? '' : '<div class="logform" style="margin-top:8px"><input id="mn-' + esc(a.id) + '" type="text" maxlength="200" placeholder="논의 한 줄" value="' + esc(rec.note || '') + '">' +
-          '<input id="ma-' + esc(a.id) + '" type="text" maxlength="120" placeholder="다음 액션" value="' + esc(rec.act || '') + '">' +
-          '<button class="btn" type="button" data-mn="' + esc(a.id) + '">남기기</button></div>') +
-        (rec.note ? '<p class="kv-note">기록: ' + esc(rec.note) + (rec.act ? ' → ' + esc(rec.act) : '') + '</p>' : '') +
-        '</div></details>';
-    });
+      '<input type="search" id="topicIn" placeholder="안건 추가 — 예: 신한L타워 재점검">' +
+      (isTeam() ? '<span class="cnt">팀 열람 모드 · 안건 추가는 준오님만</span>' : '<button class="btn sm" id="topicAdd" type="button">안건 추가</button>') +
+      '<span class="sp"></span><span class="cnt">안건 ' + lang(ag.length) + '건</span></div>';
+
+    h += '<div class="dsec"><h3>① 오늘의 안건 ' + lang(ag.length) + '건 <span class="sub2">판단·액션이 필요한 것만</span></h3>';
+    if (!ag.length) h += '<p class="kv-note">모인 안건이 없습니다. 물건을 탭핑하거나 위에 안건을 추가하십시오.</p>';
+    h += '<div class="aglist">' + ag.map(function (x, i) {
+      return '<div class="ag2">' +
+        '<div class="agtop"><span class="agnum">' + (i + 1) + '</span>' +
+        '<span class="badge b-ex">' + esc(x.src) + '</span> ' +
+        '<button type="button" class="lnk agname" data-kind="' + esc(x.kind) + '" data-id="' + esc(x.id) + '">' + esc(x.label) + '</button>' +
+        (x.ev ? '<span class="sub">' + esc(x.ev) + '</span>' : '') +
+        (x.why ? '<span class="sub2">' + esc(x.why) + '</span>' : '') +
+        (isTeam() ? '' : '<span class="agmove"><button class="btn sm" type="button" data-agmv="' + esc(x.key) + '|-1">↑</button><button class="btn sm" type="button" data-agmv="' + esc(x.key) + '|1">↓</button></span>') +
+        '</div>' +
+        (x.kind !== 'topic' ? (isTeam() ? '' : actFormHTML(x.kind, x.id)) : '') +
+        (x.kind !== 'topic' ? actListHTML(x.kind, x.id, { limit: 3 }) : '') +
+        '</div>';
+    }).join('') + '</div></div>';
+
+    h += '<div class="dsec"><h3>② 다음 액션 ' + lang(ups.length) + '건 <span class="sub2">날짜 순 · 담당·기한</span></h3>';
+    if (!ups.length) h += '<p class="kv-note">기록에 다음 액션 날짜를 붙이면 여기에 날짜 순으로 쌓입니다.</p>';
+    else h += '<div class="acts">' + ups.slice(0, 60).map(function (x) {
+      var overdue = x.r.nd && x.r.nd < t0;
+      return '<div class="actrow"><div class="ad">' + esc(x.r.nd || '날짜 미정') + (overdue ? ' <span class="badge b-priv">지남</span>' : '') + '</div>' +
+        '<div class="ab"><button type="button" class="lnk" data-kind="' + esc(x.k.split(':')[0]) + '" data-id="' + esc(x.k.slice(x.k.indexOf(':') + 1)) + '">' + esc(actLabel(x.k)) + '</button> ' +
+        '<span class="badge ' + actTypeClass(x.r.type) + '">' + esc(x.r.type || '메모') + '</span> ' + esc(x.r.next || '') +
+        '<span class="src">' + esc(x.r.d || '') + ' 기록' + (x.r.who ? ' · ' + esc(x.r.who) : '') + '</span></div></div>';
+    }).join('') + '</div>';
     h += '</div>';
-    var allRec = [];
-    Object.keys(ST.log).forEach(function (k) {
-      (ST.log[k] || []).forEach(function (r) { allRec.push({ date: r.date || '', k: k, memo: r.memo, next: r.next }); });
-    });
-    Object.keys(mins).forEach(function (d2) {
-      Object.keys(mins[d2]).forEach(function (k) {
-        var r = mins[d2][k];
-        if (r.note) allRec.push({ date: d2, k: '회의 ' + k, memo: r.note, next: r.act });
-      });
-    });
-    allRec.sort(function (a, b) { return String(b.date).localeCompare(String(a.date)); });
-    if (allRec.length) {
-      var byDay = {};
-      allRec.forEach(function (r) { var d3 = r.date || '날짜 미기재'; (byDay[d3] = byDay[d3] || []).push(r); });
-      var dayKeys = Object.keys(byDay).sort().reverse();
-      h += '<div class="grp"><h3>전체 기록 — 날짜별 자동 취합 ' + allRec.length + '건 · ' + dayKeys.length + '일</h3>' +
-        '<p class="hint">물건·고객·운용사 화면에서 남긴 메모와 회의 탭에 적은 안건 기록을 날짜로 모아 보여 줍니다.</p>' +
-        '<div class="days">' + dayKeys.slice(0, 60).map(function (d3) {
-          var rs = byDay[d3];
-          return '<div class="day"><div class="dhead2"><b>' + esc(d3) + '</b><span>' + rs.length + '건</span></div>' +
-            rs.map(function (r) {
-              return '<div class="note-row"><div class="dt">' + esc(labelOf(r.k)) + '</div><div>' + esc(r.memo || '') + (r.next ? ' <b>→ ' + esc(r.next) + '</b>' : '') + '</div></div>';
-            }).join('') + '</div>';
-        }).join('') + '</div></div>';
+
+    /* 참고 — 아티클·시장 동향은 안건이 아닙니다. 짧게만. */
+    h += '<div class="dsec ref"><h3>③ 참고 · 시장 동향 <span class="sub2">안건 아님 — 필요할 때 안건으로 올립니다</span></h3>';
+    if (ART.length) {
+      h += '<div class="arts">' + ART.slice(0, 6).map(function (t, i) {
+        return '<div class="art"><div class="dt">' + esc(t.date || '') + '</div><div><div class="tt"><button type="button" class="lnk" data-art="' + i + '">' + esc(t.title) + '</button></div>' +
+          '<div class="sm">' + esc(shortName(t.summary || '', 90)) + '</div>' +
+          (isTeam() ? '' : '<button class="btn sm" type="button" data-agtopic="' + esc(shortName(t.title || '', 60)) + '">안건으로 올리기</button>') + '</div></div>';
+      }).join('') + '</div>';
+    } else {
+      h += '<p class="kv-note">아티클이 연결되지 않았습니다.</p>';
     }
-    var days = Object.keys(mins).filter(function (d2) { return Object.keys(mins[d2]).length; }).sort().reverse();
-    if (days.length) {
-      h += '<div class="grp"><h3>지난 회의</h3><div class="notes">' + days.map(function (d2) {
-        return '<div class="note-row"><div class="dt">' + esc(d2) + '</div><div>' + Object.keys(mins[d2]).map(function (k) {
-          var r = mins[d2][k]; return '<b>' + esc(k) + '</b> ' + esc(r.note || '') + (r.act ? ' → ' + esc(r.act) : '');
-        }).join('<br>') + '</div></div>';
-      }).join('') + '</div></div>';
-    }
+    h += '</div>';
+
+    var byDay = {};
+    acts.forEach(function (x) { var d = x.r.d || '날짜 미기재'; (byDay[d] = byDay[d] || []).push(x); });
+    var days = Object.keys(byDay).sort().reverse();
+    h += '<div class="dsec"><h3>④ 전체 기록 — 날짜별 ' + lang(acts.length) + '건 · ' + lang(days.length) + '일</h3>';
+    if (!days.length) h += '<p class="kv-note">아직 남긴 기록이 없습니다. 안건에서 논의·다음 액션을 남기면 여기에 모입니다.</p>';
+    else h += '<div class="days">' + days.slice(0, 120).map(function (d) {
+      var rs = byDay[d];
+      return '<div class="day"><div class="dhead2"><b>' + esc(d) + '</b><span>' + lang(rs.length) + '건</span></div>' +
+        rs.map(function (x) {
+          return '<div class="note-row"><div class="dt"><button type="button" class="lnk" data-kind="' + esc(x.k.split(':')[0]) + '" data-id="' + esc(x.k.slice(x.k.indexOf(':') + 1)) + '">' + esc(actLabel(x.k)) + '</button></div>' +
+            '<div><span class="badge ' + actTypeClass(x.r.type) + '">' + esc(x.r.type || '메모') + '</span> ' +
+            (x.r.who ? '<b>' + esc(x.r.who) + '</b> ' : '') + esc(x.r.note || '') +
+            (x.r.next ? ' <b>→ ' + esc(x.r.next) + '</b>' + (x.r.nd ? ' <span class="sub">(' + esc(x.r.nd) + ')</span>' : '') : '') + '</div></div>';
+        }).join('') + '</div>';
+    }).join('') + '</div></div>';
+
+    h += '<p class="footnote">안건은 저장본이 아니라 물건·운용사 화면의 탭핑·자문사·만기·자본구조·기록에서 매번 다시 모읍니다. 기록은 이 브라우저에만 저장됩니다.</p>';
     view.innerHTML = h;
     var md = $('#mtgDate');
     if (md) md.addEventListener('change', function () { if (md.value) meetingView(md.value); });
-    var mt = $('#mtgToday');
-    if (mt) mt.addEventListener('click', function () { meetingView(); });
     if (!isTeam()) {
       var ta = $('#topicAdd');
       if (ta) ta.addEventListener('click', function () {
@@ -1555,148 +1835,345 @@
         if (!v.trim()) return;
         mtgStore(); ST.topics[day] = (ST.topics[day] || []).concat([v.trim()]); save(); meetingView(day);
       });
-      document.querySelectorAll('[data-mn]').forEach(function (b) {
+      document.querySelectorAll('[data-agmv]').forEach(function (b) {
         b.addEventListener('click', function () {
-          var id = b.getAttribute('data-mn');
-          var note = ($('#mn-' + id) || {}).value || '', act = ($('#ma-' + id) || {}).value || '';
-          ST.mtg[day][id] = { note: note, act: act }; save(); meetingView(day);
+          var v = String(b.getAttribute('data-agmv')).split('|');
+          moveAgenda(v[0], Number(v[1]));
+        });
+      });
+      document.querySelectorAll('[data-agtopic]').forEach(function (b) {
+        b.addEventListener('click', function () {
+          mtgStore(); ST.topics[day] = (ST.topics[day] || []).concat(['참고 → ' + b.getAttribute('data-agtopic')]); save(); meetingView(day);
         });
       });
     }
   }
 
   /* ── 기록 ── */
-  function logKey(kind, id) { return kind + ':' + id; }
-  function readLog(kind, id) { return ST.log[logKey(kind, id)] || []; }
-  function logBlock(kind, id) {
-    var items = readLog(kind, id).slice().reverse();
-    var team = isTeam();
-    return (team ? '' : '<div class="logform"><input id="logMemo" type="text" maxlength="120" placeholder="한 줄 메모">' +
-      '<input id="logNext" type="text" maxlength="80" placeholder="다음 액션">' +
-      '<input id="logDate" type="date" value="' + new Date().toISOString().slice(0, 10) + '">' +
-      '<button class="btn" id="logSave" type="button">남기기</button></div>') +
-      '<div class="loglist">' + (items.length ? items.slice(0, 8).map(function (r) {
-        return '<div class="logrow"><span class="ld">' + esc(r.date) + '</span><span class="lm">' + esc(r.memo) +
-          (r.next ? ' <b>→ ' + esc(r.next) + '</b>' : '') + '</span></div>';
-      }).join('') : '<p class="kv-note mut">기록 없음</p>') + '</div>' +
-      (team ? '' : '<p class="kv-note" style="font-size:11.5px;color:#8b9096;margin-top:6px">이 브라우저에만 저장됩니다.</p>');
+
+  /* ══ 펼침(아코디언) — 상세는 오른쪽 패널이 아니라 그 행 아래에서 세로로 펼칩니다 ══
+     목록에서 항목을 누르면 그 자리에 상세가 붙고, ESC·'닫기'로 접으면 원래 자리로 돌아옵니다. */
+  ST.open = ST.open || {};
+  function isOpen(kind, id) { return !!ST.open[kind + ':' + id]; }
+  function openDetail(kind, id) {
+    ST.open = ST.open || {};
+    ST.open[kind + ':' + id] = 1; save();
+    var y = window.scrollY;
+    route();
+    window.scrollTo(0, y);
+    var el = document.getElementById('w-' + kind + '-' + id);
+    if (el && el.scrollIntoView) el.scrollIntoView({ block: 'nearest' });
   }
-  function bindLog(kind, id, redraw) {
-    var b = $('#logSave');
-    if (!b) return;
-    b.addEventListener('click', function () {
-      var m = $('#logMemo'), n = $('#logNext'), d = $('#logDate');
-      if (!m || !m.value.trim()) { if (m) m.focus(); return; }
-      var arr = readLog(kind, id);
-      arr.push({ date: (d && d.value) || '', memo: m.value.trim(), next: (n && n.value.trim()) || '' });
-      ST.log[logKey(kind, id)] = arr; save();
-      if (redraw) redraw();
+  function closeDetail(kind, id) {
+    delete ST.open[kind + ':' + id]; save();
+    var y = window.scrollY;
+    route();
+    window.scrollTo(0, y);
+  }
+  function toggleDetail(kind, id) { if (isOpen(kind, id)) closeDetail(kind, id); else openDetail(kind, id); }
+
+  /* ══ 날짜 기록 — 마케팅·회의 기록은 자유 메모가 아니라 날짜가 붙은 기록입니다 ══
+     남기는 즉시 그 운용사·물건에 붙고, 회의 탭에도 같은 기록이 뜹니다. */
+  var ACT_TYPES = ['미팅', '메일', '전화', '방문', 'RFP 작성', 'RFP 발송', '제안서 접수', '탭핑', '메모'];
+  var RFP_STAGE = { 'RFP 작성': 'rfp', 'RFP 발송': 'rfp', '제안서 접수': 'ex' };
+  var STAGE_KEYS = [['tf', '티저·마케팅'], ['rfp', 'RFP·입찰'], ['ex', '우협'], ['spa', '매매계약'], ['done', '종결']];
+  function actTypeClass(t) {
+    return { '미팅': 'b-run', '전화': 'b-hold', '메일': 'b-team', '방문': 'b-own', '탭핑': 'b-ex', '메모': 'b-del' }[t] || 'b-ex';
+  }
+  function actLabel(k) {
+    var s = String(k || ''), i = s.indexOf(':'), kind = i >= 0 ? s.slice(0, i) : s, id = i >= 0 ? s.slice(i + 1) : '';
+    return labelOf(kind + ':' + id);
+  }
+  function actListHTML(kind, id, opt) {
+    opt = opt || {};
+    var arr = readAct(kind, id).slice().sort(function (a, b) {
+      return String(b.d || '').localeCompare(String(a.d || '')) || String(b.at || '').localeCompare(String(a.at || ''));
+    });
+    if (!arr.length) return '<p class="kv-note mut">기록 없음 — 아래에 날짜를 붙여 남기면 그 날짜로 쌓입니다.</p>';
+    return '<div class="acts">' + arr.slice(0, opt.limit || 200).map(function (r) {
+      return '<div class="actrow' + (r.done ? ' done' : '') + '"><div class="ad">' + esc(r.d || '날짜 미기재') + '</div><div class="ab">' +
+        '<span class="badge ' + actTypeClass(r.type) + '">' + esc(r.type || '메모') + '</span> ' +
+        (r.who ? '<b>' + esc(r.who) + '</b> ' : '') + (r.org ? '<span class="sub2">' + esc(r.org) + '</span> ' : '') +
+        (r.mail ? '<span class="sub2">' + esc(r.mail) + '</span> ' : '') + esc(r.note || '') +
+        (r.done ? ' <span class="badge b-run">클리어</span>' : '') +
+        (r.next && !r.done ? '<span class="nx">다음 액션 ' + (r.nd ? esc(r.nd) + ' · ' : '') + esc(r.next) + '</span>' : '') +
+        (opt.showWhere ? '<span class="src">' + esc(actLabel(r.k || '')) + '</span>' : '') +
+        (!r.done && !opt.readonly ? ' <button class="btn sm" type="button" data-adone="' + esc(kind) + '|' + esc(id) + '|' + esc(r.id || r.at) + '">클리어</button>' : '') +
+        '</div></div>';
+    }).join('') + '</div>';
+  }
+  function actFormHTML(kind, id) {
+    if (isTeam()) return '<p class="kv-note">팀 열람 모드 — 기록 작성은 준오님만 합니다.</p>';
+    var sc = kind + '|' + id;
+    return '<div class="actform" data-scope="' + esc(sc) + '">' +
+      '<label class="fld"><span>날짜</span><input type="date" class="af-d" value="' + todayStr() + '"></label>' +
+      '<label class="fld"><span>구분</span><select class="af-t">' + ACT_TYPES.map(function (t) {
+        return '<option value="' + t + '">' + t + '</option>';
+      }).join('') + '</select></label>' +
+      '<label class="fld"><span>상대 담당자</span><input class="af-w" placeholder="예: 홍길동 이사"></label>' +
+      '<label class="fld"><span>소속·직책</span><input class="af-org" placeholder="예: 이지스자산운용 투자3팀"></label>' +
+      '<label class="fld"><span>연락처(이메일)</span><input class="af-mail" placeholder="명함첩 후보"></label>' +
+      '<label class="fld wide"><span>논의·결과</span><input class="af-n" placeholder="무엇을 했고 어떻게 됐는지"></label>' +
+      '<label class="fld wide"><span>다음 액션</span><input class="af-nx" placeholder="예: 티저 송부 · 미팅 제안"></label>' +
+      '<label class="fld"><span>다음 액션 날짜</span><input type="date" class="af-nd"></label>' +
+      '<button class="btn" type="button" data-act="' + esc(sc) + '">기록 남기기</button>' +
+      '</div><p class="kv-note">남기면 이 화면과 회의 탭에 같은 기록이 날짜로 붙습니다. 이 브라우저에만 저장됩니다.</p>';
+  }
+  function saveAct(kind, id) {
+    var sc = kind + '|' + id;
+    var box = null;
+    document.querySelectorAll('.actform').forEach(function (b) { if (b.getAttribute('data-scope') === sc) box = b; });
+    function val(sel) { var e = box ? box.querySelector(sel) : null; return e ? String(e.value || '').trim() : ''; }
+    var d = val('.af-d') || todayStr();
+    var t = val('.af-t') || '메모';
+    var who = val('.af-w'), org = val('.af-org'), mail = val('.af-mail');
+    var note = val('.af-n'), nx = val('.af-nx'), nd = val('.af-nd');
+    if (!note) { var e2 = box ? box.querySelector('.af-n') : null; if (e2) e2.focus(); return; }
+    var arr = readAct(kind, id);
+    arr.push({ id: 'a' + Date.now(), d: d, type: t, who: who, org: org, mail: mail, note: note, next: nx, nd: nd, done: false, at: nowStr() });
+    writeAct(kind, id, arr);
+    /* RFP 작성·발송·제안서 접수는 그 물건의 자문사 진행 단계도 함께 옮깁니다. */
+    if (kind === 'asset' && RFP_STAGE[t]) { ST.stage = ST.stage || {}; ST.stage[id] = RFP_STAGE[t]; save(); }
+    route();
+  }
+
+  /* ══ 메일 작성 창 — 보내기 전에 반드시 편집·확인. 자동 발송하지 않습니다. ══ */
+  function openMail(owner, who) {
+    var ct = (XCT[owner] || []).filter(function (x) { return x.n === who; })[0] || { n: who, mail: '', t: '' };
+    if (!ct.mail) { return; }
+    var subj = '[' + owner + '] 보유 자산 관련 인사';
+    var body = (ct.n ? ct.n + ' ' + (ct.t || '') + '님,\n\n' : '') +
+      owner + '에서 보유·운용 중인 자산과 관련해 연락드립니다.\n' +
+      '만기·매각 일정과 관련해 저희가 도울 수 있는 부분이 있어 인사드립니다.\n\n' +
+      '짧게 통화하거나 만나 뵐 수 있으면 좋겠습니다.\n\n' +
+      '감사합니다.\n권준오 드림';
+    var h = '<div class="mailbox">' +
+      '<label class="fld"><span>받는 사람</span><input id="mm-to" value="' + esc(ct.mail) + '"></label>' +
+      '<label class="fld"><span>참조</span><input id="mm-cc" placeholder="없으면 비워 두십시오"></label>' +
+      '<label class="fld wide"><span>제목</span><input id="mm-sub" value="' + esc(subj) + '"></label>' +
+      '<label class="fld wide"><span>본문</span><textarea id="mm-body" rows="12">' + esc(body) + '</textarea></label>' +
+      '<div class="mnote">보내기 전 내용을 확인하십시오. 아래 버튼을 누르면 <b>메일 앱의 작성 창</b>이 열리고, 실제 발송은 그 창에서 직접 합니다 — 이 화면이 자동으로 보내지 않습니다.</div>' +
+      '<div class="mbtns"><button class="btn" type="button" id="mm-open">메일 앱으로 열기</button>' +
+      '<button class="btn sm" type="button" id="mm-copy">주소 복사</button>' +
+      '<button class="btn sm" type="button" data-close>닫기</button></div>' +
+      '<p class="kv-note">출처 ' + esc(ct.src || '') + ' · ' + esc(ct.asof || '') + '</p></div>';
+    var el = openModal('✉ ' + who + ' 님께 메일 쓰기', h, { wide: true });
+    var go = el.querySelector('#mm-open');
+    if (go) go.addEventListener('click', function () {
+      var to = (el.querySelector('#mm-to') || {}).value || '';
+      var cc = (el.querySelector('#mm-cc') || {}).value || '';
+      var su = (el.querySelector('#mm-sub') || {}).value || '';
+      var bo = (el.querySelector('#mm-body') || {}).value || '';
+      var url = 'mailto:' + encodeURIComponent(to).replace(/%40/g, '@') +
+        '?subject=' + encodeURIComponent(su) + '&body=' + encodeURIComponent(bo) +
+        (cc ? '&cc=' + encodeURIComponent(cc) : '');
+      location.href = url;
+    });
+    var cp = el.querySelector('#mm-copy');
+    if (cp) cp.addEventListener('click', function () {
+      var to = (el.querySelector('#mm-to') || {}).value || '';
+      if (navigator.clipboard) navigator.clipboard.writeText(to);
+      cp.textContent = '복사됨';
     });
   }
 
-  /* ── 드로어 ── */
-  var currentDrawer = null;
-  function openDrawer(kind, id) {
-    if (modalEl) closeModal();   /* 아티클 팝업 위에서 물건을 누르면 팝업을 닫고 상세를 엽니다 */
-    var title = '', rows = [], extra = '';
-    if (kind === 'asset') {
-      var a = PROPS.filter(function (x) { return x.id === id; })[0];
-      if (!a) return;
-      title = a.name;
-      rows = [['용도', a.sec], ['권역', a.zone], ['위치', a.where || a.region || '-'],
-        ['운용사', a.owner + (a.ownerRaw && normOwn(a.ownerRaw) !== a.ownerRaw ? ' (원문 ' + a.ownerRaw + ')' : '')],
-        ['만기', fmtMat(a.mat) + (a.matType ? ' · ' + a.matType : '')],
-        ['만기 분기', a.q], ['면적', a.size || (a.area ? num(a.area) + '평' : '미기재')],
-        ['금액', a.value ? nf.format(a.value) + '억 (' + (a.basis || '보도 금액') + ')' : '미공개'],
-        ['상태', a.status || '미기재'],
-        ['자문사', advNames(a) || '미정'],
-        ['신뢰도', a.conf || '미확인']];
-      if (a.buy) rows.push(['매입가·시점', nf.format(a.buy) + '억 · ' + (a.buyAt || '미상')]);
-      if (a.lease) rows.push(['임대', a.lease]);
-      if (a.proj) rows.push(['진행 프로젝트', a.proj.deal + ' · PM ' + (a.proj.pm || '미기재') + (a.proj.rfp ? ' · RFP 수령 ' + a.proj.rfp : '') + (a.proj.status ? ' · ' + a.proj.status : '')]);
-      extra = '<div class="pinrow">' + pinBtn(a.id) + '<a class="lnk" href="#/map/' + esc(a.id) + '">지도에서 보기 →</a>' + '<span class="kv-note">' + (pinned('asset', a.id) ? '탭핑 지정 ' + esc((pinned('asset', a.id) || {}).at || '') : '우선 탭핑 대상으로 지정') + '</span></div>' +
-        (a.cap && a.cap.txt ? '<h3>자본구조</h3><p class="kv-note">' + esc(a.cap.txt) + '<br>' + esc(a.cap.conf || '') + (a.cap.src ? '<br>출처 ' + esc(a.cap.src) : '') + '</p>' : '') +
-        (a.note ? '<h3>확인된 사실</h3><p class="kv-note">' + esc(a.note) + '</p>' : '') +
-        (a.prep ? '<h3>다음에 확인할 것</h3><p class="kv-note">' + esc(a.prep) + '</p>' : '') +
-        (a.det && a.det !== a.note ? '<h3>통합 물건 DB 기록</h3><p class="kv-note">' + esc(a.det) + '</p>' : '') +
-        (a.src ? '<h3>출처</h3><p class="kv-note">' + esc(Array.isArray(a.src) ? a.src.map(function (s) { return s.label || s; }).join(' · ') : a.src) + '</p>' : '') +
-        '<h3>제안</h3><p class="kv-note">“예전에 얼마에 사셨으니 지금 이 정도 예상됩니다. 저희가 한번 해보겠습니다” — 금액 근거가 확보되면 이 자리에 적습니다.</p>' +
-        '<h3>기록</h3><div id="recWrap"></div>';
-    } else if (kind === 'log') {
-      var g = LOG.filter(function (x) { return x.id === id; })[0];
-      if (!g) return;
-      title = g.name;
-      rows = [['구분', g.zoneClass], ['지번', g.jibun], ['용도지역', g.zone], ['지구·구역', g.district || '-'],
-        ['법정 용적률', g.farLegal || '-'], ['적용 용적률', g.farApplied || '미확보'], ['지목', g.jimok || '-'],
-        ['필지면적', g.parcel || '-'], ['대지면적', g.site || '-']];
-      extra = '<h3>출처</h3><p class="kv-note">' + esc(g.src || '') + '</p>';
-    } else if (kind === 'owner') {
-      var o = amcRows().filter(function (x) { return x.n === id; })[0];
-      if (!o) return;
-      title = ownLabel(o.n);
-      rows = [['유형', o.type], ['담당자', o.ctn ? o.ctn + '명' : '미확보'],
-        ['보유·만기 물건', o.cnt + '건'], ['이번 탭핑', o.pin + '건'],
-        ['만기 분기', QTRS.filter(function (q) { return o.q[q]; }).map(function (q) { return q + ' ' + o.q[q]; }).join(' · ') || '-']];
-      extra = '<div class="pinrow">' + (o.ctn ? '<span class="badge b-run">담당자 ' + o.ctn + '명</span>' : '<span class="badge b-priv">담당자 미확보</span>') +
-        '<a class="lnk" href="#/map/own/' + encodeURIComponent(o.n) + '">이 운용사 물건 지도에서 보기 →</a></div>' +
-        '<h3>컨택트 포인트 ' + o.ctn + '명 (투자/AM PART 구분)</h3>' + ctTablePart(o.cts, o.n) + contactFormHTML('owner', o.n) +
-        '<p class="kv-note">출처 ' + esc((o.ct && (o.ct.ctsrc || CM.src)) || CM.src || '') + ' · 연락처는 싣지 않습니다.</p>' +
-        '<h3>보유·만기 물건 ' + o.items.length + '건 — 자본구조·대출·매입가격</h3><div class="tablewrap"><table><thead><tr><th>용도</th><th>물건</th><th>만기</th><th class="num">매입가(억)</th><th>자본구조·대출</th><th>탭핑</th></tr></thead><tbody>' +
-        o.items.map(function (p) {
-          return '<tr class="row" data-kind="asset" data-id="' + esc(p.id) + '"><td>' + secTag(p.sec) + '</td><td class="nm">' + esc(p.name) + '</td>' +
-            '<td>' + esc(fmtMat(p.mat)) + '</td><td class="num">' + (p.buy ? num(p.buy) : (p.value ? num(p.value) : '-')) + '</td><td class="tx">' + esc(p.cap && p.cap.txt ? p.cap.txt : '미확보') + '</td><td>' + pinBtn(p.id) + '</td></tr>';
-        }).join('') + '</tbody></table></div>' +
-        '<h3>제안할 수 있는 것</h3><p class="kv-note">매각 자문(만기 도래 자산) · 임차 자문(공실·재계약) · 매입 후보 소개</p>' +
-        '<h3>컨택·마케팅·회의 기록</h3><div id="recWrap"></div>';
-
-    } else if (kind === 'co') {
-      var c = SI.filter(function (x) { return x.id === id; })[0];
-      if (!c) return;
-      title = c.name;
-      rows = [['업종', c.ind || '미확보'], ['상장', c.listed || '미확보'],
-        ['매출', revLabel(c)], ['자산(2025)', c.ast != null ? nf.format(c.ast) + '억원' : '미확보'],
-        ['자가·임차', c.own || '미확보'],
-        ['보유 부동산', c.case || '미확보'], ['매수·매각 움직임', c.note || '미확보']];
-      var cts = [];
-      if (c.ct) cts.push(c.ct);
-      (c.cts || []).forEach(function (x) { cts.push(x); });
-      extra = '<h3>컨택포인트 ' + cts.length + '명</h3>' + (cts.length ?
-        '<div class="tablewrap"><table class="fin"><thead><tr><th>이름</th><th>직급·직책</th><th>부서</th><th>이메일·전화</th></tr></thead><tbody>' +
-        cts.map(function (x) {
-          var em = x.email || x.e || '', ph = x.phone || x.tel || x.p || '';
-          return '<tr><td>' + esc(x.n) + '</td><td>' + esc(x.t || '-') + '</td><td>' + esc(x.dept || '-') + '</td><td>' +
-            (em ? '<a class="lnk" href="mailto:' + esc(em) + '">' + esc(em) + '</a>' : (ph ? esc(ph) : '<span class="mut">미확보</span>')) + '</td></tr>';
-        }).join('') + '</tbody></table></div>' :
-        '<p class="kv-note">컨택포인트 미확보 — 대표번호 확인 후 아래 양식으로 등록하세요.</p>') +
-        contactFormHTML('co', c.id) +
-        '<h3>미팅·회의 기록</h3><div id="recWrap"></div>' +
-        '<p style="margin-top:14px"><a class="lnk" href="#/co/' + esc(c.id) + '">기업 상세 전체 보기 →</a></p>';
-    } else if (kind === 'dc') {
-      var x = DC.filter(function (d) { return d.id === id; })[0];
-      if (!x) return;
-      title = x.name;
-      rows = [['유형', x.type], ['권역', x.region + ' · ' + (x.sido + ' ' + x.sgg).trim()], ['단계', x.stage || '-'],
-        ['수전', x.mw ? num(x.mw) + 'MW' : '-'], ['연면적', x.gfa ? num(x.gfa) + '㎡' : '-'],
-        ['허가일', x.permit || '-'], ['거래 상태', x.deal || '미확인'], ['사업주체', x.op || '미확인']];
+  /* 접촉 단계 — 쌓인 기록에서 자동으로 올라갑니다(미접촉 → 연락 → 미팅 → RFP → 종결). */
+  function contactStage(kind, id) {
+    var acts = readAct(kind, id), s = 0;
+    acts.forEach(function (r) {
+      if (/메일|전화|방문|탭핑/.test(r.type || '') && s < 1) s = 1;
+      if (r.type === '미팅' && s < 2) s = 2;
+      if (/RFP/.test(r.type || '') || r.type === '제안서 접수') { if (s < 3) s = 3; }
+    });
+    var st = (ST.stage || {})[id];
+    if (kind === 'asset' && st === 'done') s = 4;
+    return ['미접촉', '연락', '미팅', 'RFP·입찰', '종결'][s];
+  }
+  /* ══ 물건 상세 ══ */
+  /* ── 매각 정보 — 준오님이 구두·메일로 말한 내용을 그 물건에 그대로 붙입니다.
+     기존 props 구조(value·basis·status·mat·prep·src)를 확장해 쓰고, 저장할 때 직전 값을 함께 보존합니다. */
+  var SALE_FIELDS = [
+    ['way', '매각 방식', 'select', ['미정', '경쟁입찰', '수의계약', 'RFP', '공매', '기타']],
+    ['want', '희망가(억)', 'text', ''],
+    ['appr', '감정가(억)', 'text', ''],
+    ['sched', '일정', 'text', ''],
+    ['due', '기한', 'date', ''],
+    ['stage', '진행 상황', 'text', ''],
+    ['memo', '비고', 'text', '']
+  ];
+  function saleOf(id) { ST.sale = ST.sale || {}; return ST.sale[id] || null; }
+  function saleHTML(p) {
+    var s = saleOf(p.id) || {}, k = s.cur || {};
+    var h = '<div class="salegrid">' + SALE_FIELDS.map(function (f) {
+      var key = f[0], label = f[1], type = f[2], opt = f[3], val = k[key] || '';
+      if (type === 'select') {
+        return '<label class="fld"><span>' + label + '</span><select id="sl-' + key + '">' + opt.map(function (o) {
+          return '<option value="' + esc(o) + '"' + (val === o ? ' selected' : '') + '>' + esc(o) + '</option>';
+        }).join('') + '</select></label>';
+      }
+      return '<label class="fld"><span>' + label + '</span><input type="' + (type === 'date' ? 'date' : 'text') + '" id="sl-' + key + '" value="' + esc(val) + '"></label>';
+    }).join('') +
+      '<label class="fld"><span>날짜</span><input type="date" id="sl-d" value="' + esc(k.d || todayStr()) + '"></label>' +
+      '<label class="fld"><span>출처</span><select id="sl-src">' + ['구두', '메일', '자료', '기타'].map(function (o) {
+        return '<option value="' + o + '"' + ((k.src || '구두') === o ? ' selected' : '') + '>' + o + '</option>';
+      }).join('') + '</select></label>' +
+      '</div><button class="btn" type="button" data-sale="' + esc(p.id) + '">매각 정보 저장</button>';
+    if (s.cur && (s.cur.want || s.cur.appr || s.cur.due || s.cur.stage || s.cur.memo)) {
+      h += '<p class="kv-note">저장본 — 희망가 ' + esc(s.cur.want || '미기재') + ' · 감정가 ' + esc(s.cur.appr || '미기재') +
+        ' · 기한 ' + esc(s.cur.due || '미기재') + ' · ' + esc(s.cur.src || '') + ' ' + esc(s.cur.d || '') + '</p>';
     }
-    $('#drawerTitle').textContent = title;
-    var body = '<dl>' + rows.map(function (r) { return '<dt>' + esc(r[0]) + '</dt><dd>' + esc(r[1]) + '</dd>'; }).join('') + '</dl>' + extra;
-    $('#drawerBody').innerHTML = body;
-    currentDrawer = { kind: kind, id: id };
-    $('#drawer').classList.add('open');
-    $('#drawer').setAttribute('aria-hidden', 'false');
-    $('#mask').classList.add('on');
-    var rw = $('#recWrap');
-    if (rw) rw.innerHTML = logBlock(kind, id);
-    bindLog(kind, id, function () { route(); if (currentDrawer) openDrawer(kind, id); });
+    if (s.prev && (s.prev.want || s.prev.stage || s.prev.due)) {
+      h += '<p class="kv-note srcq">직전 값(보존) — 희망가 ' + esc(s.prev.want || '미기재') + ' · 기한 ' + esc(s.prev.due || '미기재') + ' · ' + esc(s.prev.stage || '') + ' · ' + esc(s.prev.d || '') + '</p>';
+    }
+    h += '<p class="kv-note">적힌 것만 저장합니다(추정 없음). 저장하면 목록·지도·타겟 물건 화면에 바로 반영되고, 이 브라우저에 남습니다.</p>';
+    return h;
+  }
+  function saveSale(id) {
+    function v(k) { var e = $('#sl-' + k); return e ? String(e.value || '').trim() : ''; }
+    var cur = { way: v('way'), want: v('want'), appr: v('appr'), sched: v('sched'), due: v('due'),
+      stage: v('stage'), memo: v('memo'), d: v('d') || todayStr(), src: v('src') || '구두', at: nowStr() };
+    var s = saleOf(id) || { history: [] };
+    s.prev = s.cur || null;
+    s.cur = cur;
+    s.history = (s.history || []); s.history.push({ at: cur.at, d: cur.d, cur: cur, prev: s.prev });
+    ST.sale[id] = s;
+    if (cur.stage) { ST.stage = ST.stage || {}; }
+    save();
+    route();
+  }
+
+  function assetDetailHTML(p) {
+    var a = assetX(p.id), c = capOf(p);
+    var h = '<div class="dsum">' +
+      '<div><b>' + esc(fmtMat(p.mat)) + '</b>만기</div>' +
+      '<div><b>' + (p.area ? num(p.area) : '미기재') + '</b>면적(평)</div>' +
+      '<div><b>' + (p.value ? num(p.value) : '미확보') + '</b>금액(억)</div>' +
+      '<div><b>' + esc(p.status || '미기재') + '</b>상태</div>' +
+      '<div><b>' + esc(pmetaGrade(p)) + '</b>자본구조 등급</div></div>';
+
+    h += '<div class="dcols"><div class="dcol">';
+    h += '<div class="dsec"><h3>① 기본</h3><dl class="kv">' +
+      '<dt>용도</dt><dd>' + secTag(p.sec) + '</dd>' +
+      '<dt>권역</dt><dd>' + esc(p.zone || '-') + '</dd>' +
+      '<dt>위치</dt><dd>' + esc(p.where || p.region || '-') + '</dd>' +
+      '<dt>운용사(매도인 측)</dt><dd>' + ownLink(p.owner) + '</dd>' +
+      '<dt>만기</dt><dd>' + esc(fmtMat(p.mat)) + (p.matType ? ' · ' + esc(p.matType) : '') + '</dd>' +
+      '<dt>면적·규모</dt><dd>' + esc(p.size || (p.area ? num(p.area) + '평' : '미기재')) + '</dd>' +
+      '<dt>금액</dt><dd>' + (p.value ? nf.format(p.value) + '억 (' + esc(p.basis || '보도 금액') + ')' : '미공개') + '</dd>' +
+      (p.buy ? '<dt>매입가·시점</dt><dd>' + nf.format(p.buy) + '억 · ' + esc(p.buyAt || '미상') + '</dd>' : '') +
+      '<dt>자문사</dt><dd>' + (advNames(p) ? esc(advNames(p)) + (p.stage ? ' <span class="badge b-hold">' + esc(STAGE_LABEL[p.stage] || p.stage) + '</span>' : '') : '<span class="mut">자문사 미선정</span>') + '</dd>' +
+      '<dt>출처</dt><dd class="srcq">' + esc(Array.isArray(p.src) ? p.src.map(function (s) { return s.label || s; }).join(' · ') : (p.src || '-')) + '</dd>' +
+      '</dl></div>';
+
+    /* 판단 층 — 딜브릿지 cm2027 과 같은 값 */
+    h += '<div class="dsec"><h3>② 판단 <span class="sub2">회의에서 정하는 값 · 이 브라우저에 저장</span></h3>' +
+      '<div class="chips">' + [['go', '수임 추진'], ['review', '검토'], ['me', '내가 할 가능성 있음'], ['pass', '패스'], ['none', '미정']].map(function (s) {
+        var on = (ST.judge[p.id] || 'none') === s[0];
+        return '<button type="button" class="chip' + (on ? ' on' : '') + '" data-judge="' + esc(p.id) + '|' + s[0] + '">' + esc(s[1]) + '</button>';
+      }).join('') + '</div>' +
+      '<p class="kv-note">상태를 정하고 아래 기록에 근거를 남기면 회의 탭·운용사 카드에 함께 뜹니다. 딜브릿지가 시트에 남긴 값(CM·상태·CM·메모)이 있으면 여기에 표시합니다' +
+      ((a.cm && a.cm['상태']) ? ' — 현재 <b>' + esc(a.cm['상태']) + '</b>' : ' — 아직 시트에 저장된 판단 없음') + '.</p></div>';
+
+    h += '<div class="dsec"><h3>③ 자본구조</h3>' + capHTML(p) + '</div>';
+    h += '<div class="dsec"><h3>④ 판단 근거</h3>' + analysisHTML(p, a) + '</div>';
+    h += '</div><div class="dcol">';
+
+    h += '<div class="dsec"><h3>⑤ 자문사 진행</h3>' + stageHTML(p) + '</div>';
+    h += '<div class="dsec"><h3>⑥ 매각 정보 <span class="sub2">말한 내용을 그대로 입력</span></h3>' + saleHTML(p) + '</div>';
+    h += '<div class="dsec"><h3>⑦ 활동 기록 ' + lang(readAct('asset', p.id).length) + '건 <span class="sub2">접촉 단계 ' + esc(contactStage('asset', p.id)) + '</span></h3>' + actListHTML('asset', p.id) + actFormHTML('asset', p.id) + '</div>';
+    h += '</div></div>';
+
+    h += '<div class="dacts"><button class="btn sm" type="button" data-kind="asset" data-id="' + esc(p.id) + '" data-mapto="' + esc(p.id) + '">지도에서 보기</button>' +
+      ownKeys(p.owner).length ? '<button class="btn sm" type="button" data-kind="owner" data-id="' + esc(ownKeys(p.owner)[0]) + '">운용사 카드 열기</button>' : '' +
+      '<button class="btn sm" type="button" data-close2="asset|' + esc(p.id) + '">닫기</button></div>';
+    return h;
+  }
+  function stageOf(p) {
+    var o = (ST.stage || {})[p.id];
+    return o || p.stage || '';
+  }
+  function stageHTML(p) {
+    var cur = stageOf(p);
+    var h = '<div class="chips">' + STAGE_KEYS.map(function (s) {
+      return '<button type="button" class="chip' + (cur === s[0] ? ' on' : '') + '" data-stage="' + esc(p.id) + '|' + s[0] + '">' + esc(s[1]) + '</button>';
+    }).join('') + '</div>';
+    h += '<p class="kv-note">자문사: ' + (advNames(p) ? esc(advNames(p)) : '<b>자문사 미선정</b>') +
+      ' · 단계는 물건별 값입니다(운용사 대표값 아님). RFP 작성·발송·제안서 접수 기록을 남기면 단계가 함께 움직입니다.</p>';
+    var x = assetX(p.id);
+    if (x.cm && x.cm['근거']) h += '<p class="kv-note srcq">' + esc(x.cm['근거']) + '</p>';
+    return h;
+  }
+
+  function pmetaGrade(p) {
+    var c = capOf(p);
+    return c ? capGrade(c.grade) : '미확보';
+  }
+  function capHTML(p) {
+    var c = capOf(p);
+    if (!c) return '<p class="kv-note">자본구조 미확보 — 통합 물건 DB에 차입·금리·LTV 기록이 없습니다(추정으로 채우지 않음).</p>';
+    var rows = [];
+    if (c.ltv) rows.push(['LTV', c.ltv]);
+    if (c.rate) rows.push(['금리', c.rate]);
+    if (c.mat) rows.push(['만기', c.mat]);
+    if (c.loan) rows.push(['대출', c.loan]);
+    if (c.equity) rows.push(['에쿼티', c.equity]);
+    if (c.lender) rows.push(['대주', c.lender]);
+    return '<div class="capchips">' + rows.map(function (r) {
+      return '<div class="capchip"><span>' + esc(r[0]) + '</span><b>' + esc(r[1]) + '</b></div>';
+    }).join('') + '</div>' +
+      '<p class="kv-val">' + esc(c.txt || '') + '</p>' +
+      '<p class="kv-note">등급 <span class="badge ' + capClass(c.grade) + '">' + esc(capGrade(c.grade)) + '</span>' + (c.src ? ' · 출처 ' + esc(c.src) : '') + '</p>';
+  }
+  function analysisHTML(p, a) {
+    var h = '';
+    if (a.cm) {
+      h += '<div class="cms"><div class="cmchips">' +
+        ['대상', '기준', '시점', '주력'].filter(function (k) { return a.cm[k]; }).map(function (k) {
+          return '<div class="capchip"><span>' + esc(k) + '</span><b>' + esc(a.cm[k]) + '</b></div>';
+        }).join('') + '</div>' +
+        (a.cm['근거'] ? '<p class="kv-val">' + esc(a.cm['근거']) + '</p>' : '') +
+        '<p class="kv-note">출처 통합 물건 DB assets `facts` — CM 조사 라벨' + (a.cm['갱신'] ? ' · 갱신 ' + esc(a.cm['갱신']) : '') + '</p></div>';
+    }
+    var skip = ['CM·대상', 'CM·기준', 'CM·시점', 'CM·근거', 'CM·갱신', 'CM·주력', '자본구조', '자본구조 신뢰도', '자본구조 출처'];
+    var rest = (a.facts || []).filter(function (f) { return skip.indexOf(f.l) < 0; });
+    if (rest.length) {
+      h += '<dl class="kv wide">' + rest.map(function (f) {
+        return '<dt>' + esc(f.l.replace(/^CM·/, '')) + '</dt><dd>' + esc(f.v) + '</dd>';
+      }).join('') + '</dl>';
+    }
+    if (!a.cm && !rest.length) {
+      h += '<p class="kv-note">이 물건은 통합 물건 DB에 조사 기록이 아직 없습니다. 확인된 것만 다음 조사에서 채웁니다.</p>';
+    }
+    if (p.note) h += '<div class="dsec2"><h4>확인된 사실</h4><p class="kv-note">' + esc(p.note) + '</p></div>';
+    if (p.prep) h += '<div class="dsec2"><h4>다음에 확인할 것</h4><p class="kv-note">' + esc(p.prep) + '</p></div>';
+    if (a.sheetOwner) h += '<p class="kv-note srcq">시트 운용사 표기: ' + esc(a.sheetOwner) + (a.maturity ? ' · 시트 만기 ' + esc(a.maturity) : '') + (a.price ? ' · ' + esc(a.price) : '') + '</p>';
+    return h;
+  }
+
+  /* ── 상세 열기 — 오른쪽 패널 대신 그 행 아래에서 펼칩니다 ──────────────
+     · 물건·운용사·기업 모두 같은 방식(행 아래 세로 펼침).
+     · 다른 탭 항목(운용사 등)을 누르면 그 탭으로 가서 그 항목을 펼칩니다. */
+  function openDrawer(kind, id) {
+    if (modalEl) closeModal();
+    if (kind === 'owner') {
+      ST.open = ST.open || {};
+      ST.open['owner:' + id] = 1; save();
+      if ((location.hash || '').indexOf('#/customers') === 0) { route(); }
+      else { location.hash = '#/customers/amc'; return; }
+      setTimeout(function () {
+        var el = document.getElementById('w-owner-' + id);
+        if (el && el.scrollIntoView) el.scrollIntoView({ block: 'center' });
+      }, 60);
+      return;
+    }
+    openDetail(kind, id);
   }
   function closeDrawer() {
-    $('#drawer').classList.remove('open');
-    $('#drawer').setAttribute('aria-hidden', 'true');
-    $('#mask').classList.remove('on');
-    currentDrawer = null;
+    ST.open = {}; save();
+    var y = window.scrollY;
+    route();
+    window.scrollTo(0, y);
   }
-
 
   /* ── 자문사 ── */
   var ADVST = { stage: 'ALL', q: '' };
@@ -1756,6 +2233,24 @@
 
   /* ── 지도 (카카오맵) ── */
   var MAPST = { sec: 'ALL', q: '', sel: '', own: '', fitNext: false };
+  /* 지도 안 판넬 — 목록 화면과 같은 상세 컴포넌트(assetDetailHTML)를 그대로 씁니다. */
+  function selectMap(id) {
+    MAPST.sel = id;
+    var p = PROPS.filter(function (x) { return x.id === id; })[0];
+    var side = $('#mapside');
+    if (side && p) {
+      side.innerHTML = '<div class="msidehead"><b>' + esc(p.name) + '</b>' +
+        '<button class="btn sm" type="button" id="msideClose">닫기</button></div>' + assetDetailHTML(p);
+      var cb = $('#msideClose');
+      if (cb) cb.addEventListener('click', function () { side.innerHTML = ''; MAPST.sel = ''; });
+      side.scrollTop = 0;
+    }
+    document.querySelectorAll('[data-mapsel]').forEach(function (b) {
+      b.classList.toggle('on', b.getAttribute('data-mapsel') === id);
+    });
+    if (window.JKMap) window.JKMap.focus(id);
+  }
+
   function mapView(selId, ownArg) {
     var st = MAPST;
     var explicit = !!selId;
@@ -1810,7 +2305,7 @@
       ((window.JKMap && JKMap.type && JKMap.type() === 'HYBRID') ? '일반지도' : '위성지도') + '</button><button class="btn sm" type="button" id="mapFit">전체 보기</button></div>' +
       '<p class="kv-note">마커는 자산 DB에 등록된 좌표에 찍습니다. 좌표 등급은 ' + Object.keys(grade).sort(function (a, b) { return grade[b] - grade[a]; }).map(function (k) { return esc(k) + ' ' + grade[k]; }).join(' · ') +
       '입니다. 같은 자리에 여러 건이 있으면 숫자로 묶어 보여 줍니다. 좌표 미확보 ' + nf.format(missing.length) + '건은 목록 아래쪽에 회색으로 두었습니다.</p>' +
-      '</div></div>';
+      '</div><div class="mapside" id="mapside"></div></div>';
     if (missing.length) {
       h += '<details class="block"><summary>좌표 미확보 ' + missing.length + '건 — 주소만 확인된 물건</summary>' +
         '<p class="hint">주소·지번으로 위치를 확인할 수 있지만 자산 DB에 좌표가 없습니다. 추정 좌표를 넣지 않았습니다.</p>' +
@@ -1827,7 +2322,7 @@
     if (host && window.JKMap) {
       window.JKMap.render(host, {
         items: list, selectedId: explicit && sel && sel.lat ? sel.id : '', fit: fitNow,
-        onSelect: function (id) { st.sel = id; mapView(id); }
+        onSelect: function (id) { selectMap(id); }
       });
     } else if (host) {
       host.innerHTML = '<div class="kmap-fail"><b>지도 모듈을 불러오지 못했습니다.</b><span>목록·물건 상세는 그대로 쓸 수 있습니다.</span></div>';
@@ -1836,8 +2331,9 @@
       b.addEventListener('click', function () { st.sec = b.getAttribute('data-mapsec'); st.fitNext = true; mapView(); });
     });
     document.querySelectorAll('[data-mapsel]').forEach(function (b) {
-      b.addEventListener('click', function () { var id = b.getAttribute('data-mapsel'); st.sel = id; mapView(id); });
+      b.addEventListener('click', function () { selectMap(b.getAttribute('data-mapsel')); });
     });
+    if (st.sel) selectMap(st.sel);
     var os = $('#mapOwn');
     if (os) os.addEventListener('change', function () { st.own = os.value; st.fitNext = true; mapView(); });
     var oc = $('#mapOwnClear');
@@ -1855,16 +2351,15 @@
   }
   /* ── 라우팅 ── */
   function route() {
-    closeDrawer();
     var h = (location.hash || '#/').replace(/^#\/?/, '').split('?')[0];
     var parts = h.split('/');
     var cur = { '': 'home', 'assets': 'assets', 'log': 'assets', 'hotel': 'assets', 'market': 'market', 'owners': 'customers', 'si': 'customers', 'customers': 'customers', 'dc': 'assets', 'plan': 'plan', 'meeting': 'meeting', 'co': 'customers', 'asset': 'assets', 'advisors': 'advisors', 'map': 'map' }[parts[0]] || 'home';
     $('#nav').innerHTML = navHTML(cur);
     $('#who').innerHTML = isTeam() ? '<span class="badge b-team">팀 열람</span>' : '<span class="badge b-own">관리자</span>';
     if (tickerTimer) { clearInterval(tickerTimer); tickerTimer = null; }
-    if (parts[0] === 'asset' && parts[1]) { assetsView(); openDrawer('asset', parts[1]); return; }
+    if (parts[0] === 'asset' && parts[1]) { ST.open = ST.open || {}; ST.open['asset:' + parts[1]] = 1; save(); assetsView(); var _el = document.getElementById('w-asset-' + parts[1]); if (_el && _el.scrollIntoView) _el.scrollIntoView({ block: 'center' }); return; }
     if (parts[0] === 'log') { assetsView('물류'); if (parts[1]) openDrawer('log', parts[1]); return; }
-    if (parts[0] === 'hotel') { assetsView('호텔'); if (parts[1]) openDrawer('asset', parts[1]); return; }
+    if (parts[0] === 'hotel') { assetsView('호텔'); if (parts[1]) { ST.open = ST.open || {}; ST.open['asset:' + parts[1]] = 1; save(); assetsView('호텔'); } return; }
     if (parts[0] === 'dc') { assetsView('데이터센터'); return; }
     if (parts[0] === 'assets' && parts[1]) { document.title = '물건 · JK 캐피탈마켓'; assetsView(decodeURIComponent(parts[1])); return; }
     if (cur === 'assets') { document.title = '물건 · JK 캐피탈마켓'; assetsView(); }
@@ -1894,37 +2389,70 @@
     if (fa && META.asof) fa.textContent = META.asof.replace(/-/g, '.');
     window.addEventListener('hashchange', route);
     document.body.addEventListener('click', function (e) {
-      if (e.target.closest('[data-close]')) { closeDrawer(); return; }
+      if (e.target.closest('[data-close]')) { closeModal(); return; }
+      var cl2 = e.target.closest('[data-close2]');
+      if (cl2) { e.preventDefault(); e.stopPropagation(); var pp = String(cl2.getAttribute('data-close2')).split('|'); closeDetail(pp[0], pp[1]); return; }
       var mg = e.target.closest('[data-mapgo]');
-      if (mg) {
+      if (mg) { e.preventDefault(); e.stopPropagation(); location.hash = '#/map/' + mg.getAttribute('data-mapgo'); return; }
+      var jg = e.target.closest('[data-judge]');
+      if (jg) {
         e.preventDefault(); e.stopPropagation();
-        location.hash = '#/map/' + mg.getAttribute('data-mapgo');
-        return;
+        var jj = String(jg.getAttribute('data-judge')).split('|');
+        ST.judge = ST.judge || {}; ST.judge[jj[0]] = jj[1]; save();
+        var yy0 = window.scrollY; route(); window.scrollTo(0, yy0); return;
       }
       var pb = e.target.closest('[data-pin]');
       if (pb) {
         e.preventDefault(); e.stopPropagation();
         var pid = pb.getAttribute('data-pin');
-        if (pinned('asset', pid)) delete ST.pin['asset:' + pid];
-        else ST.pin['asset:' + pid] = { at: nowStr() };
-        save();
-        var y = window.scrollY, cur = currentDrawer;
+        if (pinned('asset', pid)) {
+          if (!window.confirm('이 물건의 탭핑을 해제할까요? 목록·회의 안건에서 함께 빠지고, 해제 기록이 남습니다.')) return;
+          delete ST.pin['asset:' + pid]; save();
+          var arr1 = readAct('asset', pid);
+          arr1.push({ d: todayStr(), type: '탭핑', who: '', note: '탭핑 해제 — 재개', next: '', nd: '', at: nowStr() });
+          writeAct('asset', pid, arr1);
+        } else {
+          ST.pin['asset:' + pid] = { at: nowStr() }; save();
+          var arr0 = readAct('asset', pid);
+          arr0.push({ d: todayStr(), type: '탭핑', who: '', note: '탭핑 지정 — 회의 안건으로 올림', next: '', nd: '', at: nowStr() });
+          writeAct('asset', pid, arr0);
+        }
+        var y = window.scrollY;
         route();
         window.scrollTo(0, y);
-        if (cur) openDrawer(cur.kind, cur.id);
         return;
       }
-      var cm2 = e.target.closest('[data-ctmail]');
-      if (cm2) {
+      var ac = e.target.closest('[data-act]');
+      if (ac) {
         e.preventDefault(); e.stopPropagation();
-        var ow = cm2.getAttribute('data-ctmail'), who = cm2.getAttribute('data-ctwho');
-        var addr = window.prompt(esc(who) + ' 님의 회사 메일 주소', '');
-        if (!addr || !addr.trim()) return;
-        ST.contacts[ow + ':' + who] = ST.contacts[ow + ':' + who] || {};
-        ST.contacts[ow + ':' + who].email = addr.trim();
-        save();
-        if (currentDrawer) openDrawer(currentDrawer.kind, currentDrawer.id);
-        return;
+        var av = String(ac.getAttribute('data-act')).split('|');
+        saveAct(av[0], av[1]); return;
+      }
+      var sl = e.target.closest('[data-sale]');
+      if (sl) { e.preventDefault(); e.stopPropagation(); saveSale(sl.getAttribute('data-sale')); return; }
+      var sg = e.target.closest('[data-stage]');
+      if (sg) {
+        e.preventDefault(); e.stopPropagation();
+        var sv = String(sg.getAttribute('data-stage')).split('|');
+        ST.stage = ST.stage || {}; ST.stage[sv[0]] = sv[1]; save();
+        var yy1 = window.scrollY; route(); window.scrollTo(0, yy1); return;
+      }
+      var dn = e.target.closest('[data-adone]');
+      if (dn) {
+        e.preventDefault(); e.stopPropagation();
+        var dv = String(dn.getAttribute('data-adone')).split('|');
+        var dd = readAct(dv[0], dv[1]).map(function (r) {
+          if (String(r.id || r.at) === dv[2]) { r.done = true; r.doneAt = nowStr(); }
+          return r;
+        });
+        writeAct(dv[0], dv[1], dd);
+        var yy2 = window.scrollY; route(); window.scrollTo(0, yy2); return;
+      }
+      var ml = e.target.closest('[data-mail]');
+      if (ml) {
+        e.preventDefault(); e.stopPropagation();
+        var mv = String(ml.getAttribute('data-mail')).split('|');
+        openMail(mv[0], mv[1]); return;
       }
       var cf = e.target.closest('[data-cf]');
       if (cf) {
@@ -1938,7 +2466,12 @@
       }
       if (e.target.closest('a')) return;
       var r = e.target.closest('[data-kind]');
-      if (r) { openDrawer(r.getAttribute('data-kind'), r.getAttribute('data-id')); return; }
+      if (r) {
+        e.preventDefault();
+        var kk2 = r.getAttribute('data-kind'), id2 = r.getAttribute('data-id');
+        if (r.hasAttribute('data-mapto')) { location.hash = '#/map/' + id2; return; }
+        toggleDetail(kk2, id2); return;
+      }
       var tc = e.target.closest('[data-tap]');
       if (tc) {
         var tv = tc.getAttribute('data-tap');
@@ -1950,8 +2483,9 @@
       var ar = e.target.closest('[data-art]');
       if (ar) { openArticle(Number(ar.getAttribute('data-art'))); }
     });
-    var mask = $('#mask'); if (mask) mask.addEventListener('click', closeDrawer);
-    document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeDrawer(); });
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape') { if (modalEl) { closeModal(); return; } closeDrawer(); }
+    });
     route();
   });
 })();
