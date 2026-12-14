@@ -2087,23 +2087,69 @@
 
   /* ── 회의 ── */
   function mtgStore() { ST.mtg = ST.mtg || {}; ST.topics = ST.topics || {}; return ST.mtg; }
-  function topicsOf(day) { mtgStore(); return ST.topics[day] || []; }
+  function topicsOf(day) {
+    mtgStore();
+    return (ST.topics[day] || []).map(function (t) {
+      return (typeof t === 'string') ? { label: t, kind: 'topic', id: t } : t;
+    });
+  }
+  /* ══ 이름 정규화 검색 — 띄어쓰기·약칭(엘↔L) 차이를 흡수합니다.
+     추정으로 붙이지 않고 후보만 보여 주고, 고른 것만 연결합니다. ══ */
+  function normTxt(s) {
+    return String(s || '').toLowerCase().replace(/\s+/g, '')
+      .replace(/엘/g, 'l').replace(/티/g, 't').replace(/씨/g, 'c').replace(/피/g, 'p')
+      .replace(/알/g, 'r').replace(/엠/g, 'm').replace(/엔/g, 'n').replace(/디/g, 'd').replace(/비/g, 'b');
+  }
+  var ENTIDX = null;
+  function entIndex() {
+    if (ENTIDX) return ENTIDX;
+    var out = [];
+    PROPS.forEach(function (p) { out.push({ kind: 'asset', id: p.id, label: p.name, sub: [p.sec, p.owner].filter(Boolean).join(' · ') }); });
+    Object.keys(XO).forEach(function (k) { if (ownCard(k)) out.push({ kind: 'owner', id: k, label: k, sub: ownerTypeLabel(XO[k].kind) }); });
+    SI.forEach(function (c) { out.push({ kind: 'co', id: c.id, label: c.name, sub: c.cat || '' }); });
+    out.forEach(function (e) { e.q = normTxt(e.label); });
+    ENTIDX = out;
+    return out;
+  }
+  function entSearch(q) {
+    var k = normTxt(q);
+    if (!k) return [];
+    var own = [], rest = [];
+    entIndex().forEach(function (e) {
+      if (e.q.indexOf(k) < 0) return;
+      (e.kind === 'owner' ? own : rest).push(e);
+    });
+    return own.concat(rest).slice(0, 10);
+  }
+  /* 우리 자문사 판별 — 규칙은 이 한 곳에만 둡니다(별칭 추가는 여기서). */
+  var OUR_ADV_RE = /nai|나이코리아|엔에이아이/i;
+  function advOwnerOf(p) {
+    if (p && p.advOwner) return p.advOwner;
+    var names = ((p && p.advs) || []).map(function (a) { return ADVMAP[a] || a; });
+    if (!names.length) return 'none';
+    return names.some(function (n) { return OUR_ADV_RE.test(String(n)); }) ? 'ours' : 'other';
+  }
   /* 회의 탭 — 물건·운용사에서 올라온 '판단·액션이 필요한' 안건만 모읍니다.
      참고(아티클·시장 동향)는 안건과 섞지 않고 아래 참고 블록에 짧게 둡니다.
      회의 결과는 다시 그 물건·운용사 기록에 날짜로 쌓입니다. */
   function agendaItems(day) {
     var out = [], seen = {};
+    var AUTO_SRC = { '탭핑': 1, '자문사 진행': 1, '경쟁 자문사': 1, '만기·자본구조': 1, '운용사 마케팅': 1 };
     function add(src, kind, id, label, why, ev) {
       var k = kind + ':' + id + '|' + src;
       if (seen[k]) return;
       seen[k] = 1;
-      out.push({ src: src, kind: kind, id: id, label: label, why: why, ev: ev || '', key: kind + ':' + id });
+      out.push({ src: src, kind: kind, id: id, label: label, why: why, ev: ev || '', key: kind + ':' + id, auto: !!AUTO_SRC[src] });
     }
     PROPS.filter(function (x) { return pinned('asset', x.id); }).forEach(function (p) {
       add('탭핑', 'asset', p.id, p.name, '탭핑 지정 ' + ((pinned('asset', p.id) || {}).at || ''), ownKeys(p.owner).join('·') + ' · 만기 ' + fmtMat(p.mat));
     });
-    PROPS.filter(function (p) { return (p.advs && p.advs.length) && p.stage !== 'done'; }).forEach(function (p) {
+    /* 자문사 진행 — 우리(NAI)가 자문사인 건만. 경쟁 자문사 건은 '경쟁 자문사'로 따로 모아 기본 숨김. */
+    PROPS.filter(function (p) { return (p.advs && p.advs.length) && p.stage !== 'done' && advOwnerOf(p) === 'ours'; }).forEach(function (p) {
       add('자문사 진행', 'asset', p.id, p.name, (advNames(p) || '') + ' · ' + (STAGE_LABEL[p.stage] || '진행'), '만기 ' + fmtMat(p.mat));
+    });
+    PROPS.filter(function (p) { return (p.advs && p.advs.length) && p.stage !== 'done' && advOwnerOf(p) === 'other'; }).forEach(function (p) {
+      add('경쟁 자문사', 'asset', p.id, p.name, (advNames(p) || '') + ' · ' + (STAGE_LABEL[p.stage] || '진행'), '만기 ' + fmtMat(p.mat));
     });
     PROPS.filter(function (p) {
       var t = String(p.mat || ''), c = capOf(p);
@@ -2124,7 +2170,7 @@
       add('운용사 마케팅', 'owner', o.n, o.n, o.pin ? '탭핑 물건 ' + o.pin + '건' : '다음 액션 ' + (o.next ? o.next.nd : ''),
         '컨택 ' + o.ctn + '명 · 이메일 ' + o.mailn + '명');
     });
-    topicsOf(day).forEach(function (t) { add('직접 추가', 'topic', t, t, '회의에서 직접 올린 안건', ''); });
+    topicsOf(day).forEach(function (t) { add('직접 추가', t.kind || 'topic', t.id || t.label, t.label, t.kind === 'topic' ? '회의에서 직접 올린 안건' : '회의에서 연결한 대상', ''); });
     var ord = ST.agOrd || [];
     out.sort(function (a, b) {
       var ia = ord.indexOf(a.key), ib = ord.indexOf(b.key);
@@ -2144,6 +2190,16 @@
     var tmp = ST.agOrd[i]; ST.agOrd[i] = ST.agOrd[j]; ST.agOrd[j] = tmp;
     save(); meetingView();
   }
+  function topicCandHTML(q) {
+    if (!String(q || '').trim()) return '';
+    var list = entSearch(q);
+    if (!list.length) return '<div class="tcand-in"><span class="mut">일치하는 물건·고객이 없습니다. 그대로 두면 <b>직접 안건</b>으로 추가됩니다.</span></div>';
+    return list.map(function (e) {
+      return '<button type="button" class="tcand-item" data-topicpick="' + esc(e.kind) + '|' + esc(e.id) + '|' + esc(e.label) + '">' +
+        '<b>' + esc(e.label) + '</b><span class="sub">' + esc(e.sub || '') + ' · ' +
+        (e.kind === 'asset' ? '물건' : (e.kind === 'owner' ? '운용사' : '고객')) + '</span></button>';
+    }).join('');
+  }
   function meetingView(dayArg) {
     var day = dayArg || todayStr();
     var ag = agendaItems(day);
@@ -2159,22 +2215,34 @@
       '<p class="lead">물건·고객 화면에서 세팅한 것 중 <b>판단·액션이 필요한 것</b>만 안건으로 모입니다. 안건을 누르면 그 물건·운용사 기록으로 들어가고, 회의 결과는 그 항목에 날짜로 다시 쌓입니다.</p></div>' +
       '<span class="sp"></span><div class="asof">' + esc(day) + '<br>안건 ' + lang(ag.length) + '건 · 기록 ' + lang(acts.length) + '건</div></div>';
 
-    h += '<div class="sumline">' + ['탭핑', '자문사 진행', '만기·자본구조', '연락·미팅 약속', '운용사 마케팅', '직접 추가'].map(function (k) {
-      return '<div><b>' + lang(bySrc[k] || 0) + '</b>' + esc(k) + '</div>';
-    }).join('') + '</div>';
+    /* 회의 보드에는 실제 회의·미팅·연락 약속만 올립니다. 탭핑·자문사·만기·마케팅 같은 자동 목록은 기본 숨김(토글로 보기). */
+    var autoN = ag.filter(function (x) { return x.auto; }).length;
+    var mtgN = ag.length - autoN;
+    var shown = (ST.mtgAuto ? ag : ag.filter(function (x) { return !x.auto; }));
+
+    h += '<div class="sumline">' +
+      '<div><b>' + lang(mtgN) + '</b>회의·안건</div>' +
+      '<div><b>' + lang(acts.length) + '</b>기록</div>' +
+      '<div><b>' + lang(ups.length) + '</b>다음 액션</div>' +
+      '<div><b>' + lang(bySrc['직접 추가'] || 0) + '</b>직접 추가</div>' +
+      '<div class="ex"><b>' + lang(autoN) + '</b>자동 목록(기본 숨김)</div></div>';
 
     h += '<div class="tools"><input type="date" id="mtgDate" value="' + esc(day) + '">' +
-      '<input type="search" id="topicIn" placeholder="안건 추가 — 예: 오피스 사전검토 후속">' +
-      (isTeam() ? '<span class="cnt">팀 열람 모드 · 안건 추가는 준오님만</span>' : '<button class="btn sm" id="topicAdd" type="button">안건 추가</button>') +
-      '<span class="sp"></span><span class="cnt">안건 ' + lang(ag.length) + '건</span></div>';
+      '<div class="topicbox"><input type="search" id="topicIn" autocomplete="off" placeholder="회의 안건 — 물건·고객 이름으로 검색 (예: 엘타워, 신한리츠)">' +
+      '<div id="topicCand" class="tcand"></div></div>' +
+      (isTeam() ? '<span class="cnt">팀 열람 모드 · 안건 추가는 준오님만</span>' : '<button class="btn sm" id="topicAdd" type="button">그대로 안건 추가</button>') +
+      '<button class="btn sm ghost" id="mtgAuto" type="button">' + (ST.mtgAuto ? '자동 목록 숨기기' : '자동 목록 보기') + ' · ' + lang(autoN) + '</button>' +
+      '<span class="sp"></span><span class="cnt">안건 ' + lang(mtgN) + '건</span></div>';
 
-    h += '<div class="dsec"><h3>① 오늘의 안건 ' + lang(ag.length) + '건 <span class="sub2">판단·액션이 필요한 것만</span></h3>';
-    if (!ag.length) h += '<p class="kv-note">모인 안건이 없습니다. 물건을 탭핑하거나 위에 안건을 추가하십시오.</p>';
-    h += '<div class="aglist">' + ag.map(function (x, i) {
+    h += '<div class="dsec"><h3>① 오늘 회의·안건 ' + lang(shown.length) + '건 <span class="sub2">날짜가 있는 회의·연락 약속과 직접 올린 안건</span></h3>';
+    if (!shown.length) h += '<p class="kv-note">오늘 올린 안건이 없습니다. 위에 물건·고객 이름을 쳐서 고르면 그 대상에 연결된 안건이 됩니다.</p>';
+    h += '<div class="aglist">' + shown.map(function (x, i) {
       return '<div class="ag2">' +
         '<div class="agtop"><span class="agnum">' + (i + 1) + '</span>' +
         '<span class="badge b-ex">' + esc(x.src) + '</span> ' +
-        '<button type="button" class="lnk agname" data-kind="' + esc(x.kind) + '" data-id="' + esc(x.id) + '">' + esc(x.label) + '</button>' +
+        (x.kind === 'topic'
+          ? '<span class="agname mut">' + esc(x.label) + ' <span class="badge b-etc">직접 안건</span></span>'
+          : '<button type="button" class="lnk agname" data-kind="' + esc(x.kind) + '" data-id="' + esc(x.id) + '">' + esc(x.label) + '</button><span class="sub2">' + (x.kind === 'asset' ? '물건' : (x.kind === 'owner' ? '운용사' : '고객')) + '</span>') +
         (x.ev ? '<span class="sub">' + esc(x.ev) + '</span>' : '') +
         (x.why ? '<span class="sub2">' + esc(x.why) + '</span>' : '') +
         (isTeam() ? '' : '<span class="agmove"><button class="btn sm" type="button" data-agmv="' + esc(x.key) + '|-1">↑</button><button class="btn sm" type="button" data-agmv="' + esc(x.key) + '|1">↓</button></span>') +
@@ -2228,12 +2296,29 @@
     view.innerHTML = h;
     var md = $('#mtgDate');
     if (md) md.addEventListener('change', function () { if (md.value) meetingView(md.value); });
+    var ti = $('#topicIn'), tc = $('#topicCand');
+    if (ti && tc) {
+      ti.addEventListener('input', function () { tc.innerHTML = topicCandHTML(ti.value); });
+      tc.addEventListener('click', function (e) {
+        var b = e.target.closest('[data-topicpick]');
+        if (!b) return;
+        var v = String(b.getAttribute('data-topicpick')).split('|');
+        mtgStore();
+        ST.topics[day] = (ST.topics[day] || []).concat([{ label: v[2], kind: v[0], id: v[1] }]);
+        save(); meetingView(day);
+      });
+    }
+    var ma = $('#mtgAuto');
+    if (ma) ma.addEventListener('click', function () { ST.mtgAuto = !ST.mtgAuto; save(); meetingView(day); });
     if (!isTeam()) {
       var ta = $('#topicAdd');
       if (ta) ta.addEventListener('click', function () {
         var v = ($('#topicIn') || {}).value || '';
         if (!v.trim()) return;
-        mtgStore(); ST.topics[day] = (ST.topics[day] || []).concat([v.trim()]); save(); meetingView(day);
+        if (!(ST.topics[day] || []).some(function (t) { return (t.label || t) === v.trim(); })) {
+          mtgStore(); ST.topics[day] = (ST.topics[day] || []).concat([{ label: v.trim(), kind: 'topic', id: v.trim() }]); save();
+        }
+        meetingView(day);
       });
       document.querySelectorAll('[data-agmv]').forEach(function (b) {
         b.addEventListener('click', function () {
@@ -2314,6 +2399,7 @@
       '<label class="fld"><span>상대 담당자</span><input class="af-w" placeholder="예: 홍길동 이사"></label>' +
       '<label class="fld"><span>소속·직책</span><input class="af-org" placeholder="예: 이지스자산운용 투자3팀"></label>' +
       '<label class="fld"><span>연락처(이메일)</span><input class="af-mail" placeholder="명함첩 후보"></label>' +
+      '<label class="fld"><span>관련 물건</span><input class="af-rel" placeholder="물건 이름 (선택 · 넣으면 그 물건 기록에도 쌓임)"></label>' +
       '<label class="fld wide"><span>논의·결과</span><input class="af-n" placeholder="무엇을 했고 어떻게 됐는지"></label>' +
       '<label class="fld wide"><span>다음 액션</span><input class="af-nx" placeholder="예: 티저 송부 · 미팅 제안"></label>' +
       '<label class="fld"><span>다음 액션 날짜</span><input type="date" class="af-nd"></label>' +
@@ -2333,6 +2419,16 @@
     var arr = readAct(kind, id);
     arr.push({ id: 'a' + Date.now(), d: d, type: t, who: who, org: org, mail: mail, note: note, next: nx, nd: nd, done: false, at: nowStr() });
     writeAct(kind, id, arr);
+    var rel = val('.af-rel');
+    if (rel && kind !== 'asset') {
+      var hit = PROPS.filter(function (p) { return normTxt(p.name) === normTxt(rel); })[0];
+      if (hit) {
+        var ra = readAct('asset', hit.id);
+        ra.push({ id: 'r' + Date.now(), d: d, type: t, who: who, org: org, mail: mail,
+          note: '[관련] ' + hit.name + ' — ' + note, next: nx, nd: nd, done: false, at: nowStr() });
+        writeAct('asset', hit.id, ra);
+      }
+    }
     /* RFP 작성·발송·제안서 접수는 그 물건의 자문사 진행 단계도 함께 옮깁니다. */
     if (kind === 'asset' && RFP_STAGE[t]) { ST.stage = ST.stage || {}; ST.stage[id] = RFP_STAGE[t]; save(); }
     route();
@@ -3016,6 +3112,25 @@
         e.preventDefault();
         var kk2 = r.getAttribute('data-kind'), id2 = r.getAttribute('data-id');
         if (r.hasAttribute('data-mapto')) { location.hash = '#/map/' + id2; return; }
+        /* 상세를 그리는 뷰가 지금 화면에 있으면 그 자리에서 펼치고,
+           없으면(사업계획·회의·홈 등) 상세가 실제로 있는 화면으로 이동합니다. */
+        var top = (location.hash || '#/').replace(/^#\/?/, '').split('?')[0].split('/')[0] || '';
+        var inlineOk = (kk2 === 'asset' && /^(assets|log|hotel|dc|asset)$/.test(top))
+          || ((kk2 === 'owner' || kk2 === 'co' || kk2 === 'si') && /^(customers|owners|si|co)$/.test(top));
+        if (inlineOk) { toggleDetail(kk2, id2); return; }
+        if (kk2 === 'asset') {
+          if (location.hash === '#/asset/' + id2) { route(); } else { location.hash = '#/asset/' + id2; }
+          return;
+        }
+        if (kk2 === 'owner') {
+          ST.open = ST.open || {}; ST.open['owner:' + id2] = 1; save();
+          if (location.hash === '#/customers/amc') { route(); } else { location.hash = '#/customers/amc'; }
+          return;
+        }
+        if (kk2 === 'co' || kk2 === 'si') {
+          if (location.hash === '#/co/' + id2) { route(); } else { location.hash = '#/co/' + id2; }
+          return;
+        }
         toggleDetail(kk2, id2); return;
       }
       var tc = e.target.closest('[data-tap]');
