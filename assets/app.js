@@ -299,7 +299,7 @@
     var s = ST.f[tab];
     if (!s) s = ST.f[tab] = {};
     if (s.sec === undefined) s.sec = sec || 'ALL';
-    ['zone', 'qtr', 'area', 'owner', 'year'].forEach(function (k) { if (s.zone === undefined) s.zone = 'ALL'; if (s[k] === undefined) s[k] = 'ALL'; });
+    ['zone', 'qtr', 'area', 'owner', 'year', 'tap'].forEach(function (k) { if (s.zone === undefined) s.zone = 'ALL'; if (s[k] === undefined) s[k] = 'ALL'; });
     if (s.txt === undefined) s.txt = '';
     if (s.key === undefined) s.key = 'qi';
     if (s.dir === undefined) s.dir = 1;
@@ -316,6 +316,9 @@
     }
     if (skip !== 'owner' && st.owner !== 'ALL' && p.owner !== st.owner) return false;
     if (skip !== 'year' && st.year && st.year !== 'ALL' && matYear(p) !== st.year) return false;
+    if (skip !== 'tap' && st.tap && st.tap !== 'ALL') {
+      if (st.tap === 'pin' ? !pinned('asset', p.id) : !!pinned('asset', p.id)) return false;
+    }
     if (st.txt && !pass(st.txt, [p.name, p.owner, p.where, p.region, p.note, p.status])) return false;
     return true;
   }
@@ -336,6 +339,14 @@
     }
     if (/경과|도래/.test(t)) return '경과';
     return '미기재';
+  }
+  function tapBarHTML(pop, st) {
+    var n = pop.filter(function (p) { return pinned('asset', p.id); }).length;
+    return '<div class="frow"><span class="fl">탭핑</span><div class="chips">' +
+      '<button type="button" class="chip' + (st.tap === 'ALL' ? ' on' : '') + '" data-tap="ALL">전체 <b>' + nf.format(pop.length) + '</b></button>' +
+      '<button type="button" class="chip' + (st.tap === 'normal' ? ' on' : '') + '" data-tap="normal">정상 진행 <b>' + nf.format(pop.length - n) + '</b></button>' +
+      '<button type="button" class="chip' + (st.tap === 'pin' ? ' on' : '') + '" data-tap="pin">탭핑 보류 <b>' + nf.format(n) + '</b></button>' +
+      '</div></div><p class="hint" style="margin:-2px 0 8px">탭핑은 <b>지금은 내놓지 않음(보류)</b> 표시입니다. 우선순위를 올리지 않고 목록 순서도 그대로 두며, 다시 누르면 진행으로 돌아옵니다.</p>';
   }
   function yearBarHTML(pop, st) {
     var ys = pipelineYears(), cnt = {};
@@ -454,8 +465,8 @@
 
   function pinBoxHTML(list, title) {
     if (!list.length) return '';
-    return '<div class="pinbox"><h2>' + esc(title || '우선 탭핑 대상') + ' ' + nf.format(list.length) + '건</h2>' +
-      '<p class="hint">지정한 건은 이 화면 맨 위에 남습니다. 해제하면 목록에서 빠집니다.</p><div class="pinlist">' +
+    return '<div class="pinbox"><h2>' + esc(title || '탭핑 보류') + ' ' + nf.format(list.length) + '건</h2>' +
+      '<p class="hint">탭핑은 우선순위가 아니라 <b>지금은 내놓지 않음</b> 표시입니다. 아래 표의 순서는 그대로이고, 이 상자에서만 따로 모아 봅니다. 한 번 더 누르면 진행으로 돌아옵니다.</p><div class="pinlist">' +
       list.map(function (p) {
         return '<div class="pinrow2">' + secTag(p.sec) + '<a class="nm lnk" href="#/asset/' + esc(p.id) + '">' + esc(p.name) + '</a>' +
           '<span class="mt">' + esc(p.owner) + ' · 만기 ' + esc(p.mat || '미기재') + (p.area ? ' · ' + num(p.area) + '평' : '') +
@@ -680,6 +691,7 @@
       '<div class="ex"><b>' + nf.format(pins.length) + '</b>탭핑 대상</div></div>';
 
     if (st.sec !== '데이터센터') h += yearBarHTML(pop, st);
+    h += tapBarHTML(pop, st);
     h += fbarHTML(pop, st, false);
     h += '<div class="fcount"><b>' + nf.format(list.length) + '</b><span class="note">건 표시 ' +
       (st.sec !== 'ALL' || st.zone !== 'ALL' || st.qtr !== 'ALL' || st.area !== 'ALL' || st.owner !== 'ALL' || st.txt ? '· 필터 적용' : '· 필터 없음') +
@@ -714,6 +726,7 @@
       '<div><b>' + nf.format(Object.keys(pop.reduce(function (o, p) { o[p.owner] = 1; return o; }, {})).length) + '</b>운용사</div>' +
       '<div class="ex"><b>' + nf.format(pins.length) + '</b>탭핑 대상</div></div>';
     if (sec !== '데이터센터') h += yearBarHTML(pop, st);
+    h += tapBarHTML(pop, st);
     h += fbarHTML(pop, st, true);
     h += '<div class="fcount"><b>' + nf.format(list.length) + '</b><span class="note">건 표시' +
       (st.zone !== 'ALL' || st.qtr !== 'ALL' || st.area !== 'ALL' || st.owner !== 'ALL' || st.txt ? ' · 필터 적용' : ' · 필터 없음') + '</span></div>';
@@ -1560,6 +1573,7 @@
   /* ── 드로어 ── */
   var currentDrawer = null;
   function openDrawer(kind, id) {
+    if (modalEl) closeModal();   /* 아티클 팝업 위에서 물건을 누르면 팝업을 닫고 상세를 엽니다 */
     var title = '', rows = [], extra = '';
     if (kind === 'asset') {
       var a = PROPS.filter(function (x) { return x.id === id; })[0];
@@ -1901,6 +1915,12 @@
       if (e.target.closest('a')) return;
       var r = e.target.closest('[data-kind]');
       if (r) { openDrawer(r.getAttribute('data-kind'), r.getAttribute('data-id')); return; }
+      var tc = e.target.closest('[data-tap]');
+      if (tc) {
+        var tv = tc.getAttribute('data-tap');
+        Object.keys(ST.f).forEach(function (k) { ST.f[k].tap = tv; });
+        var yy = window.scrollY; route(); window.scrollTo(0, yy); return;
+      }
       var yc = e.target.closest('[data-year]');
       if (yc) { setYear(yc.getAttribute('data-year')); return; }
       var ar = e.target.closest('[data-art]');
