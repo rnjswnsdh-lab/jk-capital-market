@@ -1450,7 +1450,7 @@
   /* ── 2027 사업계획 — 인게이지먼트 · 예산 · 캐피탈마켓 수익 인식 ─────────────
      기준 데이터는 덱에서 온 plan 12건(1Q~4Q·상시). 상태는 클릭해 고르고, 삭제는 이력을 남깁니다.
      표기는 ‘이름 (상태)’ 한 줄 — 세부는 그 아래 하위로 펼칩니다. */
-  var PLAN_ST = ['미착수', '진행 중', '마케팅 중', '자문사 선정 중', '2차 진행 중', '우협 선정 중', '클로징', '완료', '보류'];
+  var PLAN_ST = ['진행 중', '보류', '완료'];
   /* 사업계획 항목 — 덱 12건을 기준으로 하되, 확정 전 물건명은 제목에서 빼고 메모로 내립니다.
      예상매물 사전검토는 섹터별로 각각 별개 항목(오피스 / 물류 / 호텔)으로 세웁니다. */
   var PLAN_MEMO = {
@@ -1637,7 +1637,7 @@
     var st = (ST.projSt || {})[x.deal] || x.status || '진행 중';
     var a = (ST.projAmt || {})[x.deal] || {};
     var h = '<div class="dsec"><h3>상태 <span class="sub2">눌러서 고릅니다 · 클로징/완료는 진행률에 자동 반영</span></h3><div class="chips">' +
-      PLAN_ST.filter(function (x2) { return x2 !== '미착수'; }).map(function (s2) {
+      PLAN_ST.map(function (s2) {
         return '<button type="button" class="chip' + (st === s2 ? ' on' : '') + '" data-projst="' + esc(x.deal) + '|' + esc(s2) + '">' + esc(s2) + '</button>';
       }).join('') + '</div></div>';
     h += '<div class="dsec"><h3>기본</h3><dl class="kv">' +
@@ -1667,68 +1667,19 @@
     var h = '<div class="phead"><div><h1>2027 사업계획 진행</h1>' +
       '<p class="lead">덱 실행과제 12건이 기준입니다. 항목 이름 뒤 괄호의 상태를 눌러 바꾸고, 예산·수익 인식 금액은 확인된 것만 적습니다.</p></div>' +
       '<span class="sp"></span><div class="asof">기준 ' + esc((XM.asOf || '2026-12-15')) + '<br>덱 7·11쪽 · 진행 기록</div></div>';
-    h += '<div class="sumline"><div><b>' + lang(live.length) + '</b>인게이지먼트</div>' +
+    h += '<div class="sumline"><div><b>' + lang(live.length) + '</b>항목</div>' +
+      '<div><b>' + lang(live.filter(function (p) { return planSt(p.id, p.status) === '진행 중'; }).length) + '</b>진행 중</div>' +
+      '<div><b>' + lang(live.filter(function (p) { return planSt(p.id, p.status) === '보류'; }).length) + '</b>보류</div>' +
       '<div><b>' + esc(planSum('budget')) + '</b>예산 합계</div>' +
       '<div><b>' + esc(planSum('rev')) + '</b>수익 인식 합계</div>' +
       '<div class="ex"><b>' + lang(live.filter(function (p) { return planSt(p.id, p.status) === '완료'; }).length) + '</b>완료</div></div>';
-    h += '<div class="tools"><div class="chips">' +
-      [['eng', '⒜ 인게이지먼트'], ['bud', '⒝ 예산'], ['rev', '⒞ 수익 인식']].map(function (t) {
-        return '<button type="button" class="chip' + (tab === t[0] ? ' on' : '') + '" data-ptab="' + t[0] + '">' + t[1] + '</button>';
-      }).join('') + '</div><span class="sp"></span><span class="cnt">' + lang(live.length) + '건</span></div>';
-
-    /* 인게이지먼트 — 프로젝트명 (상태) 한 줄, 클릭하면 상태·금액·이력. 클로징/완료는 진행률에 자동 반영. */
-    var base = Number(ST.progBase || 10);
-    ST.projSt = ST.projSt || {}; ST.projAmt = ST.projAmt || {};
-    var projs = (D.cmProjects || []).filter(function (x) { return !(ST.cmDel || {})[x.deal]; });
-    function projSt(x) { return ST.projSt[x.deal] || x.status || '진행 중'; }
-    function projAmt(x) {
-      var a = ST.projAmt[x.deal] || {};
-      var price = Number(a.price || x.price || 0), fee = Number(String(a.fee || x.fee_rate || '').replace('%', '')) / 100,
-          sh = Number(String(a.share || x.share || '').replace('%', '')) / 100;
-      if (!price || !fee || !sh) return { ok: false, price: price, fee: fee, share: sh };
-      return { ok: true, amt: price * fee * sh, price: price, fee: fee, share: sh };
-    }
-    var recognized = projs.filter(function (x) { var c = projAmt(x); return c.ok && /클로징|완료/.test(projSt(x)); });
-    var sum = recognized.reduce(function (a, x) { return a + projAmt(x).amt; }, 0);
-    var computable = projs.filter(function (x) { return projAmt(x).ok; }).length;
-    h += '<div class="dsec"><h3>인게이지먼트 진행률 <span class="sub2">기준 ' + lang(base) + '억 · 클로징·완료만 집계</span></h3>' +
-      '<div class="progwrap"><div class="progbar"><i style="width:' + Math.min(100, base ? Math.round(sum / base * 100) : 0) + '%"></i></div>' +
-      '<div class="progtxt">' + lang(base) + '억 중 <b>' + (sum ? nf.format(Math.round(sum)) + '억' : '미확보') + '</b> = ' +
-      (sum ? Math.round(sum / base * 100) + '%' : '0%') + ' · 금액 계산 가능 ' + computable + '/' + projs.length + '건 · 집계 ' + recognized.length + '건</div></div>' +
-      '<p class="kv-note">예상 인식 금액 = 예상 거래가 × 수수료율 × 지분. 수수료율이 비어 있는 건은 <b>금액 미확보</b>로 두고 추정하지 않습니다. 상태를 <b>클로징·완료</b>로 바꾸면 그 건이 진행률에 자동으로 들어옵니다.</p>' +
-      '<div class="tools"><span class="cnt">분모</span>' +
-      [['10', '10억 목표'], ['12.9', '12.9억(기본수수료 클로징분)']].map(function (b) {
-        return '<button class="chip' + (String(base) === b[0] ? ' on' : '') + '" type="button" data-progbase="' + b[0] + '">' + b[1] + '</button>';
-      }).join('') + '</div>' +
-      '<div class="lst">' + projs.map(function (x) {
-        var st = projSt(x), c = projAmt(x), open = isOpen('proj', x.deal);
-        return '<div class="liwrap' + (open ? ' open' : '') + '" id="w-proj-' + esc(x.deal) + '">' +
-          '<div class="li stripe" data-kind="proj" data-id="' + esc(x.deal) + '">' +
-          '<div class="c-nm"><b>' + esc(x.deal) + ' <span class="pst">(' + esc(st) + ')</span></b>' +
-          '<span class="sub">매도인 ' + esc(x.seller || '미기재') + ' · 자문사 ' + esc(x.consortium || '미기재') + '</span></div>' +
-          '<div class="c-num"><span class="k">지분</span>' + esc(x.share || '미확보') + '<span class="k">수수료율</span>' + esc(x.fee_rate || '미확보') + '</div>' +
-          '<div class="c-st"><span class="k">인식 예상</span>' + (c.ok ? nf.format(Math.round(c.amt)) + '억' : '<span class="badge b-priv">금액 미확보</span>') + '</div>' +
-          '<div class="c-pin"><span class="chev">' + (open ? '닫기' : '상세') + '</span></div></div>' +
-          (open ? '<div class="detail">' + projDetailHTML(x) + '</div>' : '') + '</div>';
-      }).join('') + '</div></div>';
+    h += '<p class="kv-note">상태 — <b>진행 중</b>: 올해 하기로 하고 착수·진행 · <b>보류</b>: 지금은 손대지 않음(나중에 재개) · <b>완료</b>: 끝남.</p>';
 
     var mainItems = live.filter(function (p) { return p.main; });
     var subItems = live.filter(function (p) { return !p.main; });
     h += '<div class="dsec"><h3>핵심 액션 플랜 ' + lang(mainItems.length) + '건 <span class="sub2">순서대로</span></h3>' +
       '<div class="lst">' + mainItems.map(planItemHTML).join('') + '</div></div>';
     h += '<div class="dsec"><h3>보조 항목 ' + lang(subItems.length) + '건</h3><div class="lst">' + subItems.map(planItemHTML).join('') + '</div></div>';
-
-    /* 옛 프로젝트 스테이터스 — 기본 숨김, 준오님이 고른 것만 남깁니다. */
-    var cm = (D.cmProjects || []).filter(function (x) { return !(ST.cmDel || {})[x.deal]; });
-    h += '<details class="block"' + (ST.cmOpen ? ' open' : '') + '><summary>옛 프로젝트 스테이터스 ' + lang(cm.length) + '건 — 기본 숨김 · 지워도 됩니다</summary>' +
-      '<p class="hint">CM팀 전체 DEAL(260824)에서 온 목록입니다. 지금 계획과 무관한 건 지우십시오. 지운 이력은 남습니다.</p>' +
-      '<div class="lst">' + cm.map(function (x) {
-        return '<div class="li stripe"><div class="c-nm"><b>' + esc(x.deal) + ' <span class="pst">(' + esc(x.status || '상태 미기재') + ')</span></b>' +
-          '<span class="sub">매도인 ' + esc(x.seller || '미기재') + ' · PM ' + esc(x.pm || '미기재') + '</span></div>' +
-          '<div class="c-num"><span class="k">자문사</span>' + esc(x.consortium || '미기재') + '</div>' +
-          '<div class="c-pin"><button class="btn sm" type="button" data-cmdel="' + esc(x.deal) + '">삭제</button></div></div>';
-      }).join('') + '</div>' +
-      (cm.length ? '<button class="btn sm" type="button" data-cmall="1">목록 전체 정리</button>' : '') + '</details>';
 
     if (del.length) {
       h += '<details class="block"><summary>삭제한 항목 ' + lang(del.length) + '건 — 이력</summary><div class="acts">' +
