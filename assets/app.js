@@ -1577,6 +1577,32 @@
       '<p class="kv-note">삭제해도 이력은 남고, ‘삭제한 항목 보기’에서 되돌릴 수 있습니다.</p></div>';
     return h;
   }
+  function projDetailHTML(x) {
+    var st = (ST.projSt || {})[x.deal] || x.status || '진행 중';
+    var a = (ST.projAmt || {})[x.deal] || {};
+    var h = '<div class="dsec"><h3>상태 <span class="sub2">눌러서 고릅니다 · 클로징/완료는 진행률에 자동 반영</span></h3><div class="chips">' +
+      PLAN_ST.filter(function (x2) { return x2 !== '미착수'; }).map(function (s2) {
+        return '<button type="button" class="chip' + (st === s2 ? ' on' : '') + '" data-projst="' + esc(x.deal) + '|' + esc(s2) + '">' + esc(s2) + '</button>';
+      }).join('') + '</div></div>';
+    h += '<div class="dsec"><h3>기본</h3><dl class="kv">' +
+      '<dt>매도인</dt><dd>' + esc(x.seller || '미기재') + '</dd>' +
+      '<dt>PM·RFP</dt><dd>' + esc([x.pm, x.rfp].filter(Boolean).join(' · ') || '미기재') + '</dd>' +
+      '<dt>자문사</dt><dd>' + esc(x.consortium || '미기재') + (x.cons_setup ? ' (구성 ' + esc(x.cons_setup) + ')' : '') + '</dd>' +
+      '<dt>지분</dt><dd>' + esc(x.share || '미확보') + '</dd>' +
+      '<dt>출처</dt><dd class="srcq">' + esc(x.src || '미기재') + '</dd></dl></div>';
+    h += '<div class="dsec"><h3>인식 예상액</h3><div class="salegrid">' +
+      '<label class="fld"><span>예상 거래가(억)</span><input type="text" class="pj-p" value="' + esc(a.price || x.price || '') + '"></label>' +
+      '<label class="fld"><span>수수료율(%)</span><input type="text" class="pj-f" value="' + esc(a.fee || x.fee_rate || '') + '"></label>' +
+      '<label class="fld"><span>지분(%)</span><input type="text" class="pj-s" value="' + esc(a.share || x.share || '') + '"></label>' +
+      '</div><button class="btn" type="button" data-projamt="' + esc(x.deal) + '">금액 저장</button>' +
+      '<p class="kv-note">세 값이 모두 있어야 계산됩니다(거래가 × 수수료율 × 지분). 없으면 금액 미확보로 둡니다 — 추정 금지.</p></div>';
+    var hist = (ST.projHist || []).filter(function (y) { return y.deal === x.deal; }).slice(-6).reverse();
+    h += '<div class="dsec"><h3>날짜별 이력</h3><div class="acts">' + (hist.length ? hist.map(function (y) {
+      return '<div class="actrow"><div class="ad">' + esc(y.d) + '</div><div class="ab">' + esc(y.kind) + ' · ' + esc(y.from || '') + ' → <b>' + esc(y.to || '') + '</b></div></div>';
+    }).join('') : '<p class="kv-note">기록 없음</p>') + '</div></div>';
+    return h;
+  }
+
   function planView() {
     var tab = ST.planTab || 'eng';
     var ALLP = planItems();
@@ -1594,33 +1620,40 @@
         return '<button type="button" class="chip' + (tab === t[0] ? ' on' : '') + '" data-ptab="' + t[0] + '">' + t[1] + '</button>';
       }).join('') + '</div><span class="sp"></span><span class="cnt">' + lang(live.length) + '건</span></div>';
 
-    /* 인게이지먼트 진행률 — 10억 기준(전환 가능). 금액 근거가 없으면 미확보로 두고 추정하지 않습니다. */
+    /* 인게이지먼트 — 프로젝트명 (상태) 한 줄, 클릭하면 상태·금액·이력. 클로징/완료는 진행률에 자동 반영. */
     var base = Number(ST.progBase || 10);
+    ST.projSt = ST.projSt || {}; ST.projAmt = ST.projAmt || {};
     var projs = (D.cmProjects || []).filter(function (x) { return !(ST.cmDel || {})[x.deal]; });
-    var calc = projs.map(function (x) {
-      var rate = Number(String(x.fee_rate || '').replace('%', ''));
-      var share = Number(String(x.share || '').replace('%', ''));
-      var ok = rate > 0 && share > 0;
-      return { x: x, ok: ok, amt: ok ? 0 : null, rate: rate, share: share };
-    });
-    var got = calc.filter(function (c) { return c.ok; }).length;
-    var sum = calc.reduce(function (a, c) { return a + (c.ok ? c.amt : 0); }, 0);
-    h += '<div class="dsec"><h3>인게이지먼트 진행률 <span class="sub2">기준 ' + lang(base) + '억</span></h3>' +
+    function projSt(x) { return ST.projSt[x.deal] || x.status || '진행 중'; }
+    function projAmt(x) {
+      var a = ST.projAmt[x.deal] || {};
+      var price = Number(a.price || x.price || 0), fee = Number(String(a.fee || x.fee_rate || '').replace('%', '')) / 100,
+          sh = Number(String(a.share || x.share || '').replace('%', '')) / 100;
+      if (!price || !fee || !sh) return { ok: false, price: price, fee: fee, share: sh };
+      return { ok: true, amt: price * fee * sh, price: price, fee: fee, share: sh };
+    }
+    var recognized = projs.filter(function (x) { var c = projAmt(x); return c.ok && /클로징|완료/.test(projSt(x)); });
+    var sum = recognized.reduce(function (a, x) { return a + projAmt(x).amt; }, 0);
+    var computable = projs.filter(function (x) { return projAmt(x).ok; }).length;
+    h += '<div class="dsec"><h3>인게이지먼트 진행률 <span class="sub2">기준 ' + lang(base) + '억 · 클로징·완료만 집계</span></h3>' +
       '<div class="progwrap"><div class="progbar"><i style="width:' + Math.min(100, base ? Math.round(sum / base * 100) : 0) + '%"></i></div>' +
       '<div class="progtxt">' + lang(base) + '억 중 <b>' + (sum ? nf.format(Math.round(sum)) + '억' : '미확보') + '</b> = ' +
-      (sum ? Math.round(sum / base * 100) + '%' : '0%') + ' · 금액 확보 ' + got + '/' + calc.length + '건</div></div>' +
-      '<p class="kv-note">예상 인식 금액 = 예상 거래가 × 수수료율 × 지분입니다. <b>수수료율(fee_rate)이 18건 모두 비어 있어</b> 지금은 금액을 계산할 수 없습니다 — 추정해 채우지 않았습니다. ' +
-      '기본수수료 12.9억 클로징분을 분모로 쓸지는 확인 대기라 두 기준을 모두 볼 수 있게 두었습니다.</p>' +
+      (sum ? Math.round(sum / base * 100) + '%' : '0%') + ' · 금액 계산 가능 ' + computable + '/' + projs.length + '건 · 집계 ' + recognized.length + '건</div></div>' +
+      '<p class="kv-note">예상 인식 금액 = 예상 거래가 × 수수료율 × 지분. 수수료율이 비어 있는 건은 <b>금액 미확보</b>로 두고 추정하지 않습니다. 상태를 <b>클로징·완료</b>로 바꾸면 그 건이 진행률에 자동으로 들어옵니다.</p>' +
       '<div class="tools"><span class="cnt">분모</span>' +
       [['10', '10억 목표'], ['12.9', '12.9억(기본수수료 클로징분)']].map(function (b) {
         return '<button class="chip' + (String(base) === b[0] ? ' on' : '') + '" type="button" data-progbase="' + b[0] + '">' + b[1] + '</button>';
       }).join('') + '</div>' +
-      '<div class="lst">' + calc.slice(0, 18).map(function (c) {
-        return '<div class="li stripe"><div class="c-nm"><b>' + esc(c.x.deal) + ' <span class="pst">(' + esc(c.x.status || '상태 미기재') + ')</span></b>' +
-          '<span class="sub">매도인 ' + esc(c.x.seller || '미기재') + ' · 자문사 ' + esc(c.x.consortium || '미기재') + '</span></div>' +
-          '<div class="c-num"><span class="k">지분</span>' + (c.x.share || '미확보') + '<span class="k">수수료율</span>' + (c.x.fee_rate || '미확보') + '</div>' +
-          '<div class="c-st"><span class="k">예상 인식</span>' + (c.ok ? nf.format(Math.round(c.amt)) + '억' : '<span class="badge b-priv">금액 미확보</span>') + '</div>' +
-          '</div>';
+      '<div class="lst">' + projs.map(function (x) {
+        var st = projSt(x), c = projAmt(x), open = isOpen('proj', x.deal);
+        return '<div class="liwrap' + (open ? ' open' : '') + '" id="w-proj-' + esc(x.deal) + '">' +
+          '<div class="li stripe" data-kind="proj" data-id="' + esc(x.deal) + '">' +
+          '<div class="c-nm"><b>' + esc(x.deal) + ' <span class="pst">(' + esc(st) + ')</span></b>' +
+          '<span class="sub">매도인 ' + esc(x.seller || '미기재') + ' · 자문사 ' + esc(x.consortium || '미기재') + '</span></div>' +
+          '<div class="c-num"><span class="k">지분</span>' + esc(x.share || '미확보') + '<span class="k">수수료율</span>' + esc(x.fee_rate || '미확보') + '</div>' +
+          '<div class="c-st"><span class="k">인식 예상</span>' + (c.ok ? nf.format(Math.round(c.amt)) + '억' : '<span class="badge b-priv">금액 미확보</span>') + '</div>' +
+          '<div class="c-pin"><span class="chev">' + (open ? '닫기' : '상세') + '</span></div></div>' +
+          (open ? '<div class="detail">' + projDetailHTML(x) + '</div>' : '') + '</div>';
       }).join('') + '</div></div>';
 
     var mainItems = live.filter(function (p) { return p.main; });
@@ -1675,6 +1708,29 @@
         save();
         planHist({ at: nowStr(), d: todayStr(), what: id, from: prev, to: JSON.stringify(ST.planAmt[id]), kind: '금액' });
         planView();
+      });
+    });
+    document.querySelectorAll('[data-projst]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var v = String(b.getAttribute('data-projst')).split('|');
+        var from = (ST.projSt || {})[v[0]] || '';
+        ST.projSt = ST.projSt || {}; ST.projSt[v[0]] = v[1]; save();
+        ST.projHist = ST.projHist || [];
+        ST.projHist.push({ at: nowStr(), d: todayStr(), deal: v[0], kind: '상태', from: from, to: v[1] });
+        save(); planView();
+      });
+    });
+    document.querySelectorAll('[data-projamt]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var k = b.getAttribute('data-projamt');
+        var box = document.getElementById('w-proj-' + k);
+        function v(sel) { var e = box ? box.querySelector(sel) : null; return e ? String(e.value || '').trim() : ''; }
+        var prev = JSON.stringify((ST.projAmt || {})[k] || {});
+        ST.projAmt = ST.projAmt || {};
+        ST.projAmt[k] = { price: v('.pj-p'), fee: v('.pj-f'), share: v('.pj-s'), at: nowStr(), d: todayStr() };
+        ST.projHist = ST.projHist || [];
+        ST.projHist.push({ at: nowStr(), d: todayStr(), deal: k, kind: '금액', from: prev, to: JSON.stringify(ST.projAmt[k]) });
+        save(); planView();
       });
     });
     document.querySelectorAll('[data-progbase]').forEach(function (b) {
