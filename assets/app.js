@@ -2171,7 +2171,7 @@
 
     h += '<div class="dcols"><div class="dcol">';
     h += '<div class="dsec"><h3>① 기본</h3><dl class="kv">' +
-      '<dt>용도</dt><dd>' + secTag(p.sec) + '</dd>' +
+      '<dt>용도</dt><dd>' + secTag(p.sec) + (p.form ? ' <span class="badge b-hold">' + esc(p.form) + '</span>' : '') + '</dd>' +
       '<dt>권역</dt><dd>' + esc(p.zone || '-') + '</dd>' +
       '<dt>위치</dt><dd>' + esc(p.where || p.region || '-') + '</dd>' +
       '<dt>운용사(매도인 측)</dt><dd>' + ownLink(p.owner) + '</dd>' +
