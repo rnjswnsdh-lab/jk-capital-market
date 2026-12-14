@@ -421,54 +421,13 @@
     return h;
   }
 
+  /* ── 개략설계 — 딜브릿지(DealBridge) 개략설계 화면을 그대로 탭 안에 붙입니다 (2026-12-15)
+     딜브릿지의 개략설계 모듈(NAI_MASS · mass_study.js)을 같은 화면·같은 버튼으로 인라인 마운트합니다.
+     CM 만 있던 '입력 요약 표 · 매스 KPI 카드 · 값 직접 넣기 · 단계 버튼'은 걷어냈습니다 —
+     입력·3D 매스·층별/지표/주차 표·사업수지·밸류에이션으로 가는 버튼은 모두 원본 모듈이 그립니다. */
   function massHTML(p, a) {
-    var seed = seedOf(p, a);
-    var c = calcOf(p, a), d = c && c.d;
-    var s = seed.site, L = seed.limit;
-    var h = '<div class="anacard"><h4>개략설계 입력 <span>물건에서 온 값</span></h4><table class="anat"><thead><tr><th>항목</th><th>값</th><th>출처</th><th>등급</th></tr></thead><tbody>';
-    h += '<tr><th>대지면적</th><td>' + (s.m2 > 0 ? '<b>' + n1(s.py) + '평</b> (' + nf(s.m2) + '㎡)' : '<span class="mut">미입력</span>') + '</td><td class="srcq">' + esc(s.src || '물건 시트에 대지면적 없음') + '</td><td>' + gbadge(s.grade) + '</td></tr>';
-    if (s.note) h += '<tr><th></th><td colspan="3" class="anawarn">' + esc(s.note) + '</td></tr>';
-    h += '<tr><th>용도지역</th><td>' + (L.zoneName ? esc(L.zoneName) : '<span class="mut">미입력</span>') + '</td><td class="srcq">' + esc(L.src || '') + '</td><td>' + gbadge(L.grade) + '</td></tr>';
-    h += '<tr><th>용적률 / 건폐율</th><td>' + (L.far > 0 ? n1(L.far) + '% / ' + (L.bcr > 0 ? n1(L.bcr) + '%' : '미입력') : '<span class="mut">미입력</span>') + '</td><td class="srcq">' + esc(L.src || '') + '</td><td>' + gbadge(L.grade) + '</td></tr>';
-    h += '<tr><th>개발유형</th><td>' + esc(seed.useLabel) + '</td><td class="srcq">물건 용도</td><td>' + gbadge('확정') + '</td></tr>';
-    h += '<tr><th>지하층수</th><td><span class="mut">미입력</span></td><td class="srcq">물건 시트에 지하층수 없음 — 개략설계에서 입력</td><td>' + gbadge('미입력') + '</td></tr>';
-    h += '</tbody></table></div>';
-
-    if (d) {
-      h += '<div class="anacard"><h4>매스 산출 <span>대지 × 용적률 × 지하계수</span></h4><div class="anakpis">' +
-        [['지상 연면적', n1(d.aboveGfa / PY) + '평', nf(d.aboveGfa) + '㎡'],
-         ['지하 포함', n1(d.totalGfa / PY) + '평', d.basement > 0 ? nf(d.totalGfa) + '㎡' : '지하층 미입력'],
-         ['건축면적', n1(d.buildM2 / PY) + '평', '건폐율 ' + n1(d.bcr) + '%'],
-         ['지상 층수', d.aboveFloors + '층', '층고 ' + n1(d.fh) + 'm'],
-         ['전용면적(추정)', n1(d.effArea / PY) + '평', '전용률 ' + n1(d.eff) + '%'],
-         [seed.use === 'hotel' ? '객실 수' : '법정 주차', seed.use === 'hotel' ? (d.rooms ? nf(d.rooms) + '실' : '미산출') : n1(d.parkSlots) + '대', seed.use === 'hotel' ? '성급 프리셋 면적' : '서울시 조례 기준']]
-          .map(function (k) { return '<div><span>' + esc(k[0]) + '</span><b>' + esc(k[1]) + '</b><i>' + esc(k[2]) + '</i></div>'; }).join('') +
-        '</div><p class="ananote">개략설계와 같은 엔진으로 이 화면에서 바로 계산한 값입니다. 지하층수를 넣지 않아 지하 연면적·공사비는 지상 기준입니다.</p></div>';
-    } else {
-      h += '<div class="anacard"><h4>매스 산출</h4><p class="anawarn">' +
-        (c && c.missing && c.missing.length ? c.missing.join('·') + '이(가) 없어 매스를 산출하지 않았습니다.' : '대지면적이 시트에 없어 매스를 산출하지 않았습니다.') +
-        ' 개략설계 화면에서 대지면적·용도지역을 넣으면 그 값으로 사업수지·밸류에이션까지 이어집니다.</p></div>';
-    }
-
-    /* 시트에 없는 값만 여기서 직접 넣습니다 — 넣은 값은 '직접 입력' 등급으로 표시하고 물건별로 저장합니다. */
-    var zopts = ((window.NAI_MASS && window.NAI_MASS.zones) || []).filter(function (z) { return z.k !== 'sheet'; });
-    h += '<div class="anacard"><h4>값 직접 넣기 <span>시트에 없는 값만</span></h4><div class="anactl">' +
-      '<label>대지면적(평) <input type="number" step="0.01" min="0" id="anaSite-' + esc(p.id) + '" value="' + (s.py > 0 ? n2(s.py) : '') + '"></label>' +
-      '<label>용도지역 <select id="anaZone-' + esc(p.id) + '"><option value="">선택 안 함</option>' +
-        zopts.map(function (z) {
-          return '<option value="' + esc(z.k) + '"' + (L.zone === z.k ? ' selected' : '') + '>' + esc(z.n) + (z.far ? ' · ' + z.far + '%/' + z.bcr + '%' : '') + '</option>';
-        }).join('') + '</select></label>' +
-      '<label>용적률(%) <input type="number" step="0.1" min="0" id="anaFar-' + esc(p.id) + '" value="' + (L.far > 0 ? n1(L.far) : '') + '"></label>' +
-      '<label>건폐율(%) <input type="number" step="0.1" min="0" id="anaBcr-' + esc(p.id) + '" value="' + (L.bcr > 0 ? n1(L.bcr) : '') + '"></label>' +
-      '<button type="button" class="btn sm apply" data-anaact="apply">적용</button></div>' +
-      '<p class="ananote">여기서 넣은 값만 <b>직접 입력</b> 등급으로 표시되고 이 브라우저에 물건별로 남습니다. 용도지역을 고르면 법정 상한이 채워지고, 용적률·건폐율을 고쳐 넣으면 그 값이 기준입니다. 시트 값은 고치지 않습니다.</p></div>';
-
-    h += '<div class="anaacts">' +
-      '<button type="button" class="btn sm" data-anaact="mass">🧱 개략설계 열기</button>' +
-      '<button type="button" class="btn sm' + (d ? '' : ' off') + '" data-anaact="case"' + (d ? '' : ' disabled') + '>📊 사업수지 (IRR·역산 매입가)</button>' +
-      '<button type="button" class="btn sm" data-anaact="val">📊 밸류에이션 →</button>' +
-      '<button type="button" class="btn sm" data-anaact="doc">📄 자료 만들기 (티저·IM)</button></div>';
-    return h;
+    return '<div class="anacard massmount"><div id="massInline" data-massfor="' + esc(p.id) + '">' +
+      '<p class="ananote">개략설계 화면을 불러오는 중입니다…</p></div></div>';
   }
 
   function valHTML(p, a) {
@@ -501,6 +460,11 @@
     window.naiMap.state.index[asset.id] = asset;
     try { window.NAI_MASS.open(asset); } catch (e) { window.naiToast('개략설계를 열지 못했습니다.', true); return; }
     /* 물건에서 온 값으로 다시 맞춥니다 — 이 화면이 보여 준 값과 화면 안 값이 같아야 합니다. */
+    seedModule(asset, seed);
+  }
+  /* 모듈 입력을 CM 물건 값으로 맞춥니다 — 오버레이로 열든 탭 안에 붙이든 같은 값을 씁니다. */
+  function seedModule(asset, seed) {
+    if (!window.NAI_MASS) return;
     var inp = window.NAI_MASS.state.inp;
     if (inp && seed) {
       if (seed.inp.siteM2 > 0) inp.siteM2 = seed.inp.siteM2;
@@ -513,6 +477,28 @@
       inp._assetId = asset.id;
       try { window.NAI_MASS.render(); } catch (e) { /* noop */ }
     }
+  }
+  /* 탭 안에 개략설계 화면을 붙입니다 — 딜비릿지와 같은 모듈을 그대로 마운트합니다. */
+  function mountMassInline(p, a) {
+    var host = document.getElementById('massInline');
+    if (!host || !p) return;
+    if (host.getAttribute('data-massfor') !== String(p.id)) return;
+    if (host.getAttribute('data-mounted') === '1') return;
+    if (!window.NAI_MASS || !window.NAI_MASS.openInline) {
+      host.innerHTML = '<p class="anawarn">개략설계 모듈을 불러오지 못했습니다 — 새로 고침해 주십시오.</p>';
+      return;
+    }
+    host.setAttribute('data-mounted', '1');
+    var asset = assetFor(p, a), seed = seedOf(p, a);
+    window.naiMap.state.selectedId = asset.id;
+    window.naiMap.state.index[asset.id] = asset;
+    var el = null;
+    try { el = window.NAI_MASS.openInline(host, asset); } catch (e) { el = null; }
+    if (!el) {
+      host.innerHTML = '<p class="anawarn">개략설계 화면을 열지 못했습니다 — 새로 고침해 주십시오.</p>';
+      return;
+    }
+    seedModule(asset, seed);
   }
 
   /* ─────────────── 6-0. 사업수지 화면을 이 화면 기준으로 맞추기 ───────────────
@@ -673,6 +659,8 @@
       vh.setAttribute('data-vmounted', '1');
       try { openVal(p, a); } catch (e) { /* noop */ }
     }
+    /* 개략설계 탭 — 딜비릿지 화면을 그 자리에 붙입니다 */
+    if (root.querySelector('#massInline')) { try { mountMassInline(p, a); } catch (e) { /* noop */ } }
   }
   /* 탭 전울은 app.js 가 합니다 — 같은 물건 상세의 탭 바를 직접 눌러 줍니다. */
   function showTabFor(p, tab) {
@@ -707,6 +695,16 @@
       new MutationObserver(ensureSoon).observe(document.body, { childList: true, subtree: true });
     } catch (e) { /* noop */ }
   }
+
+  /* 자료 만들기 — 개략설계 탭에서 빼고 물건 상세 아래 줄(지도에서 보기 옆)로 옮겼습니다(2026-12-15).
+     어느 화면에서든 [data-doc] 버튼 하나로 열립니다. */
+  document.addEventListener('click', function (e) {
+    var b = e.target && e.target.closest ? e.target.closest('[data-doc]') : null;
+    if (!b) return;
+    e.preventDefault(); e.stopPropagation();
+    var p = propById(b.getAttribute('data-doc'));
+    if (p) { try { openDoc(p); } catch (x) { /* noop */ } }
+  }, true);
 
   /* ─────────────── 7. 공개 API ─────────────── */
   var API = {

@@ -3039,6 +3039,7 @@
 
     h += '<div class="dacts"><button class="btn sm" type="button" data-kind="asset" data-id="' + esc(p.id) + '" data-mapto="' + esc(p.id) + '">지도에서 보기</button>' +
       ownKeys(p.owner).length ? '<button class="btn sm" type="button" data-kind="owner" data-id="' + esc(ownKeys(p.owner)[0]) + '">운용사 카드 열기</button>' : '' +
+      '<button class="btn sm" type="button" data-doc="' + esc(p.id) + '">📄 자료 만들기 (티저·IM)</button>' +
       '<button class="btn sm" type="button" data-close2="asset|' + esc(p.id) + '">닫기</button></div>';
     return h;
   }

@@ -483,10 +483,8 @@
   }
 
   /* ─────────────────────────── 5. 화면 — 껍데기 ─────────────────────────── */
-  function overlay() {
-    var el = $('#massStudyRoot');
-    if (el) return el;
-    el = document.createElement('div');
+  function buildShell() {
+    var el = document.createElement('div');
     el.id = 'massStudyRoot';
     el.className = 'ms-overlay hidden';
     el.setAttribute('role', 'dialog');
@@ -512,12 +510,26 @@
       '  </div>',
       '</div>'
     ].join('\n');
+    return el;
+  }
+  function overlay() {
+    var el = $('#massStudyRoot');
+    /* 탭 안에 붙어 있던 인라인 화면은 오버레이로 다시 씁니다 — 자리를 옮겨 그립니다. */
+    if (el && el.classList.contains('inline')) {
+      try { el.parentNode.removeChild(el); } catch (e) { /* noop */ }
+      el = null;
+    }
+    if (el) return el;
+    el = buildShell();
     document.body.appendChild(el);
     el.addEventListener('click', function (e) { if (e.target === el) close(); });
     $('#msClose', el).addEventListener('click', close);
-    document.addEventListener('keydown', function (e) {
-      if (S.open && e.key === 'Escape' && !S.imgBusy) close();
-    });
+    if (!overlay.__esc) {
+      overlay.__esc = 1;
+      document.addEventListener('keydown', function (e) {
+        if (S.open && e.key === 'Escape' && !S.imgBusy) close();
+      });
+    }
     return el;
   }
 
@@ -2413,12 +2425,8 @@
     Array.prototype.forEach.call(list, function (b) { if (b.parentNode) b.parentNode.removeChild(b); });
   }
 
-  function open(asset) {
-    if (!canUse()) {
-      toast('개략 가설계는 사용 제한 권한에서 열립니다.', true);
-      return;
-    }
-    overlay();
+  /* 물건 값을 받아 계산 상태를 채웁니다 — 오버레이(open)와 인라인(openInline)이 같은 초기화를 씁니다. */
+  function prepare(asset) {
     loadStore();
     S.asset = asset || null;
     S.assetAreaM2 = 0;
@@ -2461,15 +2469,51 @@
     }
     if (!asset) S.assetAreaM2 = S.assetAreaM2 || 0;
     cam.yaw = S.yaw; cam.pitch = S.pitch; cam.zoom = S.zoom;
-    $('#msCtx').textContent = (asset && asset.name) ? txt(asset.name) : (S.inp.name || '자유 입력');
+    var ctxEl = $('#msCtx');
+    if (ctxEl) ctxEl.textContent = (asset && asset.name) ? txt(asset.name) : (S.inp.name || '자유 입력');
+  }
+
+  function open(asset) {
+    if (!canUse()) {
+      toast('개략 가설계는 사용 제한 권한에서 열립니다.', true);
+      return;
+    }
+    overlay();
+    prepare(asset);
     $('#massStudyRoot').classList.remove('hidden');
     document.body.classList.add('ms-body-lock');
     S.open = true;
     render();
   }
 
+  /* ── 인라인 열기 — 물건 상세 탭 안에 같은 개략설계 화면을 그대로 붙입니다 (2026-12-15)
+     껍데기(ms-shell) · 입력 패널 · 3D 매스 · 지표 표 · 아래 버튼 모두 오버레이와 같은 것을 씁니다.
+     다른 점은 위치(탭 안)와 닫기(×)를 숨기는 것뿐입니다. */
+  function openInline(host, asset) {
+    if (!host) return null;
+    if (!canUse()) { toast('개략 가설계는 사용 제한 권한에서 열립니다.', true); return null; }
+    var el = $('#massStudyRoot');
+    if (el && el.parentNode && !host.contains(el)) {
+      try { el.parentNode.removeChild(el); } catch (e) { /* noop */ }
+      el = null;
+    }
+    if (!el) {
+      el = buildShell();
+      el.classList.add('inline');
+    }
+    if (el.parentNode !== host) host.appendChild(el);
+    prepare(asset);
+    el.classList.remove('hidden');
+    document.body.classList.remove('ms-body-lock');
+    S.open = true;
+    render();
+    return el;
+  }
+
   function close() {
     var el = $('#massStudyRoot');
+    /* 인라인(물건 상세 탭)은 닫아도 화면을 비우지 않습니다 — 탭은 그대로 있고 화면을 유지합니다. */
+    if (el && el.classList.contains('inline')) return;
     if (el) el.classList.add('hidden');
     document.body.classList.remove('ms-body-lock');
     S.open = false;
@@ -2585,6 +2629,7 @@
   /* ─────────────────────────── 17. 공개 API ─────────────────────────── */
   window.NAI_MASS = {
     open: open,
+    openInline: openInline,
     openForAsset: open,
     close: close,
     calc: calc,
