@@ -178,6 +178,19 @@ window.JKMap = (function () {
     });
     st.ready = true;
     st.err = '';
+    /* 창 크기·모바일 주소창 변화로 컨테이너가 바뀌면 다시 배치합니다. */
+    if (typeof ResizeObserver !== 'undefined' && !el.__ro) {
+      var last = el.clientWidth + 'x' + el.clientHeight;
+      try {
+        el.__ro = new ResizeObserver(function () {
+          var now = el.clientWidth + 'x' + el.clientHeight;
+          if (now === last) return;
+          last = now;
+          try { st.map.relayout(); } catch (e) {}
+        });
+        el.__ro.observe(el);
+      } catch (e) { el.__ro = null; }
+    }
   }
 
   function failBox(el, why) {
