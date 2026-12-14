@@ -67,7 +67,13 @@ BRAND_REPL = [
     ('딜브릿지', '통합'),
     ('dealbridge', 'market'),
     ('OAAB_MKT_DASH', 'JKCM_MKT_DASH'),
+    # 원본이 읽는 리포트 전역 이름도 이 저장소 이름으로 바꿉니다(assets/market/market_report_2026q3.js 가
+    # JKCM_MARKET_REPORT_2026Q3 를 정의). 이 매핑이 빠지면 동기화 뒤 시장분석 리포트 구간이 빈 화면이 됩니다.
+    ('OAAB_MARKET_REPORT_2026Q3', 'JKCM_MARKET_REPORT_2026Q3'),
 ]
+
+# 생성 파일이 읽어도 되는 전역(window.X) — 이 저장소가 app.html 에서 실제로 싣는 이름만.
+ALLOWED_GLOBALS = {'JKCM_MKT_DASH', 'JKCM_MARKET_REPORT_2026Q3', 'MarketAnalytics'}
 
 
 def scrub(text):
@@ -291,6 +297,12 @@ def main():
             ' — 원본 shell.js 쪽 구조가 바뀌었습니다. 모듈 어댑터를 함께 고쳐야 합니다.')
 
     data_meta = verify_data(files['market_dash_2026q3.js'])
+
+    # 원본이 새 전역을 읽기 시작하면 여기서 멈춥니다(치환 목록을 같이 고쳐야 한다는 뜻).
+    stray = sorted(set(re.findall(r'window\.([A-Za-z_$][\w$]*)', scrub(js_block))) - ALLOWED_GLOBALS)
+    if stray:
+        die('옮긴 시장분석 코드가 이 저장소에 없는 전역을 읽습니다: ' + ', '.join(stray) +
+            ' — scripts/sync_market.py 의 BRAND_REPL·ALLOWED_GLOBALS 를 함께 고쳐야 합니다.')
 
     meta = {'ref': a.ref, 'commit': commit,
             'generatedAt': datetime.now(timezone.utc).astimezone().strftime('%Y-%m-%d %H:%M:%S %z')}

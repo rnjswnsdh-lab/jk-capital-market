@@ -5,7 +5,7 @@
   "source": {
     "repo": "rnjswnsdh-lab/Jk-asset--map",
     "ref": "main",
-    "commit": "9520d473bd5ae1e6a1047e7fcc164ccc386a824c",
+    "commit": "b6bc51d921805bbf17fbe5989771a594281f2901",
     "mode": "github:rnjswnsdh-lab/Jk-asset--map@main",
     "files": [
       "shell.js#MK-MODULE:BEGIN",
@@ -13,7 +13,7 @@
       "market_dash_2026q3.js"
     ]
   },
-  "generatedAt": "2026-12-14 03:39:29 +0000",
+  "generatedAt": "2026-12-15 08:00:07 +0900",
   "data": {
     "sectors": 6,
     "series": 12,
@@ -22,12 +22,12 @@
   },
   "files": {
     "market-analytics.js": {
-      "sha256": "c154ae2037a1df82c8851e30f836f0aa2db04cf2d68f5aaa3bff8a09552db18b",
-      "bytes": 17805
+      "sha256": "bfc7e14094072c6054c4080060803bf96244359a205ffc045a7a53c919ec765b",
+      "bytes": 17800
     },
     "market-analytics.css": {
-      "sha256": "fef9e27ea09cc325099d9d888843e105da06e11736c80e2574d50a91d86a658d",
-      "bytes": 8507
+      "sha256": "b1ef392f73864974fa559ec9db03f555f8235d9851abaa85201dd8c47b9d57ad",
+      "bytes": 8502
     },
     "market_dash_2026q3.js": {
       "sha256": "ada21f5584a285faf4a0ba5c1487757b64688c291e3d077d51fdc75ee7c5d6e5",
@@ -36,11 +36,10 @@
   },
   "checks": {
     "restrictedCompKeys": "pass (화이트리스트: addr,built,date,extra,grade,name,ppp,price,py,region,sector,sqm,src,status,sub,url)",
-    "forbiddenTerms": "pass (사내 식별 표기 검사)",
+    "forbiddenTerms": "pass (NAI Korea,NAI 내부,NAI 3Q,NAIKOREA,naikorea)",
     "externalCalls": [
       "esc",
       "pageHead"
     ]
-  },
-  "notes": "브랜드 표기는 생성 단계에서 중립 표기로 바꿉니다(스크립트 참고)."
+  }
 }
