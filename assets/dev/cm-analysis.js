@@ -1,0 +1,642 @@
+/* =============================================================================
+   JK 캐피탈마켓 — 물건 분석 어댑터 (cm-analysis.js)
+   -----------------------------------------------------------------------------
+   개략설계(mass_study.js) · 사업수지(devcase.js) · 밸류에이션(valuation.js·valsec.js)을
+   이 화면 구조(해시 라우팅 · 물건 상세 세로 펼침)에 그대로 붙입니다.
+   계산 엔진·공식·등급 규칙은 원본 모듈을 고치지 않고 그대로 씁니다.
+   이 파일이 하는 일은 다섯 가지뿐입니다.
+     ① 모듈이 기대하는 실행 환경(설정·권한·토스트·화면 전환)을 이 화면에 맞춰 줍니다.
+     ② 물건 시트 값(대지면적·용도지역·법정 상한·개발유형)을 모듈 입력으로 옮기고,
+        각 값의 근거 등급(확정/산출/추정/미입력)을 함께 들고 다닙니다.
+     ③ 시장값은 이 화면의 시장분석 원본(JKCM_MKT_DASH — 준오님 자료)에서만 가져옵니다.
+     ④ 물건 상세의 분석 탭(시장분석·임차인 분석·권리 분석·개략설계·밸류에이션) 본문을 그립니다.
+     ⑤ 개략설계 → 사업수지 → 밸류에이션을 같은 값으로 잇습니다.
+   값이 없는 칸은 0이나 임의 기본값으로 채우지 않고 '미입력'으로 남깁니다.
+   ========================================================================== */
+(function () {
+  'use strict';
+
+  var PY = 3.305785;              /* 1평 = 3.305785㎡ */
+
+  /* ─────────────── 1. 모듈 실행 환경 ─────────────── */
+  window.NAI_MAP_CONFIG = window.NAI_MAP_CONFIG || {};
+  window.NAI_MAP_CONFIG.STORAGE_PREFIX = 'jkcm';
+  window.NAI_MAP_CONFIG.SYNC_URL = '';
+
+  /* 시장값 원본 — 이 화면의 시장분석 데이터와 같은 파일입니다. */
+  if (!window.OAAB_MKT_DASH && window.JKCM_MKT_DASH) window.OAAB_MKT_DASH = window.JKCM_MKT_DASH;
+
+  window.naiMap = window.naiMap || {};
+  window.naiMap.canView = function () { return true; };   /* 개인 데스크 — 전 화면 열람 */
+  window.naiMap.role = function () { return 'admin'; };
+  window.naiMap.state = window.naiMap.state || { role: 'admin', selectedId: '', index: {} };
+  window.naiMap.state.role = 'admin';
+
+  window.naiToast = function (msg, isErr) {
+    var el = document.getElementById('cmToast');
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'cmToast';
+      el.className = 'cm-toast';
+      document.body.appendChild(el);
+    }
+    el.textContent = String(msg || '');
+    el.className = 'cm-toast on' + (isErr ? ' err' : '');
+    clearTimeout(el._t);
+    el._t = setTimeout(function () { el.className = 'cm-toast'; }, 3400);
+  };
+
+  /* 화면 전환 — 밸류에이션은 물건 상세의 '밸류에이션' 탭입니다. */
+  window.naiShowView = function (view) {
+    if (view === 'valuation' && window.JKCM_ANALYSIS && window.JKCM_ANALYSIS.showTab) {
+      try { window.JKCM_ANALYSIS.showTab('val'); } catch (e) { /* noop */ }
+    }
+  };
+
+  /* ─────────────── 2. 표시 유틸 ─────────────── */
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  }
+  function nf(v) { return (v === null || v === undefined || !isFinite(v)) ? '—' : Math.round(v).toLocaleString('ko-KR'); }
+  function n1(v) { return (v === null || v === undefined || !isFinite(v)) ? '—' : (Math.round(v * 10) / 10).toLocaleString('ko-KR', { maximumFractionDigits: 1 }); }
+  function n2(v) { return (v === null || v === undefined || !isFinite(v)) ? '—' : (Math.round(v * 100) / 100).toLocaleString('ko-KR', { maximumFractionDigits: 2 }); }
+  /* '3만6,022' · '1,235' · '9만6,050' 같은 한국식 표기를 숫자로 */
+  function knum(s) {
+    var t = String(s == null ? '' : s).replace(/\s+/g, '').replace(/,/g, '');
+    var m = t.match(/^(\d+(?:\.\d+)?)만(\d+(?:\.\d+)?)?$/);
+    if (m) return Number(m[1]) * 10000 + (m[2] ? Number(m[2]) : 0);
+    m = t.match(/^(\d+(?:\.\d+)?)$/);
+    return m ? Number(m[1]) : 0;
+  }
+  function m2Of(txt) {
+    var m = String(txt == null ? '' : txt).match(/([\d,\.]+(?:\s*만\s*[\d,\.]+)?)\s*㎡/);
+    return m ? knum(m[1].replace(/\s+/g, '')) : 0;
+  }
+  function pyOf(txt) {
+    var m = String(txt == null ? '' : txt).match(/([\d,\.]+(?:\s*만\s*[\d,\.]+)?)\s*평/);
+    return m ? knum(m[1].replace(/\s+/g, '')) : 0;
+  }
+  function gradeCls(g) {
+    var s = String(g || '');
+    if (/^확정/.test(s)) return 'g-conf';
+    if (/^실측/.test(s)) return 'g-meas';
+    if (/^산출/.test(s)) return 'g-calc';
+    if (/^추정/.test(s)) return 'g-est';
+    return 'g-none';
+  }
+  function gbadge(g) { return '<span class="g ' + gradeCls(g) + '">' + esc(g || '미입력') + '</span>'; }
+
+  /* ─────────────── 3. 물건 → 분석 입력 ─────────────── */
+  /* 물건 시트에 없는 값을 이 화면에서 직접 넣을 때만 쓰는 저장본(물건별).
+     시트 값을 덮어쓰지 않고, 넣은 값에는 '직접 입력' 등급을 붙입니다. */
+  var OVER_KEY = 'jkcm:ana:input';
+  var OVER = {};
+  function overLoad() { try { OVER = JSON.parse(localStorage.getItem(OVER_KEY) || '{}') || {}; } catch (e) { OVER = {}; } }
+  function overSave() { try { localStorage.setItem(OVER_KEY, JSON.stringify(OVER)); } catch (e) { /* noop */ } }
+  function overOf(id) { return OVER[id] || (OVER[id] = {}); }
+  overLoad();
+
+  function factsOf(a) {
+    var o = {};
+    ((a && a.facts) || []).forEach(function (f) { o[String(f.l || '')] = String(f.v || ''); });
+    return o;
+  }
+  function sectorKey(p) {
+    var s = String((p && p.sec) || '');
+    if (/호텔/.test(s)) return 'hotel';
+    if (/물류/.test(s)) return 'logistics';
+    if (/데이터센터|DC/.test(s)) return 'dc';
+    if (/리테일|상가/.test(s)) return 'retail';
+    if (/골프/.test(s)) return 'golf';
+    return 'office';
+  }
+  function useOf(p) {
+    var k = sectorKey(p);
+    if (k === 'dc') return 'dc';
+    if (k === 'retail') return 'retail';
+    if (k === 'hotel') return 'hotel';
+    if (k === 'logistics') return 'logistics';
+    if (/주거|공동주택|아파트/.test(String((p && p.name) || '') + ' ' + ((p && p.size) || ''))) return 'mixed';
+    return 'office';
+  }
+  var USE_LABEL = { office: '오피스', hotel: '호텔', logistics: '물류센터', dc: '데이터센터', retail: '리테일', mixed: '주거복합' };
+  /* valuation.js 가 쓰는 섹터 이름 */
+  function valSector(p) {
+    var k = sectorKey(p);
+    return k === 'dc' ? 'datacenter' : (k === 'golf' ? 'office' : k);
+  }
+  function isDevSite(p) {
+    var s = String((p && p.form) || '') + ' ' + String((p && p.name) || '') + ' ' + String((p && p.size) || '');
+    return /개발\s*부지|개발부지|토지|나대지|신축|공사 중|공사중/.test(s);
+  }
+  /* 용도지역 문자열 → 개략설계 법정 상한 프리셋 키 */
+  var ZONE_MAP = [
+    [/중심상업/, 'ctr_com'], [/일반상업/, 'gen_com'], [/근린상업/, 'neu_com'], [/유통상업/, 'dist_com'],
+    [/준주거/, 'quasi_res'], [/준공업/, 'jun_ind'], [/제3종/, 'r3'], [/2종|제2종/, 'r2'], [/제1종/, 'r1'], [/자연녹지/, 'nat_green']
+  ];
+  function zoneKey(txt) {
+    var s = String(txt || '');
+    for (var i = 0; i < ZONE_MAP.length; i++) if (ZONE_MAP[i][0].test(s)) return ZONE_MAP[i][1];
+    return '';
+  }
+  function zonePreset(k) {
+    var zs = (window.NAI_MASS && window.NAI_MASS.zones) || [];
+    for (var i = 0; i < zs.length; i++) if (zs[i].k === k) return zs[i];
+    return null;
+  }
+
+  /* 대지면적 — 물건 시트에 있는 값만 씁니다.
+     ① 준오님이 직접 확인해 준 면적(areaSrc)이 있으면 그 값이 최신 정본
+     ② 없으면 facts 의 '대지면적'
+     ③ 둘 다 없으면 미입력 (연면적·전용면적을 대지로 쓰지 않습니다) */
+  function siteOf(p, a) {
+    var f = factsOf(a);
+    var out = { py: 0, m2: 0, src: '', grade: '미입력', note: '' };
+    var ov = (p && OVER[p.id]) || {};
+    if (ov.sitePy > 0) {
+      out.py = Math.round(ov.sitePy * 100) / 100; out.m2 = ov.sitePy * PY;
+      out.src = '직접 입력(이 화면)' + (ov.at ? ' · ' + ov.at : ''); out.grade = '직접 입력';
+      return out;
+    }
+    var sheetM2 = m2Of(f['대지면적']);
+    if (!sheetM2) {
+      var sm = String((p && p.size) || '').match(/대지\s*([\d,\.]+(?:\s*만\s*[\d,\.]+)?)\s*(평|㎡)/);
+      if (sm) { var v = knum(sm[1].replace(/\s+/g, '')); sheetM2 = (sm[2] === '㎡') ? v : v * PY; }
+    }
+    var userPy = (p && p.areaSrc && p.area && isDevSite(p)) ? Number(p.area) : 0;
+    if (userPy > 0) {
+      out.py = Math.round(userPy * 100) / 100; out.m2 = userPy * PY;
+      out.src = String(p.areaSrc); out.grade = '확정';
+      if (sheetM2 > 0 && Math.abs(sheetM2 / PY - userPy) > 30) {
+        out.note = '시트 facts 대지면적 ' + nf(sheetM2) + '㎡(' + n1(sheetM2 / PY) + '평)과 차이 — 어느 쪽이 사업지인지 확인 필요';
+      }
+      return out;
+    }
+    if (sheetM2 > 0) {
+      out.m2 = Math.round(sheetM2 * 100) / 100; out.py = out.m2 / PY;
+      out.src = '시트 facts 대지면적'; out.grade = '확정';
+      var fGfa = m2Of(f['연면적']), propGfa = m2Of(p && p.size);
+      if (fGfa > 0 && propGfa > fGfa * 1.5) {
+        out.note = 'facts 연면적 ' + nf(fGfa) + '㎡는 물건 표기 연면적(' + nf(propGfa) + '㎡)의 일부 블록 기준입니다 — 블록 전체 대지면적은 시트에 없습니다';
+      }
+      return out;
+    }
+    return out;
+  }
+
+  /* 법정 상한 — 용도지역이 있으면 법령 프리셋, 없으면 시트에 적힌 법정 상한,
+     그것도 없으면 시트 연면적÷대지면적으로 '현황 용적률'을 산출해 씁니다(법정 상한 아님). */
+  function limitOf(p, a, site) {
+    var f = factsOf(a);
+    var ov = (p && OVER[p.id]) || {};
+    if (ov.zone) {
+      if (ov.zone === 'custom') {
+        return { far: Number(ov.far) || 0, bcr: Number(ov.bcr) || 0, zone: 'custom', zoneName: '직접 입력', src: '직접 입력(이 화면)', grade: '직접 입력', asOf: '' };
+      }
+      var zp = zonePreset(ov.zone);
+      if (zp) return { far: zp.far, bcr: zp.bcr, zone: zp.k, zoneName: zp.n, src: '직접 선택(이 화면) · 법정 상한 ' + zp.far + '%/' + zp.bcr + '%', grade: '직접 입력', asOf: '' };
+    }
+    var zt = [f['용도지역'], p && p.form, p && p.name, p && p.size].filter(Boolean).join(' ');
+    var zk = zoneKey(f['용도지역'] || zt);
+    if (zk) {
+      var z = zonePreset(zk);
+      if (z) return {
+        far: z.far, bcr: z.bcr, zone: zk, zoneName: z.n,
+        src: '국토계획법 시행령 §84·§85 법정 상한(조례·지구단위계획으로 더 낮을 수 있음)', grade: '확정', asOf: '2026'
+      };
+    }
+    var farl = [], ft = String(f['용적률'] || '');
+    ft.replace(/법정\s*([\d\.]+)\s*%/g, function (m, v) { farl.push(Number(v)); return m; });
+    var bcrl = [], bt = ft + ' ' + String(f['건폐율'] || '');
+    bt.replace(/법정\s*([\d\.]+)\s*%/g, function (m, v) { bcrl.push(Number(v)); return m; });
+    if (farl.length) return {
+      far: farl[0], bcr: (bcrl.length > 1 ? bcrl[1] : (bcrl.length ? bcrl[0] : 0)),
+      zone: 'sheet', zoneName: '시트 법정 상한(용도지역 미기재)',
+      src: '시트 facts 용적률·건폐율(법정 상한)', grade: '확정', asOf: ''
+    };
+    var curFar = 0, curBcr = 0;
+    ft.replace(/([\d\.]+)\s*%/g, function (m, v) { if (!curFar) curFar = Number(v); return m; });
+    if (!curFar && site && site.m2 > 0) {
+      var gfa = m2Of(f['연면적']) || m2Of(p && p.size);
+      if (gfa > 0) curFar = Math.round(gfa / site.m2 * 1000) / 10;
+    }
+    if (curFar > 0) return {
+      far: curFar, bcr: curBcr, zone: 'custom', zoneName: '현황 용적률(법정 상한 미확인)',
+      src: '산출 — 시트 연면적 ÷ 대지면적', grade: '산출', asOf: ''
+    };
+    return { far: 0, bcr: 0, zone: '', zoneName: '', src: '물건 시트에 용도지역·용적률 없음', grade: '미입력', asOf: '' };
+  }
+
+  /* 개략설계·사업수지에 넘길 입력. 값이 없으면 넣지 않습니다(임의 기본값 금지). */
+  function seedOf(p, a) {
+    var site = siteOf(p, a);
+    var lim = limitOf(p, a, site);
+    var use = useOf(p);
+    var u = (window.NAI_MASS && window.NAI_MASS.uses && window.NAI_MASS.uses[use]) || { eff: 65, fh: 4, tr: 0.62 };
+    var inp = {
+      use: use, unit: 'py',
+      siteM2: site.m2 > 0 ? site.m2 : 0,
+      zone: lim.zone || 'custom',
+      far: lim.far || 0, bcr: lim.bcr || 0,
+      basement: 0,                 /* 지하층수는 물건 시트에 없습니다 — 미입력(0) */
+      donation: 0,
+      eff: u.eff, fh: u.fh, tr: u.tr,
+      hotelGrade: hotelGradeOf(p, a),
+      _usePrev: use, _zonePrev: lim.zone || 'custom'
+    };
+    return { use: use, useLabel: USE_LABEL[use] || use, site: site, limit: lim, basement: 0, inp: inp };
+  }
+  function hotelGradeOf(p, a) {
+    var f = factsOf(a);
+    var m = String(f['성급'] || (p && p.size) || '').match(/([345])\s*성/);
+    return m ? m[1] : '4';
+  }
+  function calcOf(p, a) {
+    var seed = seedOf(p, a);
+    if (!window.NAI_MASS) return null;
+    /* 대지면적·용적률·건폐율이 모두 있어야 매스가 섭니다 (없는 값을 기본값으로 채우지 않음) */
+    if (!(seed.inp.siteM2 > 0) || !(seed.inp.far > 0) || !(seed.inp.bcr > 0)) {
+      var miss = [];
+      if (!(seed.inp.siteM2 > 0)) miss.push('대지면적');
+      if (!(seed.inp.far > 0)) miss.push('용적률');
+      if (!(seed.inp.bcr > 0)) miss.push('건폐율');
+      return { seed: seed, d: null, missing: miss };
+    }
+    try { return { seed: seed, d: window.NAI_MASS.calc(seed.inp), missing: [] }; } catch (e) { return { seed: seed, d: null, missing: ['계산 오류'] }; }
+  }
+
+  /* 모듈이 읽는 물건 모양 — 이 화면의 물건 값을 그대로 옮깁니다. */
+  function assetFor(p, a) {
+    var f = factsOf(a);
+    var site = siteOf(p, a);
+    var scale = [];
+    if (site.m2 > 0) scale.push('대지면적 ' + nf(site.m2) + '㎡(' + n1(site.py) + '평)');
+    if (p && p.size) scale.push(String(p.size));
+    else if (f['연면적']) scale.push('연면적 ' + f['연면적']);
+    var priceTxt = (p && p.value) ? (nf(p.value) + '억원') : '미공개';
+    return {
+      id: (p && p.id) || '',
+      name: (p && p.name) || '',
+      sector: valSector(p),
+      sub_type: [f['용도지역'], p && p.form].filter(Boolean).join(' '),
+      scale_info: scale.join(' / '),
+      price_info: priceTxt,
+      notes: [p && p.note, f['대지면적'], f['연면적']].filter(Boolean).join(' '),
+      facts: ((a && a.facts) || []).map(function (x) { return { label: x.l, value: x.v }; })
+    };
+  }
+
+  /* ─────────────── 4. 시장값 — 이 화면 시장분석 원본에서만 ─────────────── */
+  function dash() { return window.JKCM_MKT_DASH || window.OAAB_MKT_DASH || { sectors: {} }; }
+  function regionKey(p) {
+    var s = String((p && p.region) || '') + ' ' + String((p && p.where) || '') + ' ' + String((p && p.zone) || '');
+    if (/강남|서초|GBD/.test(s)) return 'GBD';
+    if (/여의도|영등포|YBD/.test(s)) return 'YBD';
+    if (/중구|종로|CBD/.test(s)) return 'CBD';
+    if (/판교|분당|성남|BBD/.test(s)) return 'BBD';
+    return '서울 전체';
+  }
+  function series(sec, key) {
+    var s = ((dash().sectors || {})[sec] || {});
+    var arr = s.series || [];
+    for (var i = 0; i < arr.length; i++) if (arr[i].key === key) return arr[i];
+    return null;
+  }
+  function latest(ser, keyName) {
+    if (!ser) return null;
+    var names = ser.keys || ser.labels || [];
+    var idx = 0;
+    if (keyName) { var j = names.indexOf(keyName); if (j >= 0) idx = j; }
+    var vals = (ser.values || [])[idx] || [];
+    for (var v = vals.length - 1; v >= 0; v--) {
+      if (vals[v] !== null && vals[v] !== undefined && isFinite(vals[v])) {
+        return { v: vals[v], at: names[v] || '', asOf: ser.asOf || '', unit: ser.unit || '', src: ser.src || '', grade: ser.grade || '확정(원본)', keyName: keyName || names[idx] || '' };
+      }
+    }
+    return null;
+  }
+  /* 물건 섹터·권역에 해당하는 최신 시장 지표 (없으면 빈 배열) */
+  function marketRows(p) {
+    var sec = sectorKey(p), rows = [];
+    if (sec === 'office') {
+      var rk = regionKey(p);
+      [['vac', '공실률', rk], ['rent', '평당 임대료', rk], ['cap', 'Cap rate', rk]].forEach(function (x) {
+        var L = latest(series('office', x[0]), x[2]);
+        if (L) rows.push({ k: x[1], v: x[0] === 'rent' ? nf(L.v * 1000) + '원/평·월' : n2(L.v) + '%', raw: L.v, at: L.at, asOf: L.asOf, src: L.src, grade: L.grade, region: x[2] });
+      });
+    } else if (sec === 'logistics') {
+      [['vac', '공실률', '상온'], ['rent', '평당 임대료', '상온'], ['cap', 'Cap rate', '수도권']].forEach(function (x) {
+        var L = latest(series('logistics', x[0]), x[2]);
+        if (L) rows.push({ k: x[1], v: x[0] === 'rent' ? n2(L.v) + '만원/평·월' : n2(L.v) + '%', raw: L.v, at: L.at, asOf: L.asOf, src: L.src, grade: L.grade, region: x[2] });
+      });
+    } else if (sec === 'hotel') {
+      [['occ', '객실이용률(OCC)'], ['adr', '평균객실료(ADR)']].forEach(function (x) {
+        var L = latest(series('hotel', x[0]));
+        if (L) rows.push({ k: x[1], v: x[0] === 'adr' ? nf(L.v) + '원' : n2(L.v) + '%', raw: L.v, at: L.at, asOf: L.asOf, src: L.src, grade: L.grade, region: '' });
+      });
+    }
+    return rows;
+  }
+  function compsOf(p, n) {
+    var s = ((dash().sectors || {})[sectorKey(p)] || {});
+    return (s.comps || []).slice().sort(function (x, y) { return String(y.date || '').localeCompare(String(x.date || '')); }).slice(0, n || 6);
+  }
+  function mktSrc(p) {
+    var r = marketRows(p)[0];
+    return r ? (r.src || '') : '';
+  }
+
+  /* ─────────────── 5. 탭 본문 ─────────────── */
+  var TABS = [['market', '시장분석'], ['tenant', '임차인 분석'], ['rights', '권리 분석'], ['mass', '개략설계'], ['val', '밸류에이션']];
+
+  function marketHTML(p, a) {
+    var rows = marketRows(p), comps = compsOf(p, 6);
+    var h = '<div class="anacard"><h4>시장 지표 <span>시장분석 탭과 같은 원본</span></h4>';
+    if (rows.length) {
+      h += '<table class="anat"><thead><tr><th>지표</th><th class="num">값</th><th>권역·기준</th><th>시점</th><th>등급</th></tr></thead><tbody>' +
+        rows.map(function (r) {
+          return '<tr><th>' + esc(r.k) + '</th><td class="num">' + esc(r.v) + '</td><td>' + esc(r.region || r.at) + '</td><td>' + esc(r.asOf || r.at) + '</td><td>' + gbadge(r.grade) + '</td></tr>';
+        }).join('') + '</tbody></table>';
+      h += '<p class="ananote">출처 ' + esc(rows[0].src || '시장분석 원본') + ' · 기준 ' + esc(rows[0].asOf || '') + '</p>';
+    } else {
+      h += '<p class="ananote">이 섹터는 시계열(임대료·공실률·Cap) 원본이 없습니다 — 추정으로 채우지 않았습니다. 아래 거래사례로 봅니다.</p>';
+    }
+    h += '</div>';
+    h += '<div class="anacard"><h4>최근 거래사례 <span>' + esc((USE_LABEL[sectorKey(p)] || '')) + '</span></h4>';
+    if (comps.length) {
+      h += '<table class="anat"><thead><tr><th>물건</th><th class="num">연면적(평)</th><th class="num">금액(억)</th><th class="num">평당(만)</th><th>시점</th><th>출처</th></tr></thead><tbody>' +
+        comps.map(function (c) {
+          return '<tr><th>' + esc(c.name || '-') + '</th><td class="num">' + (c.py ? nf(c.py) : '—') + '</td>' +
+            '<td class="num">' + (c.price ? nf(c.price) : '미공개') + '</td><td class="num">' + (c.ppp ? nf(c.ppp) : '—') + '</td>' +
+            '<td>' + esc(c.date || '') + '</td><td class="srcq">' + esc(String(c.src || '').slice(0, 40)) + '</td></tr>';
+        }).join('') + '</tbody></table>';
+    } else {
+      h += '<p class="ananote">같은 섹터 거래사례가 원본에 없습니다.</p>';
+    }
+    h += '</div>';
+    return h;
+  }
+
+  function tenantHTML(p, a) {
+    var f = factsOf(a);
+    var lines = [];
+    function row(k, v, src, grade) {
+      lines.push('<tr><th>' + esc(k) + '</th><td>' + (v ? esc(v) : '<span class="mut">미입력</span>') + '</td><td class="srcq">' + esc(src || '') + '</td><td>' + gbadge(grade || (v ? '확정' : '미입력')) + '</td></tr>');
+    }
+    var lease = p && p.lease && !/미확보/.test(p.lease) ? p.lease : '';
+    row('임대 현황', lease || f['임대 현황'], lease ? '물건 시트' : '시트 facts', lease ? '확정' : '미입력');
+    row('임대기간 / WALE', f['임대기간/WALE'], '시트 facts', /미공개|미확인/.test(f['임대기간/WALE'] || '') ? '미입력' : '확정');
+    row('운영사·임차조건', f['운영사/임차조건'], '시트 facts');
+    row('임차인', f['임차인'], '시트 facts');
+    var det = String((p && (p.note || '')) + ' ' + ((p && p.prep) || '') + ' ' + ((p && p.det) || ''));
+    var mt = det.match(/[^.]*임차[^.]*\.?/g);
+    var h = '<div class="anacard"><h4>임차 현황 <span>시트에 적힌 것만</span></h4><table class="anat"><thead><tr><th>항목</th><th>값</th><th>출처</th><th>등급</th></tr></thead><tbody>' +
+      lines.join('') + '</tbody></table>';
+    if (mt && mt.length) {
+      h += '<div class="anafacts"><h5>물건 기록에서 확인된 임차 관련 사실</h5><ul>' +
+        mt.slice(0, 4).map(function (s) { return '<li>' + esc(String(s).trim()) + '</li>'; }).join('') + '</ul></div>';
+    }
+    h += '<p class="ananote">렌트롤(임대차 목록)·WALE·공실률 원문이 붙기 전까지는 위 값이 전부입니다. 임대수입·공실을 추정해 넣지 않습니다.</p></div>';
+    return h;
+  }
+
+  function rightsHTML(p, a) {
+    var f = factsOf(a);
+    var cap = (a && a.cap) || null;
+    var h = '<div class="anacard"><h4>권리·자본구조 <span>시트 기록</span></h4><table class="anat"><thead><tr><th>항목</th><th>값</th><th>출처</th><th>등급</th></tr></thead><tbody>';
+    h += '<tr><th>소유·운용</th><td>' + esc((p && p.owner) || '미확인') + '</td><td class="srcq">' + esc(a && a.sheetOwner ? a.sheetOwner : '') + '</td><td>' + gbadge((p && p.owner && p.owner !== '미확인') ? '확정' : '미입력') + '</td></tr>';
+    if (cap && cap.txt) {
+      h += '<tr><th>자본구조</th><td>' + esc(cap.txt) + '</td><td class="srcq">' + esc(cap.src || '') + '</td><td>' + gbadge(cap.grade || '미입력') + '</td></tr>';
+    } else {
+      h += '<tr><th>자본구조</th><td><span class="mut">미입력</span></td><td class="srcq">차입·금리·LTV 기록 없음</td><td>' + gbadge('미입력') + '</td></tr>';
+    }
+    h += '<tr><th>용도지역</th><td>' + (f['용도지역'] ? esc(f['용도지역']) : '<span class="mut">미입력</span>') + '</td><td class="srcq">시트 facts</td><td>' + gbadge(f['용도지역'] ? '확정' : '미입력') + '</td></tr>';
+    h += '<tr><th>대지면적</th><td>' + (f['대지면적'] ? esc(f['대지면적']) : '<span class="mut">미입력</span>') + '</td><td class="srcq">시트 facts</td><td>' + gbadge(f['대지면적'] ? '확정' : '미입력') + '</td></tr>';
+    h += '<tr><th>연면적</th><td>' + (f['연면적'] ? esc(f['연면적']) : ((p && p.size) ? esc(p.size) : '<span class="mut">미입력</span>')) + '</td><td class="srcq">시트 facts · 물건 표기</td><td>' + gbadge((f['연면적'] || p && p.size) ? '확정' : '미입력') + '</td></tr>';
+    h += '<tr><th>등기·대장</th><td><span class="mut">미확인 — 등기부등본·토지대장·건축물대장 원문 미확보</span></td><td class="srcq">확인 필요</td><td>' + gbadge('미입력') + '</td></tr>';
+    h += '<tr><th>선순위 채권·가압류·유치권</th><td><span class="mut">미확인 — 권리분석 원문(등기·매도측 확인서) 미확보</span></td><td class="srcq">확인 필요</td><td>' + gbadge('미입력') + '</td></tr>';
+    h += '</tbody></table>';
+    h += '<p class="ananote">등기·소유자·지분은 수지 계산을 막는 조건이 아니라 참고 정보입니다(계산 입력으로 쓰지 않습니다). 확인된 원문이 오면 이 표에 등급과 함께 붙입니다.</p></div>';
+    return h;
+  }
+
+  function massHTML(p, a) {
+    var seed = seedOf(p, a);
+    var c = calcOf(p, a), d = c && c.d;
+    var s = seed.site, L = seed.limit;
+    var h = '<div class="anacard"><h4>개략설계 입력 <span>물건에서 온 값</span></h4><table class="anat"><thead><tr><th>항목</th><th>값</th><th>출처</th><th>등급</th></tr></thead><tbody>';
+    h += '<tr><th>대지면적</th><td>' + (s.m2 > 0 ? '<b>' + n1(s.py) + '평</b> (' + nf(s.m2) + '㎡)' : '<span class="mut">미입력</span>') + '</td><td class="srcq">' + esc(s.src || '물건 시트에 대지면적 없음') + '</td><td>' + gbadge(s.grade) + '</td></tr>';
+    if (s.note) h += '<tr><th></th><td colspan="3" class="anawarn">' + esc(s.note) + '</td></tr>';
+    h += '<tr><th>용도지역</th><td>' + (L.zoneName ? esc(L.zoneName) : '<span class="mut">미입력</span>') + '</td><td class="srcq">' + esc(L.src || '') + '</td><td>' + gbadge(L.grade) + '</td></tr>';
+    h += '<tr><th>용적률 / 건폐율</th><td>' + (L.far > 0 ? n1(L.far) + '% / ' + (L.bcr > 0 ? n1(L.bcr) + '%' : '미입력') : '<span class="mut">미입력</span>') + '</td><td class="srcq">' + esc(L.src || '') + '</td><td>' + gbadge(L.grade) + '</td></tr>';
+    h += '<tr><th>개발유형</th><td>' + esc(seed.useLabel) + '</td><td class="srcq">물건 용도</td><td>' + gbadge('확정') + '</td></tr>';
+    h += '<tr><th>지하층수</th><td><span class="mut">미입력</span></td><td class="srcq">물건 시트에 지하층수 없음 — 개략설계에서 입력</td><td>' + gbadge('미입력') + '</td></tr>';
+    h += '</tbody></table></div>';
+
+    if (d) {
+      h += '<div class="anacard"><h4>매스 산출 <span>대지 × 용적률 × 지하계수</span></h4><div class="anakpis">' +
+        [['지상 연면적', n1(d.aboveGfa / PY) + '평', nf(d.aboveGfa) + '㎡'],
+         ['지하 포함', n1(d.totalGfa / PY) + '평', d.basement > 0 ? nf(d.totalGfa) + '㎡' : '지하층 미입력'],
+         ['건축면적', n1(d.buildM2 / PY) + '평', '건폐율 ' + n1(d.bcr) + '%'],
+         ['지상 층수', d.aboveFloors + '층', '층고 ' + n1(d.fh) + 'm'],
+         ['전용면적(추정)', n1(d.effArea / PY) + '평', '전용률 ' + n1(d.eff) + '%'],
+         [seed.use === 'hotel' ? '객실 수' : '법정 주차', seed.use === 'hotel' ? (d.rooms ? nf(d.rooms) + '실' : '미산출') : n1(d.parkSlots) + '대', seed.use === 'hotel' ? '성급 프리셋 면적' : '서울시 조례 기준']]
+          .map(function (k) { return '<div><span>' + esc(k[0]) + '</span><b>' + esc(k[1]) + '</b><i>' + esc(k[2]) + '</i></div>'; }).join('') +
+        '</div><p class="ananote">개략설계와 같은 엔진으로 이 화면에서 바로 계산한 값입니다. 지하층수를 넣지 않아 지하 연면적·공사비는 지상 기준입니다.</p></div>';
+    } else {
+      h += '<div class="anacard"><h4>매스 산출</h4><p class="anawarn">' +
+        (c && c.missing && c.missing.length ? c.missing.join('·') + '이(가) 없어 매스를 산출하지 않았습니다.' : '대지면적이 시트에 없어 매스를 산출하지 않았습니다.') +
+        ' 개략설계 화면에서 대지면적·용도지역을 넣으면 그 값으로 사업수지·밸류에이션까지 이어집니다.</p></div>';
+    }
+
+    /* 시트에 없는 값만 여기서 직접 넣습니다 — 넣은 값은 '직접 입력' 등급으로 표시하고 물건별로 저장합니다. */
+    var zopts = ((window.NAI_MASS && window.NAI_MASS.zones) || []).filter(function (z) { return z.k !== 'sheet'; });
+    h += '<div class="anacard"><h4>값 직접 넣기 <span>시트에 없는 값만</span></h4><div class="anactl">' +
+      '<label>대지면적 <input type="number" step="0.01" min="0" id="anaSite-' + esc(p.id) + '" value="' + (s.py > 0 ? n2(s.py) : '') + '"> 평</label>' +
+      '<label>용도지역 <select id="anaZone-' + esc(p.id) + '"><option value="">선택 안 함</option>' +
+        zopts.map(function (z) {
+          return '<option value="' + esc(z.k) + '"' + (L.zone === z.k ? ' selected' : '') + '>' + esc(z.n) + (z.far ? ' · ' + z.far + '%/' + z.bcr + '%' : '') + '</option>';
+        }).join('') + '</select></label>' +
+      '<label>용적률 <input type="number" step="0.1" min="0" id="anaFar-' + esc(p.id) + '" value="' + (L.far > 0 ? n1(L.far) : '') + '">%</label>' +
+      '<label>건폐율 <input type="number" step="0.1" min="0" id="anaBcr-' + esc(p.id) + '" value="' + (L.bcr > 0 ? n1(L.bcr) : '') + '">%</label>' +
+      '<button type="button" class="btn sm" data-anaact="apply">적용</button></div>' +
+      '<p class="ananote">여기서 넣은 값만 <b>직접 입력</b> 등급으로 표시되고 이 브라우저에 물건별로 남습니다. 용도지역을 고르면 법정 상한이 채워지고, 용적률·건폐율을 고쳐 넣으면 그 값이 기준입니다. 시트 값은 고치지 않습니다.</p></div>';
+
+    h += '<div class="anaacts">' +
+      '<button type="button" class="btn sm" data-anaact="mass">🧱 개략설계 열기</button>' +
+      '<button type="button" class="btn sm' + (d ? '' : ' off') + '" data-anaact="case"' + (d ? '' : ' disabled') + '>📊 사업수지 (IRR·역산 매입가)</button>' +
+      '<button type="button" class="btn sm" data-anaact="val">📊 밸류에이션 →</button></div>';
+    return h;
+  }
+
+  function valHTML(p, a) {
+    var d = calcOf(p, a).d;
+    var h = '<div class="anacard"><h4>밸류에이션 <span>수익환원·IRR·민감도</span></h4>';
+    h += '<p class="ananote">매입가·임대면적은 물건 시트 값, 임대료·공실·Cap은 시장분석 원본의 최신값으로 시작합니다. 원문 렌트롤·OPEX가 없으면 그 칸은 시장 가정치이니 실제 자료로 보정하십시오.</p>' +
+      '<div id="valView" class="val-view"></div>';
+    if (!(p && p.value)) h += '<p class="anawarn">물건 시트에 가격이 없어 매입가를 비워 두었습니다 — 밸류에이션 입력칸에 직접 넣으십시오(임의 기본값을 넣지 않습니다).</p>';
+    if (d) h += '<p class="ananote">개략설계 산출 연면적 ' + n1(d.aboveGfa / PY) + '평 · 전용면적 ' + n1(d.effArea / PY) + '평을 임대면적 기준으로 넘겼습니다.</p>';
+    else if (p && p.area) h += '<p class="ananote">임대면적은 물건 시트 연면적(' + nf(p.area) + '평)입니다 — 전용률을 반영하지 않았으니 수입이 크게 나올 수 있습니다. 개략설계에서 매스를 내면 전용면적 기준으로 다시 계산합니다.</p>';
+    return h;
+  }
+
+  /* 탭 본문을 그릴 때 물건·시트 기록을 함께 기억해 둡니다(값을 직접 넣고 다시 그릴 때 사용). */
+  var CTX = {};
+  function tabHTML(p, a, tab) {
+    if (p && p.id) CTX[p.id] = a;
+    if (tab === 'tenant') return tenantHTML(p, a);
+    if (tab === 'rights') return rightsHTML(p, a);
+    if (tab === 'mass') return massHTML(p, a);
+    if (tab === 'val') return valHTML(p, a);
+    return marketHTML(p, a);
+  }
+
+  /* ─────────────── 6. 실행 — 개략설계 · 사업수지 · 밸류에이션 ─────────────── */
+  function openMass(p, a) {
+    if (!window.NAI_MASS) { window.naiToast('개략설계 모듈을 불러오지 못했습니다.', true); return; }
+    var asset = assetFor(p, a), seed = seedOf(p, a);
+    window.naiMap.state.selectedId = asset.id;
+    window.naiMap.state.index[asset.id] = asset;
+    try { window.NAI_MASS.open(asset); } catch (e) { window.naiToast('개략설계를 열지 못했습니다.', true); return; }
+    /* 물건에서 온 값으로 다시 맞춥니다 — 이 화면이 보여 준 값과 화면 안 값이 같아야 합니다. */
+    var inp = window.NAI_MASS.state.inp;
+    if (inp && seed) {
+      if (seed.inp.siteM2 > 0) inp.siteM2 = seed.inp.siteM2;
+      if (seed.inp.zone) { inp.zone = seed.inp.zone; inp._zonePrev = seed.inp.zone; }
+      if (seed.inp.far > 0) inp.far = seed.inp.far;
+      if (seed.inp.bcr > 0) inp.bcr = seed.inp.bcr;
+      inp.use = seed.use; inp._usePrev = seed.use;
+      inp.eff = seed.inp.eff; inp.fh = seed.inp.fh; inp.tr = seed.inp.tr;
+      inp.basement = 0;
+      inp._assetId = asset.id;
+      try { window.NAI_MASS.render(); } catch (e) { /* noop */ }
+    }
+  }
+
+  function openCase(p, a) {
+    if (!window.NAI_DEVCASE) { window.naiToast('사업수지 모듈을 불러오지 못했습니다.', true); return; }
+    var c = calcOf(p, a);
+    if (!c || !c.d) { window.naiToast('대지면적·용적률이 없어 사업수지를 열 수 없습니다 — 개략설계에서 먼저 넣으십시오.', true); return; }
+    var asset = assetFor(p, a);
+    try { window.NAI_DEVCASE.open({ asset: asset, inp: c.seed.inp, calc: c.d }); } catch (e) { window.naiToast('사업수지를 열지 못했습니다.', true); return; }
+    var st = window.NAI_DEVCASE.state;
+    if (st && st.x) {
+      /* 물건 시트에 가격이 있으면 그 값을 매입가로 고정합니다(매도 호가 기준 IRR).
+         없으면 비우지 않고 원래 화면의 역산값(목표 수익률 기준)을 그대로 둡니다. */
+      if (p && p.value) { st.autoLand = false; st.x.land = Number(p.value); }
+      /* 호텔 운영비 보정 — 원문 실당 운영비가 81실 모델을 213실로 나눈 값이라 과소합니다.
+         보정 배수 1.6은 잠정 기준(미확정)이며 화면에서 바꿀 수 있습니다. */
+      if (st.x.use === 'hotel') st.x.opexAdj = 1.6;
+      try {
+        st.out = window.NAI_DEVCASE.model(st.x, st.d, st.x.land);
+        window.NAI_DEVCASE.render();
+      } catch (e) { /* noop */ }
+    }
+  }
+
+  /* 밸류에이션 — 개발부지에서 사업수지가 낸 연면적을 임대면적으로 넘깁니다. */
+  function openVal(p, a) {
+    if (!window.NAI_VAL) { window.naiToast('밸류에이션 모듈을 불러오지 못했습니다.', true); return; }
+    var host = document.getElementById('valView');
+    if (!host) return;
+    Array.prototype.slice.call(document.querySelectorAll('#valView')).forEach(function (el) { if (el !== host) el.parentNode.removeChild(el); });
+    var asset = assetFor(p, a);
+    window.naiMap.state.selectedId = asset.id;
+    window.naiMap.state.index[asset.id] = asset;
+    try { window.NAI_VAL.openForAsset(asset); } catch (e) { /* noop */ }
+    var st = window.NAI_VAL.state;
+    if (!st || !st.inp) return;
+    var sec = sectorKey(p), rows = marketRows(p);
+    function pick(k) { for (var i = 0; i < rows.length; i++) if (rows[i].k === k) return rows[i]; return null; }
+    var rent = pick('평당 임대료'), vac = pick('공실률'), cap = pick('Cap rate');
+    if (rent) st.inp.rent_per_py_month = (sec === 'logistics') ? Math.round(rent.raw * 10000) : Math.round(rent.raw * 1000);
+    if (vac) st.inp.vacancy_pct = vac.raw;
+    if (cap) st.inp.exit_cap_pct = cap.raw;
+    var d = calcOf(p, a).d;
+    if (d && (isDevSite(p) || !(p && p.area))) st.inp.area_py = Math.round(d.effArea / PY);
+    else if (p && p.area) st.inp.area_py = Number(p.area);
+    st.inp.price_eok = (p && p.value) ? Number(p.value) : 0;
+    st.inp.name = (p && p.name) || st.inp.name;
+    try { window.NAI_VAL.show(); } catch (e) { /* noop */ }
+  }
+
+  /* ─────────────── 6-1. 탭 안의 조작 ─────────────── */
+  function today() {
+    var d = new Date(), z = function (n) { return (n < 10 ? '0' : '') + n; };
+    return d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate());
+  }
+  function activeTab(id) {
+    var bar = document.getElementById('ana-' + id);
+    if (!bar) return 'market';
+    var on = bar.querySelector('.anabar button.on');
+    if (!on) return 'market';
+    var v = String(on.getAttribute('data-anatab') || '').split('|');
+    return v[1] || 'market';
+  }
+  function refresh(p, a) {
+    var tb = document.getElementById('anabody-' + (p && p.id));
+    if (!tb) return;
+    var tab = activeTab(p.id);
+    tb.innerHTML = tabHTML(p, a, tab);
+    bind(p, a);
+  }
+  function applyInputs(p) {
+    var id = p.id;
+    function val(k) { var el = document.getElementById('ana' + k + '-' + id); return el ? String(el.value || '').trim() : ''; }
+    var ov = overOf(id);
+    var site = Number(val('Site')), far = Number(val('Far')), bcr = Number(val('Bcr'));
+    var zone = val('Zone');
+    ov.sitePy = site > 0 ? site : 0;
+    ov.zone = zone || '';
+    ov.far = zone === 'custom' ? (far > 0 ? far : 0) : 0;
+    ov.bcr = zone === 'custom' ? (bcr > 0 ? bcr : 0) : 0;
+    ov.at = today();
+    OVER[id] = ov; overSave();
+    refresh(p, CTX[id] || null);
+  }
+  function bind(p, a) {
+    var root = document.getElementById('ana-' + (p && p.id));
+    if (!root || !p) return;
+    Array.prototype.forEach.call(root.querySelectorAll('[data-anaact]'), function (b) {
+      b.addEventListener('click', function (e) {
+        e.preventDefault(); e.stopPropagation();
+        var k = b.getAttribute('data-anaact');
+        if (k === 'mass') openMass(p, a);
+        else if (k === 'case') openCase(p, a);
+        else if (k === 'val') { showTabFor(p, 'val'); }
+        else if (k === 'apply') applyInputs(p);
+      });
+    });
+    if (activeTab(p.id) === 'val') { try { openVal(p, a); } catch (e) { /* noop */ } }
+  }
+  /* 탭 전울은 app.js 가 합니다 — 같은 물건 상세의 탭 바를 직접 눌러 줍니다. */
+  function showTabFor(p, tab) {
+    var bar = document.getElementById('ana-' + (p && p.id));
+    var b = bar && bar.querySelector('[data-anatab="' + (p.id) + '|' + tab + '"]');
+    if (b) { b.click(); return; }
+    if (window.JKCM_ANALYSIS && window.JKCM_ANALYSIS.showTab) window.JKCM_ANALYSIS.showTab(tab);
+  }
+
+  /* ─────────────── 7. 공개 API ─────────────── */
+  var API = {
+    TABS: TABS,
+    tabHTML: tabHTML,
+    openMass: openMass,
+    openCase: openCase,
+    openVal: openVal,
+    seed: seedOf,
+    calc: calcOf,
+    asset: assetFor,
+    marketRows: marketRows,
+    comps: compsOf,
+    bind: bind,
+    showTabFor: showTabFor,
+    refresh: refresh,
+    sector: sectorKey,
+    use: useOf,
+    useLabel: function (k) { return USE_LABEL[k] || k; },
+    showTab: null   /* app.js 가 물건 상세 탭 전환 함수를 꽂습니다 */
+  };
+  window.JKCM_ANALYSIS = API;
+})();
