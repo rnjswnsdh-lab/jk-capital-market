@@ -5,15 +5,15 @@
   "source": {
     "repo": "rnjswnsdh-lab/Jk-asset--map",
     "ref": "main",
-    "commit": "a0c4d928139c3e0edd8a1238da2f9d07e4a67ed1",
-    "mode": "local:/workspace/repos/Jk-asset--map",
+    "commit": "9520d473bd5ae1e6a1047e7fcc164ccc386a824c",
+    "mode": "github:rnjswnsdh-lab/Jk-asset--map@main",
     "files": [
       "shell.js#MK-MODULE:BEGIN",
       "shell.css#MK-CSS:BEGIN",
       "market_dash_2026q3.js"
     ]
   },
-  "generatedAt": "2026-12-13 13:56:53 +0900",
+  "generatedAt": "2026-12-14 03:39:29 +0000",
   "data": {
     "sectors": 6,
     "series": 12,
@@ -22,7 +22,7 @@
   },
   "files": {
     "market-analytics.js": {
-      "sha256": "d43c1e799fc873da8dc1138fc65a8fbe0b84b5700b5cf918b3a391834d8a5a24",
+      "sha256": "fa62b8022517decad31a4dd22bec4b4277fbe1511f907f28a4ca4f04ddf3e8a4",
       "bytes": 17827
     },
     "market-analytics.css": {

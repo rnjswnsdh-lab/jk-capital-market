@@ -1,5 +1,5 @@
 /*! 시장분석 공통 모듈 — 자동 생성 파일입니다. 직접 고치지 마세요.
- *  원본  rnjswnsdh-lab/Jk-asset--map main @ a0c4d92  (shell.js MK-MODULE:BEGIN 구간)
+ *  원본  rnjswnsdh-lab/Jk-asset--map main @ 9520d47  (shell.js MK-MODULE:BEGIN 구간)
  *  생성  scripts/sync_from_dealbridge.sh  ·  모듈 1.0.0  ·  스키마 mk-dash@1
  *  같은 원본이면 몇 번을 돌려도 같은 바이트가 나옵니다(생성 시각은 VERSION.json 에만 기록).
  */
@@ -295,7 +295,7 @@
   }
   var api = {
     version: '1.0.0', schema: 'mk-dash@1',
-    source: { repo: 'rnjswnsdh-lab/Jk-asset--map', ref: 'main', commit: 'a0c4d928139c3e0edd8a1238da2f9d07e4a67ed1' },
+    source: { repo: 'rnjswnsdh-lab/Jk-asset--map', ref: 'main', commit: '9520d473bd5ae1e6a1047e7fcc164ccc386a824c' },
     meta: function () { return mkData().meta || {}; },
     sectors: function () { return MK_SECTOR_ORDER.slice(); },
     summaries: summaries,
