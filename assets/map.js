@@ -178,6 +178,9 @@ window.JKMap = (function () {
     });
     st.ready = true;
     st.err = '';
+    /* 지도 종류 — 일반/위성(스카이뷰). 마지막 선택을 기억합니다. */
+    st.type = (function () { try { return localStorage.getItem('jkcm:maptype') === 'HYBRID' ? 'HYBRID' : 'ROADMAP'; } catch (e) { return 'ROADMAP'; } })();
+    try { if (st.type === 'HYBRID') st.map.setMapTypeId(kakao.maps.MapTypeId.HYBRID); } catch (e) { st.type = 'ROADMAP'; }
     /* 창 크기·모바일 주소창 변화로 컨테이너가 바뀌면 다시 배치합니다. */
     if (typeof ResizeObserver !== 'undefined' && !el.__ro) {
       var last = el.clientWidth + 'x' + el.clientHeight;
@@ -225,6 +228,14 @@ window.JKMap = (function () {
     },
     /* 전체 보기 — 이 화면에 걸린 마커가 모두 들어오게 맞춥니다. */
     fit: function () { st.fit = true; st.sel = ''; if (st.map) draw(); },
+    /* 일반 ↔ 위성 */
+    type: function () { return st.type || 'ROADMAP'; },
+    setType: function (t) {
+      st.type = t === 'HYBRID' ? 'HYBRID' : 'ROADMAP';
+      try { localStorage.setItem('jkcm:maptype', st.type); } catch (e) {}
+      if (!st.map) return;
+      try { st.map.setMapTypeId(st.type === 'HYBRID' ? kakao.maps.MapTypeId.HYBRID : kakao.maps.MapTypeId.ROADMAP); } catch (e) {}
+    },
     focus: function (id) {
       st.sel = id;
       if (st.map) draw();

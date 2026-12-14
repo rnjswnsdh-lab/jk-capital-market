@@ -1535,7 +1535,8 @@
       '<div class="kmap" id="kmap"><div class="kmap-load">지도를 불러오는 중입니다…</div></div>' +
       '<div class="kmapbar"><div class="lg">' + SECS.map(function (s) {
         return '<span><i style="background:' + ((window.JKMap && JKMap.colors[s]) || '#0f4c81') + '"></i>' + esc(s) + ' ' + nf.format(list.filter(function (p) { return p.sec === s; }).length) + '</span>';
-      }).join('') + '</div><span class="kmap-cap"></span><button class="btn sm" type="button" id="mapFit">전체 보기</button></div>' +
+      }).join('') + '</div><span class="kmap-cap"></span><button class="btn sm" type="button" id="mapType">' +
+      ((window.JKMap && JKMap.type && JKMap.type() === 'HYBRID') ? '일반지도' : '위성지도') + '</button><button class="btn sm" type="button" id="mapFit">전체 보기</button></div>' +
       '<p class="kv-note">마커는 자산 DB에 등록된 좌표에 찍습니다. 좌표 등급은 ' + Object.keys(grade).sort(function (a, b) { return grade[b] - grade[a]; }).map(function (k) { return esc(k) + ' ' + grade[k]; }).join(' · ') +
       '입니다. 같은 자리에 여러 건이 있으면 숫자로 묶어 보여 줍니다. 좌표 미확보 ' + nf.format(missing.length) + '건은 목록 아래쪽에 회색으로 두었습니다.</p>' +
       '</div></div>';
@@ -1572,6 +1573,13 @@
     if (oc) oc.addEventListener('click', function () { st.own = ''; st.fitNext = true; mapView(); });
     var fb = $('#mapFit');
     if (fb) fb.addEventListener('click', function () { if (window.JKMap) window.JKMap.fit(); });
+    var tb = $('#mapType');
+    if (tb) tb.addEventListener('click', function () {
+      if (!window.JKMap) return;
+      var next = window.JKMap.type() === 'HYBRID' ? 'ROADMAP' : 'HYBRID';
+      window.JKMap.setType(next);
+      tb.textContent = next === 'HYBRID' ? '일반지도' : '위성지도';
+    });
     searchBind('#mapq', st, 'q', function () { st.fitNext = true; mapView(); });
   }
   /* ── 라우팅 ── */
