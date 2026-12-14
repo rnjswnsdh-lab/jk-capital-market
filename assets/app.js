@@ -47,6 +47,18 @@
     });
     try { localStorage.setItem(SKEY, JSON.stringify(ST)); } catch (e) {}
   })();
+  /* 옛 프로젝트 스테이터스(공용폴더 18건) 숨김 상태 정리 — 새 On-going Deal 목록(pj*)과 섞이지 않게
+     한 번 보관(pjArch)하고 비웁니다. 새 목록의 숨김은 pjDel 로만 다룹니다. */
+  (function pjMigrate() {
+    if (ST.pjMig1) return;
+    if (ST.cmDel && Object.keys(ST.cmDel).length) {
+      ST.pjArch = ST.pjArch || {};
+      ST.pjArch.cmDel = { at: nowStr(), keys: Object.keys(ST.cmDel), note: '옛 공용폴더 18건 숨김 상태(2026-12-15 보관)' };
+      delete ST.cmDel;
+    }
+    ST.pjMig1 = 1;
+    try { localStorage.setItem(SKEY, JSON.stringify(ST)); } catch (e) {}
+  })();
 
   /* ── 표기 규칙 ── */
   var SECS = ['오피스', '물류', '호텔', '데이터센터', '골프'];
@@ -1942,6 +1954,408 @@
     return h;
   }
 
+  /* ── 프로젝트 스테이터스 (On-going Deal) ────────────────────────────────
+     원본: Capital Markets Project Status_On-going Deal_261204 (엑셀 Deal Status 시트)
+     · 원본 값은 assets/cm-projects.js(파서 scripts/build_cm_projects.py 생성)에 있고,
+       화면에서 고친 값은 이 브라우저에 남깁니다. 병합은 '수정 우선' —
+       엑셀을 다시 받아도 사용자가 고친 칸은 덮이지 않습니다.
+     · 금액·수수료·수익 인식 칸은 싣지 않습니다(진행은 상태·날짜·건수만). */
+  var PJSRC = window.CM_PROJECTS || {}, PJM = PJSRC.meta || {}, PJIX = PJSRC.index || {};
+  var PJF = ['name', 'seller', 'road', 'jibun', 'use', 'status', 'areaM2', 'areaPyeong', 'rfp', 'bid', 'closing', 'owner', 'note'];
+  var PJLAB = { name: '프로젝트', seller: '매도인', road: '주소(도로명)', jibun: '주소(지번)', use: '주용도',
+    status: '진행상황', areaM2: '매각면적(㎡)', areaPyeong: '매각면적(평)', rfp: 'RFP 배포일', bid: '입찰일',
+    closing: 'Closing Date', owner: '담당', note: '메모' };
+  /* 상태 분류 — 원본 Index 시트의 28단계를 단계 묶음으로만 나눕니다(값은 원문 그대로). */
+  var PJ_GROUPS = [
+    { k: '준비', cls: 'b-ex', st: ['제안서 작성 중', '용역계약서 검토', 'TM 진행 중', 'IM 진행 중', 'IM 배포완료', '마케팅자료 작성 중', '보고서 작성 중'] },
+    { k: '자문사', cls: 'b-own', st: ['자문사 선정대기', '자문사 선정완료', '자문사 선정제외', '인터뷰 대기', '인터뷰 완료', '우협 선정'] },
+    { k: '마케팅·입찰', cls: 'b-team', st: ['마케팅 진행 중', '입찰 준비', '입찰 완료', '자산 실사', 'MOU 체결예정', 'MOU 체결', '수의계약 전환'] },
+    { k: '클로징', cls: 'b-run', st: ['SPA 체결예정', 'SPA 체결', '매각 완료', '컨설팅 완료'] },
+    { k: '보류·종료', cls: 'b-del', st: ['진행 보류', '매각 철회', '용역 종료', '용역 종료(E)'] }
+  ];
+  function pjPhase(s) {
+    for (var i = 0; i < PJ_GROUPS.length; i++) if (PJ_GROUPS[i].st.indexOf(s) >= 0) return PJ_GROUPS[i];
+    return null;
+  }
+  function pjCls(s) { var g = pjPhase(s); return g ? g.cls : 'b-ex'; }
+  function pjStatusList() {
+    var out = [], seen = {};
+    PJ_GROUPS.forEach(function (g) { g.st.forEach(function (s) { if (!seen[s]) { seen[s] = 1; out.push(s); } }); });
+    (PJIX.statuses || []).forEach(function (s) { if (!seen[s]) { seen[s] = 1; out.push(s); } });
+    return out;
+  }
+  function pjUseList() {
+    var out = [], seen = {};
+    (PJIX.uses || []).forEach(function (s) { if (s && !seen[s]) { seen[s] = 1; out.push(s); } });
+    return out;
+  }
+  function pjStatusSelect(cls, v) {
+    var list = pjStatusList();
+    var h = '<select class="' + cls + '">';
+    if (v && list.indexOf(v) < 0) h += '<option value="' + esc(v) + '" selected>' + esc(v) + '</option>';
+    if (!v) h += '<option value="">— 고르기 —</option>';
+    PJ_GROUPS.forEach(function (g) {
+      var opts = g.st.filter(function (s) { return list.indexOf(s) >= 0; });
+      if (!opts.length) return;
+      h += '<optgroup label="' + esc(g.k) + '">' + opts.map(function (s) {
+        return '<option value="' + esc(s) + '"' + (s === v ? ' selected' : '') + '>' + esc(s) + '</option>';
+      }).join('') + '</optgroup>';
+    });
+    return h + '</select>';
+  }
+  /* 병합 — 원본 행 + 이 브라우저에서 고친 칸(수정 우선) */
+  function pjRowOf(rec) {
+    var o = rec.src || {}, e = (ST.pjEdit || {})[rec.key], r = { key: rec.key, added: !!rec.added, edited: false };
+    PJF.forEach(function (k) { r[k] = (o[k] == null) ? '' : o[k]; });
+    if (e && e.f) {
+      var any = false;
+      Object.keys(e.f).forEach(function (k) {
+        if (PJF.indexOf(k) < 0) return;
+        if (String(r[k]) !== String(e.f[k])) any = true;
+        r[k] = e.f[k];
+      });
+      r.edited = any;
+      if (any) { r.edD = e.d; r.edAt = e.at; }
+    }
+    return r;
+  }
+  function pjRows() {
+    var out = [], del = ST.pjDel || {};
+    (PJSRC.projects || []).forEach(function (o) { out.push(pjRowOf({ key: o.key, src: o })); });
+    (ST.pjNew || []).forEach(function (n) { out.push(pjRowOf({ key: n.key, src: n, added: true })); });
+    return out.filter(function (r) { return !del[r.key]; });
+  }
+  function pjGone() {
+    var out = [], del = ST.pjDel || {};
+    (PJSRC.projects || []).forEach(function (o) { out.push(pjRowOf({ key: o.key, src: o })); });
+    (ST.pjNew || []).forEach(function (n) { out.push(pjRowOf({ key: n.key, src: n, added: true })); });
+    return out.filter(function (r) { return !!del[r.key]; });
+  }
+  function pjGet(key) {
+    var all = pjRows().concat(pjGone());
+    for (var i = 0; i < all.length; i++) if (all[i].key === key) return all[i];
+    return null;
+  }
+  function pjPushHist(p) {
+    ST.pjHist = ST.pjHist || [];
+    p.at = nowStr(); p.d = todayStr(); p.by = '나 (이 브라우저)';
+    ST.pjHist.push(p);
+    if (ST.pjHist.length > 300) ST.pjHist = ST.pjHist.slice(-300);
+    save();
+  }
+  function pjNum(v, dec) {
+    var n = Number(String(v == null ? '' : v).replace(/,/g, ''));
+    if (!v || isNaN(n)) return '';
+    if (dec) return n.toLocaleString('ko-KR', { minimumFractionDigits: dec, maximumFractionDigits: dec });
+    return nf.format(Math.round(n));
+  }
+  function pjDate(v) { return String(v || '').trim() || '-'; }
+  function pjNoteOne(v) { return String(v || '').replace(/\s*\n\s*/g, ' · ').trim(); }
+  function pjHistLine(p) {
+    var chg = (p.chg || []).map(function (c) {
+      return esc(PJLAB[c.f] || c.f) + ' ' + (c.from ? '<span class="mut">' + esc(shortName(c.from, 16)) + '</span> → ' : '') +
+        '<b>' + esc(shortName(c.to, 24)) + '</b>';
+    }).join(' · ');
+    return '<div class="actrow"><div class="ad">' + esc(p.d || '') + '</div><div class="ab">' +
+      '<b>' + esc(p.name || p.key) + '</b> <span class="sub2">' + esc(p.kind) + '</span>' +
+      (chg ? ' — ' + chg : '') +
+      '<span class="src">' + esc(p.by || '') + ' ' + esc(p.at || '') + '</span></div></div>';
+  }
+  /* 상태 빠른 변경 — 행의 상태 배지를 누르면 그 행 아래에 단계 칩이 열립니다. */
+  function pjPickHTML(r) {
+    var h = '<tr class="pjpick"><td colspan="10"><div class="pjpickin">';
+    PJ_GROUPS.forEach(function (g) {
+      h += '<div class="pjgrp"><span class="k">' + esc(g.k) + '</span>' +
+        g.st.map(function (s) {
+          return '<button type="button" class="chip' + (r.status === s ? ' on' : '') + '" data-pjsetst="' + esc(r.key) + '|' + esc(s) + '">' + esc(s) + '</button>';
+        }).join('') + '</div>';
+    });
+    h += '<div class="pjgrp"><span class="k">그만두기</span><button type="button" class="chip x" data-pjstp="">닫기</button></div>';
+    return h + '</div></td></tr>';
+  }
+  function pjFormHTML(mode, r) {
+    var vals = {};
+    PJF.forEach(function (k) { vals[k] = r && r[k] != null ? r[k] : ''; });
+    var uses = pjUseList();
+    var h = '<div class="dsec pjform" id="pjform"><h3>' +
+      (mode === 'new' ? '프로젝트 추가' : '수정 — ' + esc(vals.name || '')) +
+      ' <span class="sub2">' + (mode === 'new' ? '채운 칸만 저장됩니다' : '고친 칸만 저장하고, 엑셀을 다시 받아도 그 칸은 그대로 둡니다') + '</span></h3>' +
+      '<div class="salegrid">';
+    h += '<label class="fld"><span>프로젝트</span><input type="text" class="pjc-name" value="' + esc(vals.name) + '"></label>';
+    h += '<label class="fld"><span>매도인</span><input type="text" class="pjc-seller" value="' + esc(vals.seller) + '"></label>';
+    h += '<label class="fld"><span>주용도</span><input type="text" class="pjc-use" list="pjUses" value="' + esc(vals.use) + '">' +
+      '<datalist id="pjUses">' + uses.map(function (u) { return '<option value="' + esc(u) + '"></option>'; }).join('') + '</datalist></label>';
+    h += '<label class="fld"><span>진행상황</span>' + pjStatusSelect('pjc-status', vals.status) + '</label>';
+    h += '<label class="fld"><span>매각면적(평)</span><input type="text" class="pjc-areaPyeong" inputmode="decimal" value="' + esc(vals.areaPyeong) + '"></label>';
+    h += '<label class="fld"><span>매각면적(㎡)</span><input type="text" class="pjc-areaM2" inputmode="decimal" value="' + esc(vals.areaM2) + '"></label>';
+    h += '<label class="fld"><span>RFP 배포일</span><input type="text" class="pjc-rfp" placeholder="2026-01-12 · 수의" value="' + esc(vals.rfp) + '"></label>';
+    h += '<label class="fld"><span>입찰일</span><input type="text" class="pjc-bid" placeholder="2026-07-01 · 수의" value="' + esc(vals.bid) + '"></label>';
+    h += '<label class="fld"><span>Closing Date</span><input type="text" class="pjc-closing" placeholder="2027-01 (E)" value="' + esc(vals.closing) + '"></label>';
+    h += '<label class="fld"><span>담당</span><input type="text" class="pjc-owner" placeholder="이름·직급 (없으면 비움)" value="' + esc(vals.owner) + '"></label>';
+    h += '<label class="fld"><span>주소(도로명)</span><input type="text" class="pjc-road" value="' + esc(vals.road) + '"></label>';
+    h += '<label class="fld"><span>주소(지번)</span><input type="text" class="pjc-jibun" value="' + esc(vals.jibun) + '"></label>';
+    h += '</div>';
+    h += '<label class="fld wide"><span>메모 <span class="mut">— 원본 Status 열의 문구(예: 12/20 SPA 예정)</span></span>' +
+      '<textarea class="pjc-note" rows="2">' + esc(vals.note) + '</textarea></label>';
+    h += '<div class="tools" style="margin-top:10px">' +
+      '<button class="btn" type="button" data-pjsave="1" data-pjmode="' + esc(mode) + '" data-pjkey="' + esc(r ? r.key : '') + '">' +
+      (mode === 'new' ? '추가 저장' : '수정 저장') + '</button>' +
+      '<button class="btn sm" type="button" data-pjclose="1">취소</button>' +
+      '<span class="cnt">금액·수수료 칸은 두지 않습니다 — 진행은 상태·날짜·건수만 봅니다.</span></div>';
+    return h + '</div>';
+  }
+  function pjTableHTML(rows) {
+    var h = '<div class="tablewrap"><table class="fin pj"><thead><tr>' +
+      '<th>프로젝트</th><th>매도인</th><th>주용도</th><th>진행상황</th><th class="num">면적(평)</th>' +
+      '<th>RFP 배포일</th><th>입찰일</th><th>담당</th><th>최근 업데이트</th><th class="pin"></th></tr></thead><tbody>';
+    var pick = ST.pjStatusPick || '';
+    h += rows.map(function (r) {
+      var nm = r.assetId
+        ? '<a class="lnk" href="#/asset/' + esc(r.assetId) + '">' + esc(r.name) + '</a>'
+        : esc(r.name || '(이름 없음)');
+      var marks = (r.added ? ' <span class="badge b-team">추가</span>' : '') +
+        (r.edited ? ' <span class="badge b-hold" title="' + esc((r.edD || '') + ' ' + (r.edAt || '')) + '">수정됨</span>' : '');
+      var sub = [r.road, r.jibun].filter(Boolean).join(' · ') || '주소 미기재';
+      if (r.assetId) sub += ' · 물건 DB 연결(' + (r.assetWhy || '') + ')';
+      var note = pjNoteOne(r.note);
+      var tr = '<tr class="row pjrow" data-pjkey="' + esc(r.key) + '">' +
+        '<td class="nm">' + nm + marks + '<span class="sub">' + esc(sub) + '</span></td>' +
+        '<td>' + esc(r.seller || '-') + '</td>' +
+        '<td>' + esc(r.use || '-') + '</td>' +
+        '<td><button type="button" class="pjbadgewrap" data-pjstp="' + esc(r.key) + '" title="눌러서 진행상황 바꾸기">' +
+          '<span class="badge ' + pjCls(r.status) + '">' + esc(r.status || '미기재') + '</span></button></td>' +
+        '<td class="num">' + (pjNum(r.areaPyeong, 1) || '-') + '</td>' +
+        '<td>' + esc(pjDate(r.rfp)) + '</td>' +
+        '<td>' + esc(pjDate(r.bid)) + '</td>' +
+        '<td>' + (r.owner ? esc(r.owner) : '<span class="mut">미기재</span>') + '</td>' +
+        '<td class="tx st">' + esc(r.closing && r.closing !== '-' ? '클로징 ' + r.closing : '클로징 미정') +
+          (note ? '<span class="zsub">' + esc(note) + '</span>' : '') +
+          '<span class="zsub">' + esc(r.upd ? '기준 ' + r.upd : '기준일 미상') + (r.edD ? ' · 수정 ' + r.edD : '') + '</span></td>' +
+        '<td class="pinc"><button class="btn sm" type="button" data-pjedit="' + esc(r.key) + '">수정</button> ' +
+          '<button class="btn sm" type="button" data-pjdel="' + esc(r.key) + '">삭제</button></td></tr>';
+      if (pick === r.key) tr += pjPickHTML(r);
+      return tr;
+    }).join('');
+    if (!rows.length) h += '<tr><td colspan="10" class="empty">조건에 맞는 프로젝트가 없습니다.</td></tr>';
+    return h + '</tbody></table></div>';
+  }
+  function pjSectionHTML() {
+    if (!PJSRC.projects || !PJSRC.projects.length) {
+      return '<div class="dsec"><h3>프로젝트 스테이터스 (On-going Deal)</h3>' +
+        '<p class="kv-note">원본(Capital Markets Project Status)이 연결되지 않았습니다. scripts/build_cm_projects.py 를 돌려 assets/cm-projects.js 를 만들면 표시됩니다.</p></div>';
+    }
+    ST.pjF = ST.pjF || {};
+    var f = ST.pjF, live = pjRows(), gone = pjGone();
+    var cnt = {}, order = [];
+    live.forEach(function (r) {
+      var s = r.status || '미기재';
+      if (cnt[s] == null) { cnt[s] = 0; order.push(s); }
+      cnt[s]++;
+    });
+    var ranked = pjStatusList().filter(function (s) { return cnt[s]; })
+      .concat(order.filter(function (s) { return pjStatusList().indexOf(s) < 0; }));
+    var shown = live.filter(function (r) {
+      if (f.st && (r.status || '미기재') !== f.st) return false;
+      if (f.use && r.use !== f.use) return false;
+      return true;
+    });
+    var h = '<div class="dsec" id="pjsec"><h3>프로젝트 스테이터스 (On-going Deal) ' + lang(live.length) + '건' +
+      ' <span class="sub2">원본 기준 ' + esc(PJM.asOf || '미상') + ' · ' + esc(PJM.src || 'Capital Markets Project Status') + '</span></h3>';
+    /* 요약 — 상태별 건수 */
+    h += '<div class="pjsum"><div class="chips wrap">' +
+      '<button type="button" class="chip' + (f.st ? '' : ' on') + '" data-pjsf="">전체 <span class="n">' + lang(live.length) + '</span></button>' +
+      ranked.map(function (s) {
+        return '<button type="button" class="chip' + (f.st === s ? ' on' : '') + '" data-pjsf="' + esc(s) + '">' +
+          esc(s) + ' <span class="n">' + lang(cnt[s]) + '</span></button>';
+      }).join('') + '</div>';
+    var pjL = PJ_GROUPS.map(function (g) {
+      var n = 0;
+      g.st.forEach(function (s) { n += cnt[s] || 0; });
+      return '<span class="pjph"><span class="badge ' + g.cls + '">' + esc(g.k) + '</span>' + lang(n) + '</span>';
+    }).join('');
+    h += '<div class="pjphase">' + pjL + '</div></div>';
+    /* 최근 변경 — 이 브라우저에서 바꾼 이력 → 없으면 원본 메모 */
+    var hist = (ST.pjHist || []).slice(-3).reverse();
+    var noted = live.filter(function (r) { return String(r.note || '').trim(); });
+    h += '<div class="dsec2"><h4>최근 변경</h4><div class="acts">';
+    if (hist.length) h += hist.map(pjHistLine).join('');
+    else h += '<p class="kv-note">아직 이 브라우저에서 바꾼 기록이 없습니다. 아래는 원본에 적힌 최근 문구입니다.</p>';
+    if (noted.length) {
+      h += noted.slice(0, 3).map(function (r) {
+        return '<div class="actrow"><div class="ad">' + esc(r.upd || PJM.asOf || '') + '</div><div class="ab">' +
+          '<b>' + esc(r.name) + '</b> <span class="sub2">원본 메모</span> — ' + esc(pjNoteOne(r.note)) + '</div></div>';
+      }).join('');
+    }
+    h += '</div></div>';
+    /* 도구 — 전체 보기 · 상태·용도 필터 · 추가 */
+    var uses = live.map(function (r) { return r.use; }).filter(Boolean);
+    uses = uses.filter(function (u, i) { return uses.indexOf(u) === i; });
+    h += '<div class="tools pjtools">' +
+      '<button class="btn sm' + (ST.pjOpen ? ' on' : '') + '" type="button" data-pjopen="1">' + (ST.pjOpen ? '접기' : '전체 보기') + '</button>' +
+      '<span class="cnt">상태</span><select id="pjFSt"><option value="">전체</option>' +
+      ranked.map(function (s) { return '<option value="' + esc(s) + '"' + (f.st === s ? ' selected' : '') + '>' + esc(s) + ' (' + cnt[s] + ')</option>'; }).join('') +
+      '</select><span class="cnt">용도</span><select id="pjFUse"><option value="">전체</option>' +
+      uses.map(function (u) { return '<option value="' + esc(u) + '"' + (f.use === u ? ' selected' : '') + '>' + esc(u) + '</option>'; }).join('') +
+      '</select>' +
+      '<span class="sp"></span>' +
+      '<button class="btn sm" type="button" data-pjadd="1">+ 프로젝트 추가</button></div>';
+    if (ST.pjOpen) {
+      if (f.st || f.use) h += '<p class="kv-note">' + lang(live.length) + '건 중 ' + lang(shown.length) + '건' +
+        (f.st ? ' · 상태 ' + esc(f.st) : '') + (f.use ? ' · 용도 ' + esc(f.use) : '') + '</p>';
+      if (ST.pjForm && ST.pjForm.mode === 'new') h += pjFormHTML('new', null);
+      if (ST.pjForm && ST.pjForm.mode === 'edit') {
+        var er = pjGet(ST.pjForm.key);
+        if (er) h += pjFormHTML('edit', er);
+      }
+      h += pjTableHTML(shown);
+      h += '<p class="footnote">진행상황 배지를 누르면 그 자리에서 상태를 바꿉니다. 상태·용도로 좁혀 보고, 오른쪽 <b>수정</b>에서 나머지 칸을 고칩니다. ' +
+        '이 표는 금액·수수료 칸을 두지 않습니다 — 진행은 상태·날짜·건수만 봅니다. ' +
+        '엑셀을 다시 받아도 이 브라우저에서 고친 칸은 그대로 남습니다(수정 우선).</p>';
+    }
+    if (gone.length) {
+      h += '<details class="block"><summary>삭제한 프로젝트 ' + lang(gone.length) + '건 — 되돌리기</summary><div class="acts">' +
+        gone.map(function (r) {
+          var d = (ST.pjDel || {})[r.key] || {};
+          return '<div class="actrow"><div class="ad">' + esc(d.at || '') + '</div><div class="ab">' + esc(r.name) +
+            ' <span class="sub2">직전 상태 ' + esc(r.status || '미기재') + '</span> ' +
+            '<button class="btn sm" type="button" data-pjback="' + esc(r.key) + '">되돌리기</button></div></div>';
+        }).join('') + '</div></details>';
+    }
+    if ((ST.pjHist || []).length) {
+      h += '<details class="block"><summary>변경 이력 ' + lang(ST.pjHist.length) + '건 — 누가·언제·옛값→새값</summary><div class="acts">' +
+        (ST.pjHist || []).slice(-40).reverse().map(pjHistLine).join('') + '</div></details>';
+    }
+    return h + '</div>';
+  }
+  function pjBind() {
+    document.querySelectorAll('[data-pjopen]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        ST.pjOpen = !ST.pjOpen; if (!ST.pjOpen) { ST.pjStatusPick = ''; ST.pjForm = null; }
+        save(); planView();
+      });
+    });
+    document.querySelectorAll('[data-pjsf]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        ST.pjF = ST.pjF || {};
+        ST.pjF.st = b.getAttribute('data-pjsf') || '';
+        ST.pjOpen = true; save(); planView();
+      });
+    });
+    var fs = $('#pjFSt');
+    if (fs) fs.addEventListener('change', function () {
+      ST.pjF = ST.pjF || {}; ST.pjF.st = fs.value || ''; save(); planView();
+    });
+    var fu = $('#pjFUse');
+    if (fu) fu.addEventListener('change', function () {
+      ST.pjF = ST.pjF || {}; ST.pjF.use = fu.value || ''; save(); planView();
+    });
+    document.querySelectorAll('[data-pjadd]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        ST.pjOpen = true; ST.pjStatusPick = ''; ST.pjForm = { mode: 'new' };
+        save(); planView();
+        var el = $('#pjform'); if (el && el.scrollIntoView) el.scrollIntoView({ block: 'center' });
+      });
+    });
+    document.querySelectorAll('[data-pjedit]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        ST.pjOpen = true; ST.pjStatusPick = ''; ST.pjForm = { mode: 'edit', key: b.getAttribute('data-pjedit') };
+        save(); planView();
+        var el = $('#pjform'); if (el && el.scrollIntoView) el.scrollIntoView({ block: 'center' });
+      });
+    });
+    document.querySelectorAll('[data-pjclose]').forEach(function (b) {
+      b.addEventListener('click', function () { ST.pjForm = null; save(); planView(); });
+    });
+    document.querySelectorAll('[data-pjstp]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var k = b.getAttribute('data-pjstp');
+        ST.pjStatusPick = (ST.pjStatusPick === k) ? '' : k;
+        save(); planView();
+      });
+    });
+    document.querySelectorAll('[data-pjsetst]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var v = String(b.getAttribute('data-pjsetst')).split('|');
+        var key = v[0], to = v.slice(1).join('|');
+        var r = pjGet(key); if (!r) return;
+        var from = r.status || '';
+        pjSaveEdit(key, { status: to }, from === to);
+        ST.pjStatusPick = '';
+        save(); planView();
+      });
+    });
+    document.querySelectorAll('[data-pjsave]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var box = document.getElementById('pjform');
+        if (!box) return;
+        var vals = {};
+        PJF.forEach(function (f) {
+          var e = box.querySelector('.pjc-' + f);
+          vals[f] = e ? String(e.value || '').trim() : '';
+        });
+        if (!vals.name) { window.alert('프로젝트 이름을 넣어 주세요.'); return; }
+        if (b.getAttribute('data-pjmode') === 'new') {
+          var key = 'u-' + Date.now().toString(36);
+          ST.pjNew = ST.pjNew || [];
+          vals.key = key; vals.upd = todayStr();
+          ST.pjNew.push(vals);
+          pjPushHist({ key: key, name: vals.name, kind: '추가', chg: [{ f: 'status', from: '', to: vals.status || '미기재' }] });
+          ST.pjForm = null; ST.pjF = {}; ST.pjOpen = true;
+          save(); planView();
+        } else {
+          var k2 = b.getAttribute('data-pjkey');
+          pjSaveEdit(k2, vals, false);
+          ST.pjForm = null; save(); planView();
+        }
+      });
+    });
+    document.querySelectorAll('[data-pjdel]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var key = b.getAttribute('data-pjdel'), r = pjGet(key);
+        if (!r) return;
+        if (!window.confirm('이 프로젝트를 목록에서 지울까요?\n' + (r.name || '') + ' · ' + (r.status || '미기재') + '\n(이력은 남고 되돌릴 수 있습니다)')) return;
+        ST.pjDel = ST.pjDel || {};
+        ST.pjDel[key] = { at: nowStr(), d: todayStr(), name: r.name, prev: r };
+        pjPushHist({ key: key, name: r.name, kind: '삭제', chg: [{ f: 'status', from: r.status || '', to: '목록에서 숨김' }] });
+        if (ST.pjStatusPick === key) ST.pjStatusPick = '';
+        save(); planView();
+      });
+    });
+    document.querySelectorAll('[data-pjback]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var key = b.getAttribute('data-pjback'), d = (ST.pjDel || {})[key] || {};
+        ST.pjDel = ST.pjDel || {}; delete ST.pjDel[key];
+        pjPushHist({ key: key, name: d.name || key, kind: '되돌림', chg: [{ f: 'status', from: '삭제', to: '복원' }] });
+        save(); planView();
+      });
+    });
+  }
+  /* 수정 저장 — 바뀐 칸만 남깁니다(수정 우선 병합). 원본과 같아진 칸은 수정 기록에서 뺍니다. */
+  function pjSaveEdit(key, vals, silent) {
+    var cur = pjGet(key); if (!cur) return;
+    var base = null;
+    (PJSRC.projects || []).forEach(function (o) { if (o.key === key) base = o; });
+    (ST.pjNew || []).forEach(function (n) { if (n.key === key) base = n; });
+    base = base || {};
+    ST.pjEdit = ST.pjEdit || {};
+    var e = ST.pjEdit[key] || { f: {} };
+    var chg = [];
+    PJF.forEach(function (f) {
+      if (!(f in vals)) return;
+      var nv = String(vals[f] == null ? '' : vals[f]);
+      var ov = String(cur[f] == null ? '' : cur[f]);
+      if (nv === ov) return;
+      chg.push({ f: f, from: ov, to: nv });
+      if (String(base[f] == null ? '' : base[f]) === nv) delete e.f[f];
+      else e.f[f] = nv;
+    });
+    if (Object.keys(e.f).length) { e.at = nowStr(); e.d = todayStr(); ST.pjEdit[key] = e; }
+    else delete ST.pjEdit[key];
+    if (chg.length) pjPushHist({ key: key, name: cur.name, kind: '수정', chg: chg });
+    else if (!silent) window.alert('바뀐 칸이 없습니다.');
+    save();
+  }
+
   function planView() {
     var tab = ST.planTab || 'eng';
     var ALLP = planItems();
@@ -1957,6 +2371,9 @@
       '<div><b>' + esc(planSum('rev')) + '</b>수익 인식 합계</div>' +
       '<div class="ex"><b>' + lang(live.filter(function (p) { return planSt(p.id, p.status) === '완료'; }).length) + '</b>완료</div></div>';
     h += '<p class="kv-note">상태 — <b>진행 중</b>: 올해 하기로 하고 착수·진행 · <b>보류</b>: 지금은 손대지 않음(나중에 재개) · <b>완료</b>: 끝남.</p>';
+
+    /* 진행 중인 딜 — 공식 프로젝트 스테이터스(On-going Deal). 위쪽에 요약으로 접어 두고 펼쳐서 고칩니다. */
+    h += pjSectionHTML();
 
     var mainItems = live.filter(function (p) { return p.main; });
     var subItems = live.filter(function (p) { return !p.main; });
@@ -1974,6 +2391,7 @@
     }
     h += '<p class="footnote">상태·금액·삭제는 이 브라우저에 저장되고 날짜별 이력이 남습니다. 옛 목록은 준오님이 지운 것만 빠지고, 지운 이력은 위에 남습니다.</p>';
     view.innerHTML = h;
+    pjBind();
 
     document.querySelectorAll('[data-ptab]').forEach(function (b) {
       b.addEventListener('click', function () { ST.planTab = b.getAttribute('data-ptab'); save(); planView(); });
@@ -2065,20 +2483,8 @@
         delete ST.planDel[id]; save(); planView();
       });
     });
-    document.querySelectorAll('[data-cmdel]').forEach(function (b) {
-      b.addEventListener('click', function () {
-        var k = b.getAttribute('data-cmdel');
-        if (!window.confirm('이 옛 프로젝트 항목을 지울까요?')) return;
-        ST.cmDel = ST.cmDel || {}; ST.cmDel[k] = { at: nowStr() }; save(); planView();
-      });
-    });
-    var ca = document.querySelector('[data-cmall]');
-    if (ca) ca.addEventListener('click', function () {
-      if (!window.confirm('옛 프로젝트 스테이터스 목록을 모두 정리할까요? (이력은 남습니다)')) return;
-      ST.cmDel = ST.cmDel || {};
-      (D.cmProjects || []).forEach(function (x) { ST.cmDel[x.deal] = { at: nowStr() }; });
-      save(); planView();
-    });
+    /* 옛 18건 공용폴더 표는 화면에서 뺐습니다(2026-12-15). 그때 남은 숨김 상태(ST.cmDel)는
+       새 프로젝트 스테이터스와 무관하므로 건드리지 않고 보관만 합니다 — 새 목록을 가리지 않습니다. */
   }
   function statusBadge(s) {
     var m = { '진행중': 'b-run', '보류': 'b-hold', '삭제': 'b-del', '나 제외': 'b-ex' };
@@ -2778,17 +3184,130 @@
 
   /* ── 지도 (카카오맵) ── */
   var MAPST = { sec: 'ALL', q: '', sel: '', own: '', fitNext: false };
-  /* 지도 안 판넬 — 목록 화면과 같은 상세 컴포넌트(assetDetailHTML)를 그대로 씁니다. */
-  function selectMap(id) {
+  /* 좁은 화면(모바일)에서는 오른쪽 판넬 대신 화면 아래에서 올라오는 시트로 씁니다. */
+  function mapIsNarrow() { try { return window.matchMedia('(max-width:1100px)').matches; } catch (e) { return window.innerWidth <= 1100; } }
+
+  /* 상태 배지 — 긴 설명문은 첫 절까지만 줄여 배지에 넣습니다(전체 문장은 물건 상세에 있습니다). */
+  function mapStatus(p) {
+    if (p.stage && STAGE_LABEL[p.stage]) return { txt: STAGE_LABEL[p.stage], cls: 'b-ex' };
+    var t = String(p.status || '').split(/[,·—]/)[0].trim();
+    if (!t) return null;
+    if (t.length > 16) t = t.slice(0, 15) + '…';
+    var cls = /종결|중단|철회|없음/.test(t) ? 'b-del' : /검토|모니터링|예상|전망|가능성/.test(t) ? 'b-hold' : /매각|입찰|마케팅|추진|클로징|선정/.test(t) ? 'b-ex' : 'b-hold';
+    return { txt: t, cls: cls };
+  }
+
+  /* 지도 옆 카드 — 지도는 위치 판단용이라 목록의 전체 상세(assetDetailHTML)를 붙이지 않습니다.
+     여섯 줄: 이름·위치 / 권역·용도·면적 / 운용사·만기 / 금액·평당가 / 탭핑·업데이트 / 버튼 두 개.
+     값이 없는 줄은 통째로 빼고 '미확보'를 늘어놓지 않습니다. */
+  function mapSideHTML(p) {
+    var a = assetX(p.id) || {};
+    var pin = pinned('asset', p.id);
+    var st = mapStatus(p);
+    var h = '<div class="msheet-h" id="msideGrip" title="아래로 내리면 접힙니다"><i></i></div><div class="mcard">';
+
+    /* 1줄 — 물건명 · 상태 배지 · 닫기 */
+    h += '<div class="mc-top"><b class="mc-nm">' + esc(p.name) + '</b>' +
+      (st ? '<span class="badge ' + st.cls + '">' + esc(st.txt) + '</span>' : '') +
+      '<button class="mc-x" type="button" id="msideClose" aria-label="닫기">닫기</button></div>';
+
+    /* 위치 — 지도에서 어디인지가 먼저 보여야 합니다. 좌표 등급은 옆에 작게 */
+    var where = p.where || p.region || '';
+    var cg = p.cg ? '<span class="mc-cg">좌표 ' + esc(p.cg) + '</span>' : '';
+    if (where || cg) h += '<p class="mc-where">' + (where ? '<span>' + esc(where) + '</span>' : '') + cg + '</p>';
+
+    var row = function (k, v) { return v ? '<div class="mc-row"><span>' + k + '</span><b>' + v + '</b></div>' : ''; };
+
+    /* 2줄 — 권역 · 용도 · 면적(평) */
+    var zone = zoneValOf(p, p.sec);
+    h += row('권역·용도', [zone ? esc(zone) : '', p.sec ? esc(p.sec) : '', p.area ? num(p.area) + '평' : ''].filter(Boolean).join(' · '));
+
+    /* 3줄 — 운용사 · 만기 */
+    h += row('운용사·만기', [p.owner ? esc(ownLabel(p.owner)) : '', p.mat ? esc(fmtMat(p.mat)) : ''].filter(Boolean).join(' · '));
+
+    /* 4줄 — 금액(매입가·거론가) · 평당가 */
+    var money = a.price ? esc(a.price) : (p.value ? (p.basis && p.basis !== '미공개' ? esc(p.basis) + ' ' : '') + nf.format(p.value) + '억' : '');
+    if (money && p.value && p.area && !/평당/.test(a.price || '')) {
+      money += ' · 평당 ' + nf.format(Math.round(p.value * 10000 / p.area)) + '만원';
+    }
+    h += row('금액', money);
+
+    /* 5줄 — 탭핑 여부 · 최근 업데이트일 */
+    var upd = '';
+    readAct('asset', p.id).forEach(function (r) { var d = String(r.at || r.d || '').slice(0, 10); if (d > upd) upd = d; });
+    if (!upd && a.cm && a.cm['갱신']) upd = String(a.cm['갱신']).slice(0, 10);
+    var meta = '<span class="mc-pin' + (pin ? ' on' : '') + '">' + (pin ? '탭핑' + (pin.at ? ' · ' + esc(String(pin.at).slice(5, 10)) : '') : '탭핑 없음') + '</span>' +
+      (upd ? '<span class="mc-upd">업데이트 ' + esc(upd) + '</span>' : '');
+    h += '<div class="mc-row mc-meta"><span>진행</span><b>' + meta + '</b></div>';
+
+    /* 6줄 — 버튼 두 개 */
+    var q = ((p.where || p.region || '') + ' ' + p.name).trim();
+    h += '<div class="mc-act"><a class="btn sm" href="#/asset/' + esc(p.id) + '">상세 열기</a>' +
+      '<a class="btn sm" target="_blank" rel="noopener" href="https://map.kakao.com/?q=' + encodeURIComponent(q) + '">카카오맵</a></div>';
+    return h + '</div>';
+  }
+
+  /* 판넬 열기/닫기 — 넓은 화면은 오른쪽 고정 판넬, 좁은 화면은 아래에서 올라오는 시트 */
+  function setMapSide(html) {
+    var side = $('#mapside');
+    if (!side) return;
+    var grid = side.parentNode;
+    side.innerHTML = html || '';
+    if (grid && grid.classList) grid.classList.toggle('noside', !html);
+    side.classList.toggle('on', !!html);
+  }
+  function closeMapSide() {
+    MAPST.sel = '';
+    setMapSide('');
+    document.querySelectorAll('[data-mapsel]').forEach(function (b) { b.classList.remove('on'); });
+  }
+  /* 시트 손잡이 — 아래로 끌어내리거나 톡 누르면 접힙니다(좁은 화면 전용 모양, 넓은 화면에선 숨김). */
+  function bindSheetGrip(side) {
+    var grip = side.querySelector('#msideGrip');
+    if (!grip) return;
+    var y0 = 0, dy = 0, dragging = false;
+    function start(e) {
+      dragging = true; dy = 0; y0 = e.clientY;
+      side.style.transition = 'none';
+      if (grip.setPointerCapture) { try { grip.setPointerCapture(e.pointerId); } catch (x) {} }
+    }
+    function move(e) {
+      if (!dragging) return;
+      dy = Math.max(0, e.clientY - y0);
+      side.style.transform = 'translateY(' + dy + 'px)';
+    }
+    function end() {
+      if (!dragging) return;
+      dragging = false;
+      side.style.transition = ''; side.style.transform = '';
+      if (dy > 48 || dy < 6) closeMapSide();
+    }
+    grip.addEventListener('pointerdown', start);
+    grip.addEventListener('pointermove', move);
+    grip.addEventListener('pointerup', end);
+    grip.addEventListener('pointercancel', end);
+  }
+
+  /* 지도에서 물건 하나를 고릅니다 — 지도·목록 하이라이트 + 오른쪽(또는 아래) 카드.
+     opts.open === false 이면 카드를 띄우지 않고 지도만 그 물건으로 옮깁니다(좁은 화면 첫 진입). */
+  function selectMap(id, opts) {
     MAPST.sel = id;
     var p = PROPS.filter(function (x) { return x.id === id; })[0];
     var side = $('#mapside');
     if (side && p) {
-      side.innerHTML = '<div class="msidehead"><b>' + esc(p.name) + '</b>' +
-        '<button class="btn sm" type="button" id="msideClose">닫기</button></div>' + assetDetailHTML(p);
-      var cb = $('#msideClose');
-      if (cb) cb.addEventListener('click', function () { side.innerHTML = ''; MAPST.sel = ''; });
-      side.scrollTop = 0;
+      if (opts && opts.open === false) {
+        side.innerHTML = mapSideHTML(p);
+        var cb0 = $('#msideClose');
+        if (cb0) cb0.addEventListener('click', closeMapSide);
+        bindSheetGrip(side);
+        if (side.parentNode && side.parentNode.classList) side.parentNode.classList.remove('noside');
+      } else {
+        setMapSide(mapSideHTML(p));
+        var cb = $('#msideClose');
+        if (cb) cb.addEventListener('click', closeMapSide);
+        bindSheetGrip(side);
+        side.scrollTop = 0;
+      }
     }
     document.querySelectorAll('[data-mapsel]').forEach(function (b) {
       b.classList.toggle('on', b.getAttribute('data-mapsel') === id);
@@ -2809,7 +3328,6 @@
     var list = base.filter(function (p) { return p.lat && p.lng; });
     var missing = base.filter(function (p) { return !(p.lat && p.lng); });
     var sel = PROPS.filter(function (p) { return p.id === st.sel; })[0] || list[0] || null;
-    var q = sel ? ((sel.where || sel.region || '') + ' ' + sel.name) : '서울';
     var ownList = {};
     PROPS.forEach(function (p) { if (p.lat && p.lng) ownList[p.owner] = (ownList[p.owner] || 0) + 1; });
     var ownKeys = Object.keys(ownList).sort(function (a, b) { return ownList[b] - ownList[a] || col.compare(a, b); });
@@ -2830,7 +3348,7 @@
       '<span class="cnt">지도 ' + nf.format(list.length) + '건' + (missing.length ? ' · 좌표 미확보 ' + nf.format(missing.length) + '건' : '') + '</span></div>';
     if (st.own) h += '<div class="tools"><span class="cnt">운용사 <b>' + esc(ownLabel(st.own)) + '</b> 물건만 보고 있습니다.</span><button class="btn sm" type="button" id="mapOwnClear">전체 운용사</button></div>';
 
-    h += '<div class="mapgrid"><div class="maplist">' + list.slice(0, 300).map(function (p) {
+    h += '<div class="mapgrid' + (st.sel ? '' : ' noside') + '"><div class="maplist">' + list.slice(0, 300).map(function (p) {
       return '<button type="button" class="maprow' + (sel && p.id === sel.id ? ' on' : '') + '" data-mapsel="' + esc(p.id) + '">' +
         secTag(p.sec) + '<span class="nm">' + esc(p.name) + '</span><span class="mt">' + esc(p.where || p.region || '-') + ' · ' + esc(p.owner) + '</span>' +
         '<span class="cg">' + esc(p.cg) + '</span></button>';
@@ -2839,10 +3357,6 @@
         secTag(p.sec) + '<span class="nm">' + esc(p.name) + '</span><span class="mt">' + esc(p.where || p.region || '-') + ' · ' + esc(p.owner) + '</span>' +
         '<span class="cg no">좌표 미확보</span></button>';
     }).join('') : '') + '</div><div class="mapbox">' +
-      (sel ? '<div class="maphead"><b>' + esc(sel.name) + '</b><span>' + esc(sel.where || sel.region || '-') + '</span>' +
-        '<span class="cgh">좌표 ' + esc(sel.cg || '미확보') + (sel.cp && sel.cp !== sel.cg ? ' (' + esc(sel.cp) + ')' : '') + '</span>' +
-        '<a class="lnk" href="#/asset/' + esc(sel.id) + '">물건 상세 →</a>' +
-        '<a class="lnk" target="_blank" rel="noopener" href="https://map.kakao.com/?q=' + encodeURIComponent(q) + '">카카오맵에서 보기 →</a></div>' : '') +
       '<div class="kmap" id="kmap"><div class="kmap-load">지도를 불러오는 중입니다…</div></div>' +
       '<div class="kmapbar"><div class="lg">' + SECS.map(function (s) {
         return '<span><i style="background:' + ((window.JKMap && JKMap.colors[s]) || '#0f4c81') + '"></i>' + esc(s) + ' ' + nf.format(list.filter(function (p) { return p.sec === s; }).length) + '</span>';
@@ -2878,7 +3392,7 @@
     document.querySelectorAll('[data-mapsel]').forEach(function (b) {
       b.addEventListener('click', function () { selectMap(b.getAttribute('data-mapsel')); });
     });
-    if (st.sel) selectMap(st.sel);
+    if (st.sel) selectMap(st.sel, { open: !mapIsNarrow() || explicit });
     var os = $('#mapOwn');
     if (os) os.addEventListener('change', function () { st.own = os.value; st.fitNext = true; mapView(); });
     var oc = $('#mapOwnClear');

@@ -714,17 +714,46 @@ dl.kv.wide{grid-template-columns:130px 1fr;font-size:14px}
 .mnote{font-size:13.5px;color:var(--ink2);background:#f6f3ee;border-left:3px solid var(--accent);padding:10px 12px;border-radius:2px}
 .mbtns{display:flex;gap:8px;flex-wrap:wrap}
 
-/* ── 지도: 판넬 안에서 상세 전부 ── */
-.mapgrid{display:grid;grid-template-columns:250px minmax(0,1fr) minmax(330px,.95fr);gap:14px;align-items:start}
+/* ── 지도: 옆에는 짧은 카드만 (지도는 위치 판단용) ── */
+.mapgrid{display:grid;grid-template-columns:250px minmax(0,1fr) minmax(300px,.78fr);gap:14px;align-items:start}
 .mapside{background:var(--paper);border:1px solid var(--line);border-radius:4px;max-height:76vh;overflow:auto}
 .mapside:empty{display:none}
-.msidehead{display:flex;align-items:center;gap:10px;padding:12px 14px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--paper);z-index:2}
-.msidehead b{font-size:16px;flex:1}
-.mapside .detail{border-top:0;background:var(--paper);padding:10px 14px 20px}
 .maplist{max-height:76vh;overflow:auto}
+
+/* 짧은 카드 — 이름·위치 / 권역·용도·면적 / 운용사·만기 / 금액 / 탭핑·업데이트 / 버튼 */
+.mcard{padding:12px 14px 14px}
+.mc-top{display:flex;align-items:flex-start;gap:8px}
+.mc-nm{flex:1;font-size:15.5px;line-height:1.35;letter-spacing:-.2px;color:var(--ink)}
+.mc-x{flex:none;font-size:12px;color:var(--muted);border:1px solid var(--line);background:#fff;
+  border-radius:3px;padding:3px 8px;line-height:1.4;cursor:pointer}
+.mc-x:hover{border-color:var(--ink);color:var(--ink)}
+.mc-where{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:5px 0 9px;font-size:12.5px;color:#5c636b}
+.mc-cg{font-size:11px;color:#6f757c;border:1px solid var(--line2);border-radius:2px;padding:1px 5px}
+.mc-row{display:grid;grid-template-columns:66px 1fr;gap:8px;padding:7px 0;border-top:1px solid var(--line2);font-size:13.5px;line-height:1.45}
+.mc-row>span{font-size:12px;color:var(--muted);padding-top:1px}
+.mc-row>b{font-weight:600;color:var(--ink)}
+.mc-meta b{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-weight:400}
+.mc-pin{font-size:12px;font-weight:700;color:#8a8f96}
+.mc-pin.on{color:var(--accent)}
+.mc-upd{font-size:12px;color:#6f757c}
+.mc-act{display:flex;gap:8px;margin-top:12px}
+.mc-act .btn{flex:1;justify-content:center;text-align:center}
+.msheet-h{display:none}
+@media(min-width:1101px){.mapgrid.noside{grid-template-columns:250px minmax(0,1fr)}}
 
 /* ── 좁은 화면: 세로로 쌓기(가로 넘김 금지) ── */
 @media(max-width:1100px){
+  /* 좁은 화면: 판넬은 지도 아래에서 올라오는 시트 — 마커를 누르면 올라오고 아래로 내리면 접힘 */
+  .mapside{position:fixed;left:0;right:0;bottom:0;z-index:90;max-height:min(52vh,430px);overflow:auto;
+    border:1px solid var(--line);border-bottom:0;border-radius:14px 14px 0 0;
+    box-shadow:0 -12px 34px rgba(16,20,28,.22);transform:translateY(110%);
+    transition:transform .22s ease;pointer-events:none}
+  .mapside.on{transform:translateY(0);pointer-events:auto}
+  .msheet-h{display:flex;align-items:center;justify-content:center;position:sticky;top:0;z-index:3;
+    height:24px;background:var(--paper);border-radius:14px 14px 0 0;touch-action:none;cursor:grab}
+  .msheet-h i{display:block;width:44px;height:5px;border-radius:3px;background:#c9c3ba}
+  .mcard{padding:2px 14px 16px}
+  .kmap{height:58vh}
   .li,.li.owner,.li.co,.li.pin,.li.stripe{grid-template-columns:1fr 1fr;gap:6px 14px}
   .li .c-nm{grid-column:1/-1}
   .li .c-pin{grid-column:1/-1;flex-direction:row;justify-content:flex-start}
@@ -837,3 +866,32 @@ dl.kv.wide{grid-template-columns:130px 1fr;font-size:14px}
 .tcand-item .sub{display:block;font-size:12px;color:var(--muted)}
 .tcand-in{padding:8px 10px;font-size:12.5px}
 .agname.mut{font-weight:600}
+
+/* ── 프로젝트 스테이터스 (On-going Deal) — 2027 사업계획 ─────────────────── */
+.pjsum{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin:2px 0 8px}
+.pjsum .chips{flex:1 1 320px}
+.pjphase{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;color:var(--faint);font-size:12.5px}
+.pjphase .pjph{display:inline-flex;align-items:center;gap:4px;font-variant-numeric:tabular-nums}
+.pjtools{margin:10px 0 8px;padding-top:10px;border-top:1px solid var(--line2)}
+.pjtools select{font-size:13px}
+table.pj td.pinc{white-space:nowrap}
+table.pj .pjbadgewrap{background:none;border:0;padding:0;cursor:pointer;font:inherit}
+table.pj .pjbadgewrap:hover .badge{outline:1px solid var(--accent);outline-offset:1px}
+table.pj td.st{max-width:260px}
+table.pj td.st .zsub{margin-top:2px}
+.pjpick>td{background:#f8f5f0;border-bottom:1px solid var(--line)}
+.pjpickin{display:flex;flex-direction:column;gap:6px;padding:4px 2px 6px}
+.pjpickin .pjgrp{display:flex;flex-wrap:wrap;align-items:center;gap:5px}
+.pjpickin .pjgrp .k{font-size:11.5px;color:var(--faint);font-weight:700;min-width:66px}
+.pjpickin .chip{padding:4px 8px;font-size:12px}
+.pjform{margin:8px 0 10px;background:#faf8f4;border:1px solid var(--line2);border-radius:3px;padding:12px}
+.pjform>.tools{margin-bottom:0}
+.pjform label.fld{display:flex;flex-direction:column;gap:4px;font-size:12.5px;color:#3c4147}
+.pjform label.fld.wide{display:flex;margin:2px 0 0}
+.pjform textarea{font-size:14px;font-family:inherit;padding:7px 9px;border:1px solid var(--line);border-radius:2px;background:var(--paper)}
+.pjform .fld .mut{font-weight:400;color:var(--faint);font-size:11.5px}
+.pjform .cnt{font-size:11.5px;color:var(--faint)}
+@media (max-width:760px){
+  .pjpickin .pjgrp .k{min-width:100%}
+  table.pj td.st{max-width:200px}
+}
