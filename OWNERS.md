@@ -17,7 +17,8 @@
 
 - `assets/market/*`(market-analytics.js·css, market_dash_2026q3.js)는 **원본 `rnjswnsdh-lab/Jk-asset--map`** 에서 `scripts/sync_market.sh` 로만 갱신합니다. 손으로 고치지 않습니다.
 - 갱신하면 `assets/market/VERSION.json` 의 `source.commit`·`files[].sha256` 이 함께 바뀌어야 합니다. 셋이 어긋나면 그 배포는 반려합니다.
-- ⚠ 현재 `scripts/sync_market.sh` 가 부르는 `scripts/sync_from_market.py` 가 저장소에 없습니다(2026-12-15 확인). 이 상태로는 문서화된 방식의 동기화가 불가능하니, 동기화가 필요하면 그 파일부터 복구합니다.
+- ~~⚠ `scripts/sync_from_market.py` 가 없어 동기화가 막혀 있음~~ → **2026-12-15 복구**(`4c49984`). 로직은 `scripts/sync_market.py` 하나이고 `.sh` 가 그 파일을 부릅니다. 원본이 읽는 전역이 이 저장소 이름과 다르면 생성 단계에서 치환하고(`OAAB_MARKET_REPORT_2026Q3` → `JKCM_MARKET_REPORT_2026Q3`), 원본이 **새 전역**을 읽기 시작하면 동기화가 실패로 멈춥니다(치환·`ALLOWED_GLOBALS` 를 같이 고쳐야 한다는 뜻). 직접 고치지 않습니다 — 손으로 고친 파일은 다음 동기화에서 사라집니다(2026-12-15 이전 사본이 그렇게 어긋나 있었습니다).
+- `assets/market/market_report_2026q3.js` 는 **이 동기화 대상이 아닙니다**(브랜드만 바꾼 수동 사본). 원본 `market_report_2026q3.js` 가 바뀌면 이 파일은 자동으로 따라오지 않으니, 그때는 복사·치환을 손으로 하고 `VERSION.json` 의 파일 목록에 없다는 사실을 기억합니다.
 
 ## 4. 캐시 버스터
 
