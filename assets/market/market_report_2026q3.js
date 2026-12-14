@@ -6,7 +6,7 @@
 window.JKCM_MARKET_REPORT_2026Q3 = {
   "meta": {
     "title": "2026 3Q 통합 마켓 리포트",
-    "kicker": "캐피탈마켓 · JK 캐피탈마켓",
+    "kicker": "JK 캐피탈마켓 · 2026 3Q",
     "subtitle": "6개 섹터 — 오피스·리테일·물류·호텔(관광)·DC·골프장 (ADR·Cap·평당가·공실·내장객)",
     "as_of": "2026-09-30",
     "published": "2026-11-28",
