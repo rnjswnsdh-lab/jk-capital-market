@@ -1594,6 +1594,35 @@
         return '<button type="button" class="chip' + (tab === t[0] ? ' on' : '') + '" data-ptab="' + t[0] + '">' + t[1] + '</button>';
       }).join('') + '</div><span class="sp"></span><span class="cnt">' + lang(live.length) + '건</span></div>';
 
+    /* 인게이지먼트 진행률 — 10억 기준(전환 가능). 금액 근거가 없으면 미확보로 두고 추정하지 않습니다. */
+    var base = Number(ST.progBase || 10);
+    var projs = (D.cmProjects || []).filter(function (x) { return !(ST.cmDel || {})[x.deal]; });
+    var calc = projs.map(function (x) {
+      var rate = Number(String(x.fee_rate || '').replace('%', ''));
+      var share = Number(String(x.share || '').replace('%', ''));
+      var ok = rate > 0 && share > 0;
+      return { x: x, ok: ok, amt: ok ? 0 : null, rate: rate, share: share };
+    });
+    var got = calc.filter(function (c) { return c.ok; }).length;
+    var sum = calc.reduce(function (a, c) { return a + (c.ok ? c.amt : 0); }, 0);
+    h += '<div class="dsec"><h3>인게이지먼트 진행률 <span class="sub2">기준 ' + lang(base) + '억</span></h3>' +
+      '<div class="progwrap"><div class="progbar"><i style="width:' + Math.min(100, base ? Math.round(sum / base * 100) : 0) + '%"></i></div>' +
+      '<div class="progtxt">' + lang(base) + '억 중 <b>' + (sum ? nf.format(Math.round(sum)) + '억' : '미확보') + '</b> = ' +
+      (sum ? Math.round(sum / base * 100) + '%' : '0%') + ' · 금액 확보 ' + got + '/' + calc.length + '건</div></div>' +
+      '<p class="kv-note">예상 인식 금액 = 예상 거래가 × 수수료율 × 지분입니다. <b>수수료율(fee_rate)이 18건 모두 비어 있어</b> 지금은 금액을 계산할 수 없습니다 — 추정해 채우지 않았습니다. ' +
+      '기본수수료 12.9억 클로징분을 분모로 쓸지는 확인 대기라 두 기준을 모두 볼 수 있게 두었습니다.</p>' +
+      '<div class="tools"><span class="cnt">분모</span>' +
+      [['10', '10억 목표'], ['12.9', '12.9억(기본수수료 클로징분)']].map(function (b) {
+        return '<button class="chip' + (String(base) === b[0] ? ' on' : '') + '" type="button" data-progbase="' + b[0] + '">' + b[1] + '</button>';
+      }).join('') + '</div>' +
+      '<div class="lst">' + calc.slice(0, 18).map(function (c) {
+        return '<div class="li stripe"><div class="c-nm"><b>' + esc(c.x.deal) + ' <span class="pst">(' + esc(c.x.status || '상태 미기재') + ')</span></b>' +
+          '<span class="sub">매도인 ' + esc(c.x.seller || '미기재') + ' · 자문사 ' + esc(c.x.consortium || '미기재') + '</span></div>' +
+          '<div class="c-num"><span class="k">지분</span>' + (c.x.share || '미확보') + '<span class="k">수수료율</span>' + (c.x.fee_rate || '미확보') + '</div>' +
+          '<div class="c-st"><span class="k">예상 인식</span>' + (c.ok ? nf.format(Math.round(c.amt)) + '억' : '<span class="badge b-priv">금액 미확보</span>') + '</div>' +
+          '</div>';
+      }).join('') + '</div></div>';
+
     var mainItems = live.filter(function (p) { return p.main; });
     var subItems = live.filter(function (p) { return !p.main; });
     h += '<div class="dsec"><h3>핵심 액션 플랜 ' + lang(mainItems.length) + '건 <span class="sub2">순서대로</span></h3>' +
@@ -1647,6 +1676,9 @@
         planHist({ at: nowStr(), d: todayStr(), what: id, from: prev, to: JSON.stringify(ST.planAmt[id]), kind: '금액' });
         planView();
       });
+    });
+    document.querySelectorAll('[data-progbase]').forEach(function (b) {
+      b.addEventListener('click', function () { ST.progBase = b.getAttribute('data-progbase'); save(); planView(); });
     });
     document.querySelectorAll('[data-gomarket]').forEach(function (b) {
       b.addEventListener('click', function () { location.hash = '#/market'; });

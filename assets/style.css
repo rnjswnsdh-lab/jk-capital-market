@@ -767,3 +767,8 @@ dl.kv.wide{grid-template-columns:130px 1fr;font-size:14px}
 .salegrid input,.salegrid select{font-size:15px}
 @media(max-width:900px){.salegrid{grid-template-columns:1fr 1fr}}
 @media(max-width:600px){.salegrid{grid-template-columns:1fr}}
+.progwrap{margin:8px 0 6px}
+.progbar{height:16px;background:#eae6df;border-radius:8px;overflow:hidden}
+.progbar i{display:block;height:100%;background:var(--accent)}
+.progtxt{margin-top:7px;font-size:15px;color:var(--ink2)}
+.progtxt b{font-size:17px}
