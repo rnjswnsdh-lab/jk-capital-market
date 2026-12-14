@@ -1574,18 +1574,23 @@
     if (p.id === 'p1') {
       var T0 = todayStr(), ym = T0.slice(0, 7);
       var ny = (function () { var d = new Date(T0); d.setMonth(d.getMonth() + 1); return kstDate(d).slice(0, 7); })();
-      var goal = Number(ST.amcGoal || 10);
+      var goal = Number(ST.amcGoal || 20);
       var meets = [], metSet = {}, upsM = [], lastM = [], nextM = [], visits = 0;
       allActs().forEach(function (x) {
         if (x.k.split(':')[0] !== 'owner') return;
         var d = String(x.r.d || '');
-        if (x.r.type === '미팅' && d.slice(0, 7) === ym) { metSet[x.k] = 1; visits++; }
+        if (x.r.type === '미팅' && d.slice(0, 7) === ym) {
+          var dept = /투자|개발|CM|자본/.test(String(x.r.org || '')) ? '투자팀' : (/자산관리|AM|운용|리츠/.test(String(x.r.org || '')) ? 'AM팀' : '부서 미기재');
+          metSet[x.k + '|' + dept] = dept; visits++;
+        }
         if (d.slice(0, 7) === ym && (x.r.next || x.r.nd)) upsM.push(x);
         if (x.r.type === '미팅' && d.slice(0, 7) && d.slice(0, 7) < ym && lastM.indexOf(x.k) < 0) lastM.push(x.k);
         if (x.r.nd && String(x.r.nd).slice(0, 7) === ny) nextM.push(x);
       });
       var noTouch = amcRows().filter(function (o) { return contactStage('owner', o.n) === '미접촉'; }).length;
       meets = Object.keys(metSet);
+      var sub = { 'AM팀': 0, '투자팀': 0, '부서 미기재': 0 };
+      meets.forEach(function (k) { var d2 = metSet[k]; sub[d2] = (sub[d2] || 0) + 1; });
       var pct = goal ? Math.min(100, Math.round(meets.length / goal * 100)) : 0;
       var left = Math.max(0, goal - meets.length);
       h += '<div class="dsec"><h3>이번 달 AMC 미팅 목표 <span class="sub2">' + esc(ym) + ' · 목표 ' + lang(goal) + '곳 = 100%</span></h3>' +
@@ -1593,15 +1598,16 @@
         '<div><b>' + lang(goal) + '</b>목표 곳수</div>' +
         '<div class="ex"><b>' + lang(left) + '</b>남은 곳</div>' +
         '<div><b>' + lang(noTouch) + '</b>미접촉 AMC</div>' +
-        '<div><b>' + lang(nextM.length) + '</b>다음 달 예정</div></div>' +
+        '<div><b>' + lang(nextM.length) + '</b>다음 달 예정</div>' +
+        '<div><b>' + lang(sub['AM팀']) + '</b>AM팀 · <b>' + lang(sub['투자팀']) + '</b>투자팀</div></div>' +
         '<div class="progwrap"><div class="progbar"><i style="width:' + pct + '%"></i></div>' +
         '<div class="progtxt">' + lang(meets.length) + '/' + lang(goal) + '곳 = ' + pct + '% (방문 ' + lang(visits) + '회) ' +
         (meets.length >= goal ? '<span class="badge b-run">달성</span>' : '<span class="badge b-priv">미달</span>') +
         ' · 지난달 미팅 ' + lang(lastM.length) + '곳 · 이번 달 후속 액션 ' + lang(upsM.length) + '건</div></div>' +
         '<div class="tools"><span class="cnt">월 목표</span><input type="text" id="amcGoal" value="' + esc(String(goal)) + '" style="width:80px">' +
         '<button class="btn sm" type="button" id="amcGoalSave">목표 저장</button>' +
-        '<span class="cnt">기본 10곳. 바꾸면 이 브라우저에 그 값으로 남습니다.</span></div>' +
-        '<p class="kv-note">한 운용사를 여러 번 만나도 <b>1곳</b>으로 셉니다(방문 횟수는 따로 표시). 운용사 활동 기록에서 그대로 세므로 중복 입력이 없습니다. 금액(10억·인식 예상액)은 위 인게이지먼트 진행률에서 따로 봅니다 — 접촉 목표와 섞지 않습니다.</p></div>';
+        '<span class="cnt">기본 20곳. 바꾸면 이 브라우저에 그 값으로 남습니다.</span></div>' +
+        '<p class="kv-note">같은 회사라도 <b>부서가 다르면 각각</b> 세고, 같은 부서를 여러 번 만나면 <b>1곳</b>으로 셉니다(방문 횟수는 따로 표시). 운용사 활동 기록에서 그대로 세므로 중복 입력이 없습니다. 금액(10억·인식 예상액)은 위 인게이지먼트 진행률에서 따로 봅니다 — 접촉 목표와 섞지 않습니다.</p></div>';
     }
     if (p.id === 'p1') {
       var rowsO = amcRows();
