@@ -212,7 +212,7 @@
     var h = '<section class="hero"><p class="kicker">' + esc(META.asofLabel || '2026.12') + ' 기준 · 개인 데스크</p>' +
       '<h1>JK 캐피탈마켓</h1></section>';
 
-    /* 시장지표 — 딜브릿지 홈 "섹터별 3Q 지표" 타일 양식(카드 전환·점·누르면 섹터 리포트) */
+    /* 시장지표 — 원본 사이트 홈 "섹터별 3Q 지표" 타일 양식(카드 전환·점·누르면 섹터 리포트) */
     h += mktStripHTML();
 
     /* 아티클 — 시장지표 바로 아래 */
@@ -322,7 +322,7 @@
     if (st.txt && !pass(st.txt, [p.name, p.owner, p.where, p.region, p.note, p.status])) return false;
     return true;
   }
-  /* ── 만기 연도 축 — 딜브릿지 shell.js pipelineYears()·yearOf() 구조를 이 사이트 물건 DB(mat)에 맞춘 것 ──
+  /* ── 만기 연도 축 — 원본 사이트 shell.js pipelineYears()·yearOf() 구조를 이 사이트 물건 DB(mat)에 맞춘 것 ──
      연도는 하드코딩하지 않고 올해부터 5년(2026~2031)까지 계산합니다. 표기에 연도가 없으면 '미기재'. */
   function pipelineYears() {
     var nowY = new Date().getFullYear(), ys = [];
@@ -517,11 +517,11 @@
           '<td>' + esc(x.deal || '-') + '</td><td>' + esc(x.op || '-') + '</td></tr>';
       }).join('') + '</tbody></table></div></details>';
   }
-  /* ══ 아티클 팝업 · 섹터 지표 타일 — 딜브릿지 양식 이식 ══════════════════════
-     · 목록/모달 : 딜브릿지 home.js artItemHTML()·openArticle()·articleBody()·openModal()·closeModal()
-     · 지표 타일 : 딜브릿지 home.js sectorStripHTML()·mktApply()·bindMktRot()
-     · 섹터 리포트: 딜브릿지 report.js open() (assets/report.js 로 이식)
-     · 본문 고유명사 링크: 딜브릿지 entlink.js link() 원칙(긴 이름 우선·데이터에 있는 이름만)
+  /* ══ 아티클 팝업 · 섹터 지표 타일 — 원본 사이트 양식 이식 ══════════════════════
+     · 목록/모달 : 원본 사이트 home.js artItemHTML()·openArticle()·articleBody()·openModal()·closeModal()
+     · 지표 타일 : 원본 사이트 home.js sectorStripHTML()·mktApply()·bindMktRot()
+     · 섹터 리포트: 원본 사이트 report.js open() (assets/report.js 로 이식)
+     · 본문 고유명사 링크: 원본 사이트 entlink.js link() 원칙(긴 이름 우선·데이터에 있는 이름만)
      ───────────────────────────────────────────────────────────────────────── */
 
   /* ── 본문 고유명사 → 물건 링크 (데이터에 있는 이름만 · 추정 금지) ── */
@@ -553,7 +553,7 @@
     }).join('');
   }
 
-  /* ── 아티클 목록 한 줄 (딜브릿지 artItemHTML) ── */
+  /* ── 아티클 목록 한 줄 (원본 사이트 artItemHTML) ── */
   function artItemHTML(a, i) {
     return '<div class="art-item" role="button" tabindex="0" data-art="' + i + '" aria-label="아티클 열기">' +
       '<span class="ai-date">' + esc(a.date || '') + (/데일리\s*딜\s*브리핑/.test(String(a.title || '')) ? '<em class="ai-badge">데일리</em>' : '') + '</span>' +
@@ -561,7 +561,7 @@
       '<span class="ai-sum">' + entLink(esc(a.summary || '')) + '</span></div>';
   }
 
-  /* ── 아티클 팝업 (딜브릿지 openModal·openArticle) ── */
+  /* ── 아티클 팝업 (원본 사이트 openModal·openArticle) ── */
   var modalEl = null;
   function escKey(e) { if (e.key === 'Escape') closeModal(); }
   function closeModal() {
@@ -607,7 +607,7 @@
     openModal('📰 ' + (a.title || '아티클'), body, { wide: true });
   }
 
-  /* ── 섹터 지표 타일 (딜브릿지 sectorStripHTML·mktApply) ── */
+  /* ── 섹터 지표 타일 (원본 사이트 sectorStripHTML·mktApply) ── */
   var MKTR = { data: [], timer: null };
   function mktData() {
     var R = window.JKCM_MARKET_REPORT_2026Q3 || {};

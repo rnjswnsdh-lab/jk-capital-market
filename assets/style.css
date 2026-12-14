@@ -414,7 +414,7 @@ tr.sel{background:#fbf7f2}
 /* ── 이식 컴포넌트가 쓰는 변수 이름 → 이 사이트 토큰 ── */
 :root{--panel2:#faf8f4;--shadow-lg:0 22px 50px rgba(24,22,20,.28);--shadow-sm:0 1px 3px rgba(24,22,20,.08)}
 
-/* ── 아티클 목록 — 딜브릿지 홈 아티클 목록(.art-item · home.js artItemHTML) 양식 ── */
+/* ── 아티클 목록 — 원본 사이트 홈 아티클 목록(.art-item · home.js artItemHTML) 양식 ── */
 .art-list{display:flex;flex-direction:column}
 .art-item{border:none;border-bottom:1px solid var(--line2);background:none;padding:9px 2px;text-align:left;cursor:pointer;display:flex;flex-direction:column;gap:2px;width:100%}
 .art-item:hover,.art-item:focus-visible{background:var(--panel2);outline:none}
@@ -427,11 +427,11 @@ tr.sel{background:#fbf7f2}
 #artList::-webkit-scrollbar-thumb{background:var(--line);border-radius:8px}
 .art-foot{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px}
 .art-count{font-size:10.8px;color:var(--muted)}
-/* 팝업 본문 고유명사 → 물건 링크 (딜브릿지 entlink.js rd-ent 양식) */
+/* 팝업 본문 고유명사 → 물건 링크 (원본 사이트 entlink.js rd-ent 양식) */
 .rd-ent{display:inline;border:0;background:none;padding:0;margin:0;font:inherit;color:inherit;cursor:pointer;border-bottom:1px dotted var(--accent);line-height:inherit}
 .rd-ent:hover{color:var(--accent);background:var(--panel2)}
 
-/* ── 이식: 딜브릿지 홈 아티클 팝업 — home.js openModal()·openArticle()·articleBody() / style.css .home-modal .hm-* .read-* .rd-* ── */
+/* ── 이식: 원본 사이트 홈 아티클 팝업 — home.js openModal()·openArticle()·articleBody() / style.css .home-modal .hm-* .read-* .rd-* ── */
 .home-modal {
   position: fixed; inset: 0; z-index: 120;
   background: rgba(9, 20, 34, .55);
@@ -482,7 +482,7 @@ tr.sel{background:#fbf7f2}
 .rd-tags { margin-top: 12px; display: flex; gap: 6px; flex-wrap: wrap; }
 .rd-tag { font-size: 11px; color: var(--accent); background: #f6efe6; border-radius: 14px; padding: 2px 9px; }
 .read-tools { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line); display: flex; gap: 8px; }
-/* ── 이식: 딜브릿지 홈 "섹터별 3Q 지표" 타일 — home.js sectorStripHTML()·mktApply() / style.css .mkt-* ── */
+/* ── 이식: 원본 사이트 홈 "섹터별 3Q 지표" 타일 — home.js sectorStripHTML()·mktApply() / style.css .mkt-* ── */
 /* ── 홈 — 섹터별 3Q 지표 스트립 (새로 고침 포인트) ───────────────── */
 .hc-mkt { margin-top: 12px; }
 .mkt-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: 8px; margin-top: 4px; }
@@ -510,7 +510,7 @@ tr.sel{background:#fbf7f2}
 @media (prefers-reduced-motion: reduce) { .mkt-body.swap { animation: none; } }
 .mkt-new { position: absolute; top: 6px; right: 7px; font-size: 8.4px; font-weight: 800; letter-spacing: .06em;
   color: #b3262c; background: #fdeff0; border: 1px solid #f2c6c6; border-radius: 999px; padding: 0 5px; }
-/* ── 이식: 딜브릿지 2026 3Q 통합 마켓 리포트 뷰어 — report.js / style.css .rp-* ── */
+/* ── 이식: 원본 사이트 2026 3Q 통합 마켓 리포트 뷰어 — report.js / style.css .rp-* ── */
 .rp-modal { position: fixed; inset: 0; z-index: 160; background: rgba(9,20,34,.6);
   display: flex; align-items: flex-start; justify-content: center; padding: 22px 16px; overflow-y: auto; }
 .rp-card { width: min(1080px, 100%); background: #fff; border-radius: 16px; box-shadow: var(--shadow-lg); overflow: hidden; }
