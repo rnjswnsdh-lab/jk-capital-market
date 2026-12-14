@@ -884,7 +884,9 @@
     if (!idx.length || !text) return text;
     var map = {};
     idx.forEach(function (e) { if (map[e.k] === undefined) map[e.k] = e.id; });
-    var re = new RegExp('(' + idx.map(function (e) { return e.k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }).join('|') + ')');
+    var keys = idx.map(function (e) { return String((e && e.k) || ''); }).filter(function (k) { return k.length > 1; });
+    if (!keys.length) return text;
+    var re = new RegExp('(' + keys.map(function (k) { return k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }).join('|') + ')');
     return String(text).split(re).map(function (t, i) {
       if (i % 2 === 1 && map[t] !== undefined) {
         return '<button type="button" class="rd-ent" data-kind="asset" data-id="' + esc(map[t]) + '" title="물건 정보 열기">' + t + '</button>';
@@ -2510,7 +2512,8 @@
       .replace(/알/g, 'r').replace(/엠/g, 'm').replace(/엔/g, 'n').replace(/디/g, 'd').replace(/비/g, 'b');
   }
   var ENTIDX = null;
-  function entIndex() {
+  /* ⚠ 이름 주의: 위쪽 entLink 용 entIndex 와 이름이 겹치면 함수 선언이 덮여 홈이 죽습니다(2026-12-15). */
+  function entityIndex() {
     if (ENTIDX) return ENTIDX;
     var out = [];
     PROPS.forEach(function (p) { out.push({ kind: 'asset', id: p.id, label: p.name, sub: [p.sec, p.owner].filter(Boolean).join(' · ') }); });
@@ -2524,7 +2527,7 @@
     var k = normTxt(q);
     if (!k) return [];
     var own = [], rest = [];
-    entIndex().forEach(function (e) {
+    entityIndex().forEach(function (e) {
       if (e.q.indexOf(k) < 0) return;
       (e.kind === 'owner' ? own : rest).push(e);
     });
