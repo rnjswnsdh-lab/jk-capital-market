@@ -453,14 +453,14 @@
     /* 시트에 없는 값만 여기서 직접 넣습니다 — 넣은 값은 '직접 입력' 등급으로 표시하고 물건별로 저장합니다. */
     var zopts = ((window.NAI_MASS && window.NAI_MASS.zones) || []).filter(function (z) { return z.k !== 'sheet'; });
     h += '<div class="anacard"><h4>값 직접 넣기 <span>시트에 없는 값만</span></h4><div class="anactl">' +
-      '<label>대지면적 <input type="number" step="0.01" min="0" id="anaSite-' + esc(p.id) + '" value="' + (s.py > 0 ? n2(s.py) : '') + '"> 평</label>' +
+      '<label>대지면적(평) <input type="number" step="0.01" min="0" id="anaSite-' + esc(p.id) + '" value="' + (s.py > 0 ? n2(s.py) : '') + '"></label>' +
       '<label>용도지역 <select id="anaZone-' + esc(p.id) + '"><option value="">선택 안 함</option>' +
         zopts.map(function (z) {
           return '<option value="' + esc(z.k) + '"' + (L.zone === z.k ? ' selected' : '') + '>' + esc(z.n) + (z.far ? ' · ' + z.far + '%/' + z.bcr + '%' : '') + '</option>';
         }).join('') + '</select></label>' +
-      '<label>용적률 <input type="number" step="0.1" min="0" id="anaFar-' + esc(p.id) + '" value="' + (L.far > 0 ? n1(L.far) : '') + '">%</label>' +
-      '<label>건폐율 <input type="number" step="0.1" min="0" id="anaBcr-' + esc(p.id) + '" value="' + (L.bcr > 0 ? n1(L.bcr) : '') + '">%</label>' +
-      '<button type="button" class="btn sm" data-anaact="apply">적용</button></div>' +
+      '<label>용적률(%) <input type="number" step="0.1" min="0" id="anaFar-' + esc(p.id) + '" value="' + (L.far > 0 ? n1(L.far) : '') + '"></label>' +
+      '<label>건폐율(%) <input type="number" step="0.1" min="0" id="anaBcr-' + esc(p.id) + '" value="' + (L.bcr > 0 ? n1(L.bcr) : '') + '"></label>' +
+      '<button type="button" class="btn sm apply" data-anaact="apply">적용</button></div>' +
       '<p class="ananote">여기서 넣은 값만 <b>직접 입력</b> 등급으로 표시되고 이 브라우저에 물건별로 남습니다. 용도지역을 고르면 법정 상한이 채워지고, 용적률·건폐율을 고쳐 넣으면 그 값이 기준입니다. 시트 값은 고치지 않습니다.</p></div>';
 
     h += '<div class="anaacts">' +
@@ -514,25 +514,62 @@
     }
   }
 
+  /* ─────────────── 6-0. 사업수지 화면을 이 화면 기준으로 맞추기 ───────────────
+     개략설계 모달에서 '사업수지로'를 누르면 원본 모듈이 직접 open()을 부릅니다.
+     그때도 ① 개략설계 매스 결과(지하층수 포함)를 그대로 쓰고 ② 물건 가격이 있으면
+     그 가격 기준 IRR이 되게 ③ 호텔은 운영비 보정 배수를 맞춥니다.
+     모듈이 계산하는 공식은 그대로이고, 화면에 들어가는 값만 이 물건 기준으로 맞춥니다. */
+  function propById(id) {
+    var D = window.JKCM || {};
+    var arr = D.props || [];
+    for (var i = 0; i < arr.length; i++) if (String(arr[i].id) === String(id)) return arr[i];
+    return null;
+  }
+  function postOpen(payload) {
+    var st = window.NAI_DEVCASE && window.NAI_DEVCASE.state;
+    if (!st || !st.x) return;
+    var calc = payload && payload.calc;
+    if (calc) {
+      var keepLand = st.x.land, autoLand = st.autoLand;
+      st.d = calc;
+      st.x.basement = calc.basement;
+      st.x.siteM2 = calc.siteM2;
+      st.x.far = calc.far;
+      st.x.bcr = calc.bcr;
+      st.x.land = keepLand;
+      st.autoLand = autoLand;
+    }
+    var p = (payload && payload.asset) ? propById(payload.asset.id) : null;
+    if (p && p.value) { st.autoLand = false; st.x.land = Number(p.value); }
+    /* 호텔 운영비 보정 — 1.6배는 잠정 기준(미확정)입니다. */
+    if (st.x.use === 'hotel') st.x.opexAdj = 1.6;
+    try {
+      st.out = window.NAI_DEVCASE.model(st.x, st.d, st.x.land);
+      window.NAI_DEVCASE.render();
+    } catch (e) { /* noop */ }
+  }
+  function wrapDevcase() {
+    var D = window.NAI_DEVCASE;
+    if (!D || D.__jkcmWrapped) return;
+    var orig = D.open;
+    D.open = function (payload) {
+      var r = orig.apply(D, arguments);
+      try { postOpen(payload); } catch (e) { /* noop */ }
+      return r;
+    };
+    D.__jkcmWrapped = true;
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', wrapDevcase);
+  else setTimeout(wrapDevcase, 0);
+
   function openCase(p, a) {
     if (!window.NAI_DEVCASE) { window.naiToast('사업수지 모듈을 불러오지 못했습니다.', true); return; }
+    wrapDevcase();
     var c = calcOf(p, a);
     if (!c || !c.d) { window.naiToast('대지면적·용적률이 없어 사업수지를 열 수 없습니다 — 개략설계에서 먼저 넣으십시오.', true); return; }
     var asset = assetFor(p, a);
     try { window.NAI_DEVCASE.open({ asset: asset, inp: c.seed.inp, calc: c.d }); } catch (e) { window.naiToast('사업수지를 열지 못했습니다.', true); return; }
-    var st = window.NAI_DEVCASE.state;
-    if (st && st.x) {
-      /* 물건 시트에 가격이 있으면 그 값을 매입가로 고정합니다(매도 호가 기준 IRR).
-         없으면 비우지 않고 원래 화면의 역산값(목표 수익률 기준)을 그대로 둡니다. */
-      if (p && p.value) { st.autoLand = false; st.x.land = Number(p.value); }
-      /* 호텔 운영비 보정 — 원문 실당 운영비가 81실 모델을 213실로 나눈 값이라 과소합니다.
-         보정 배수 1.6은 잠정 기준(미확정)이며 화면에서 바꿀 수 있습니다. */
-      if (st.x.use === 'hotel') st.x.opexAdj = 1.6;
-      try {
-        st.out = window.NAI_DEVCASE.model(st.x, st.d, st.x.land);
-        window.NAI_DEVCASE.render();
-      } catch (e) { /* noop */ }
-    }
+    postOpen({ asset: asset, calc: c.d });
   }
 
   /* 밸류에이션 — 개발부지에서 사업수지가 낸 연면적을 임대면적으로 넘깁니다. */
