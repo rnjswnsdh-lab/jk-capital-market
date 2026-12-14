@@ -664,6 +664,13 @@
   var OWNCT = (function () {
     var m = {};
     OW.forEach(function (o) { m[normOwn(o.n)] = o; });
+    /* 기존 명부에 없던 운용사 담당자 — 공용폴더 마케팅리스트에서 이름·직급·부서만 보강 */
+    var EX = (window.JKCM_OWNER_CTS || {}).owners || {};
+    Object.keys(EX).forEach(function (k) {
+      var key = normOwn(k);
+      if (m[key]) return;
+      m[key] = { n: k, cts: EX[k].cts || [], ctsrc: EX[k].src || '', ctasof: EX[k].asof || '' };
+    });
     return m;
   })();
   function ctOf(name) {
@@ -745,7 +752,7 @@
     h += '</div>';
 
     /* 담당자 미확보 운용사 — 이름이라도 등록해 둘 곳을 한 번에 보여 줍니다. */
-    var noCt = rows.filter(function (o) { return !o.ctn; });
+    var noCt = rows.filter(function (o) { return !o.ctn && pass(st.q, [o.n, o.type]); });
     var noCtProps = noCt.reduce(function (a, o) { return a + o.cnt; }, 0);
     if (noCt.length) {
       h += '<details class="block" open><summary>담당자 미확보 운용사 ' + noCt.length + '곳 — 물건 ' + nf.format(noCtProps) + '건</summary>' +
