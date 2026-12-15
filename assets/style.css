@@ -618,6 +618,14 @@ input[type=search],select,input[type=date],input[type=text],input[type=email],te
 .li:hover{background:#faf7f2}
 .li.pin{grid-template-columns:74px minmax(200px,2fr) minmax(150px,1.1fr) minmax(160px,1.2fr) 118px}
 .li.owner{grid-template-columns:minmax(240px,2fr) 190px minmax(170px,1fr) minmax(180px,1.2fr) 76px}
+/* 회사 목록 — 검색하기 좋은 짧은 한 줄 카드 (2026-12-15) */
+.li.owner.compact{grid-template-columns:minmax(240px,2.2fr) minmax(150px,1.1fr) minmax(160px,1.2fr) 64px;
+  padding:9px 8px;align-items:center}
+.li.owner.compact .c-nm b{font-size:15.5px}
+.li.owner.compact .c-nm .sub{font-size:12.5px;margin-top:1px}
+.li.owner.compact .c-num,.li.owner.compact .c-ct{font-size:13.5px}
+.li.owner.compact:hover{background:#faf7f2}
+.li.owner.compact.pinon{border-left:3px solid var(--accent);padding-left:11px}
 .li.co{grid-template-columns:minmax(210px,1.8fr) 150px minmax(180px,1.3fr) 170px 130px 76px}
 .li.stripe{grid-template-columns:74px minmax(200px,2fr) 150px minmax(150px,1.1fr) 130px 84px}
 .li .k{display:inline-block;font-size:12px;color:var(--faint);margin-right:5px;font-weight:600}
@@ -755,7 +763,7 @@ dl.kv.wide{grid-template-columns:130px 1fr;font-size:14px}
   .msheet-h i{display:block;width:44px;height:5px;border-radius:3px;background:#c9c3ba}
   .mcard{padding:2px 14px 16px}
   .kmap{height:58vh}
-  .li,.li.owner,.li.co,.li.pin,.li.stripe{grid-template-columns:1fr 1fr;gap:6px 14px}
+  .li,.li.owner,.li.owner.compact,.li.co,.li.pin,.li.stripe{grid-template-columns:1fr 1fr;gap:6px 14px}
   .li .c-nm{grid-column:1/-1}
   .li .c-pin{grid-column:1/-1;flex-direction:row;justify-content:flex-start}
   .dcols{grid-template-columns:1fr}

@@ -170,11 +170,15 @@
     var code = String($('cmCode').value || '').trim();
     if (!code) { say('접속코드를 입력하세요.'); return; }
     busy = true; $('cmCodeBtn').disabled = true; say('확인 중…');
-    codeToToken(code).then(function (tok) { return apiGet('token=' + encodeURIComponent(tok)); })
-      .then(function (j) {
-        if (j && j.ok === true) { unlock('', 'code'); say('통과했습니다. 여는 중…', 'ok'); go(); return; }
+    codeToToken(code).then(function (tok) {
+      return apiGet('token=' + encodeURIComponent(tok)).then(function (j) {
+        if (j && j.ok === true) {
+          /* 통과 토큰을 남깁니다 — 담당자 메일 주소를 서버에서 확인할 때 이 토큰을 씁니다(접속코드 원문은 저장하지 않음). */
+          unlock(tok, 'code'); say('통과했습니다. 여는 중…', 'ok'); go(); return;
+        }
         throw j || {};
-      })
+      });
+    })
       .catch(function (j) { say(errorText(j)); })
       .then(function () { busy = false; $('cmCodeBtn').disabled = false; });
   }
