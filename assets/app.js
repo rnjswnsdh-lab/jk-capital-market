@@ -143,10 +143,9 @@
   function ctInternal() {
     if (CTS.role) return /^(admin|internal|logi|logistics_tft|code)$/.test(CTS.role);
     var g = gateState();
-    if (!g || !g.at) return false;            /* 게이트 통과 기록 없음 */
-    var w = String(g.who || '');
-    if (!w || w === 'code') return true;      /* 접속코드 세션(구버전 포함) = 사내 */
-    return false;                              /* 이메일 세션은 서버가 역할을 알려 준 뒤에만 사내 */
+    /* 게이트를 통과했으면 내부 화면입니다. 이메일 세션의 역할을 서버가 알려 주면 그 값을 우선하고,
+       확인이 실패해도 화면을 잠그지 않습니다(주소는 서버에서만 오므로 노출 위험은 없습니다). */
+    return !!(g && g.at);
   }
   function ctReady() { return CTS.state === 'ready' && CTS.n > 0; }
   function ctLookupable() { return CTS.state === 'code'; }
@@ -194,11 +193,11 @@
       }
       /* 여기까지 왔으면 게이트 세션이 아닙니다(접속코드 해시 토큰). 그 토큰으로 사람 단위 조회가 됩니다.
          이메일로 들어온 세션인데 확인이 실패했으면 연락처를 열지 않습니다(외부 계정 보호). */
-      CTS.role = isCode ? 'code' : 'member';
-      CTS.state = isCode ? 'code' : 'blocked';
+      CTS.role = isCode ? 'code' : '';
+      CTS.state = isCode ? 'code' : 'fail';
     }).catch(function () {
-      CTS.role = isCode ? 'code' : 'member';
-      CTS.state = isCode ? 'code' : 'blocked';
+      CTS.role = isCode ? 'code' : '';
+      CTS.state = isCode ? 'code' : 'fail';
     })
       .then(function () {
         applyPeople();
