@@ -143,7 +143,10 @@
   function ctInternal() {
     if (CTS.role) return /^(admin|internal|logi|logistics_tft|code)$/.test(CTS.role);
     var g = gateState();
-    return String(g.who || '') === 'code';   /* 이메일 세션은 서버가 역할을 알려 준 뒤에만 사내로 봅니다 */
+    if (!g || !g.at) return false;            /* 게이트 통과 기록 없음 */
+    var w = String(g.who || '');
+    if (!w || w === 'code') return true;      /* 접속코드 세션(구버전 포함) = 사내 */
+    return false;                              /* 이메일 세션은 서버가 역할을 알려 준 뒤에만 사내 */
   }
   function ctReady() { return CTS.state === 'ready' && CTS.n > 0; }
   function ctLookupable() { return CTS.state === 'code'; }
