@@ -47,13 +47,13 @@
     });
     try { localStorage.setItem(SKEY, JSON.stringify(ST)); } catch (e) {}
   })();
-  /* 옛 프로젝트 스테이터스(공용폴더 18건) 숨김 상태 정리 — 새 On-going Deal 목록(pj*)과 섞이지 않게
+  /* 옛 프로젝트 스테이터스(18건) 숨김 상태 정리 — 새 On-going Deal 목록(pj*)과 섞이지 않게
      한 번 보관(pjArch)하고 비웁니다. 새 목록의 숨김은 pjDel 로만 다룹니다. */
   (function pjMigrate() {
     if (ST.pjMig1) return;
     if (ST.cmDel && Object.keys(ST.cmDel).length) {
       ST.pjArch = ST.pjArch || {};
-      ST.pjArch.cmDel = { at: nowStr(), keys: Object.keys(ST.cmDel), note: '옛 공용폴더 18건 숨김 상태(2026-12-15 보관)' };
+      ST.pjArch.cmDel = { at: nowStr(), keys: Object.keys(ST.cmDel), note: '옛 프로젝트 18건 숨김 상태(2026-12-15 보관)' };
       delete ST.cmDel;
     }
     ST.pjMig1 = 1;
@@ -119,10 +119,9 @@
   ADV.forEach(function (a) { ADVMAP[a.id] = a.name; });
 
   /* ── 보강 데이터 — 운용사 인덱스 · 컨택(이메일) · 자본구조 · 조사분석 ─────────
-     출처: 비공개 통합 물건 DB(assets `facts` · remember_contacts · investors),
-           CM 공용폴더 마케팅리스트 261126.  생성: scripts/build_cm_data.py
+     생성: scripts/build_cm_data.py
      · 값은 원천에 적힌 것만 싣습니다. 없는 칸은 '미확보'입니다.
-     · 이메일은 리멤버 명함첩·통합 DB에 있는 주소만 쓰고, 만들어 넣지 않습니다. */
+     · 이메일은 DB에 있는 주소만 쓰고, 만들어 넣지 않습니다. */
   var X = window.JKCM_DATA || {};
   var XO = X.owners || {}, XOF = X.ownerOf || {}, XCT = X.contacts || {},
       XA = X.assets || {}, XSIA = X.siAlias || {}, XM = X.meta || {};
@@ -243,7 +242,7 @@
   }
   function teamClass(t) { return t === '투자' ? 'badge b-inv' : (t === '운영' ? 'badge b-ops' : 'badge b-etc'); }
 
-  /* 소속 이동 — 옛 소속은 '전소속'으로 흐리게 남기고(삭제 금지), 새 소속에 '현소속'으로 세웁니다. */
+  /* 소속 이동 — 새 소속 담당자 목록으로 옮깁니다. 옛 소속 자리에는 표시를 남기지 않습니다. */
   function applyMove(prev, name, cur, opt) {
     var arr = XCT[prev] || [];
     var c = arr.filter(function (x) { return normN(x.n) === normN(name); })[0];
@@ -541,7 +540,7 @@
         '<p class="footnote">출처 자문사 딜 76건 · 2026-12-12 기준. 단계는 티저·마케팅 → RFP·입찰 → 우협 → 매매계약 → 종결 순서이고, 진행은 종결 전 단계 합계입니다.</p></div>';
     }
 
-    h += '<p class="basis" style="margin-top:26px">기준 2026-12-13 · 통합 물건 DB · 2027 만기 물건 리스트 · 자문사 딜 76건 · DC 스크리닝 2026-11-23 · 씨오파트너 2026-12-12 · CM 공용폴더 담당자. 담당자는 이름·직급·부서·역할만 싣고 연락처는 넣지 않았습니다.' +
+    h += '<p class="basis" style="margin-top:26px">기준 2026-12-13 · 통합 물건 DB · 2027 만기 물건 리스트 · 자문사 딜 76건 · DC 스크리닝 2026-11-23 · 씨오파트너 2026-12-12. 담당자는 이름·직급·부서·역할만 싣고 연락처는 넣지 않았습니다.' +
       ' 물건 ' + nf.format(PROPS.length) + '건 중 매도인 접점 확인 ' + nf.format(PROPS.filter(function (p) { return p.contact; }).length) + '건입니다.</p>';
     view.innerHTML = h;
     document.querySelectorAll('[data-adv]').forEach(function (r) { r.addEventListener('click', function () { location.hash = '#/advisors/' + r.getAttribute('data-adv'); }); });
@@ -1248,9 +1247,9 @@
     var tn = { '투자': 0, '운영': 0, '기타': 0 };
     live.forEach(function (x) { var t = x.c.team || teamOf(x.c); tn[t] = (tn[t] || 0) + 1; });
     var q = CTQ.q || '';
-    var rows = all.filter(function (x) {
+    var rows = live.filter(function (x) {
       var t = x.c.team || teamOf(x.c);
-      if (CTF.team !== 'ALL') { if (isPrevCt(x.c, x.o) || t !== CTF.team) return false; }
+      if (CTF.team !== 'ALL' && t !== CTF.team) return false;
       return pass(q, [x.c.n, x.o, x.c.dept, x.c.t, t]);
     });
     var h = '<div class="phead"><div><h1>담당자 전체</h1>' +
@@ -1259,15 +1258,13 @@
     if (head) h = head + h;
     h += rollBarHTML();
     h += '<div class="sumline"><div><b>' + lang(live.length) + '</b>담당자</div><div><b>' + lang(tn['투자']) + '</b>투자</div>' +
-      '<div><b>' + lang(tn['운영']) + '</b>운영</div><div><b>' + lang(tn['기타']) + '</b>미분류</div>' +
-      '<div class="ex"><b>' + lang(all.length - live.length) + '</b>전소속</div></div>';
+      '<div><b>' + lang(tn['운영']) + '</b>운영</div><div><b>' + lang(tn['기타']) + '</b>미분류</div></div>';
     h += '<div class="tools"><input type="search" id="cq" placeholder="이름·회사·부서 검색" value="' + esc(q) + '"><div class="chips">' +
       [['ALL', '전체', live.length], ['투자', '투자', tn['투자']], ['운영', '운영', tn['운영']], ['기타', '미분류', tn['기타']]].map(function (x) {
         return '<button type="button" class="chip' + (CTF.team === x[0] ? ' on' : '') + '" data-ctf="' + x[0] + '">' + x[1] + '<span class="n">' + lang(x[2]) + '</span></button>';
       }).join('') + '</div><span class="sp"></span><span class="cnt">' + lang(rows.length) + '명</span></div>';
     h += '<div class="cts">' + (rows.slice(0, 400).map(function (x) { return ctRowHTML(x.c, x.o, true); }).join('') || '<p class="kv-note">조건에 맞는 담당자가 없습니다.</p>') + '</div>';
-    h += '<p class="footnote">팀 구분(투자·운영)은 부서·직책 문자열만으로 나누고, 판단이 안 되면 <b>미분류</b>로 둡니다. 주소는 화면에 쓰지 않고, 담당자를 누르면 메일 쓰기 창에서만 채웁니다. ' +
-      '소속이 바뀜 사람은 옛 소속은 <b>전소속</b>으로 흐리게 남기고, 새 소속에서 현소속으로 보입니다(삭제하지 않음).</p>';
+    h += '<p class="footnote">팀 구분(투자·운영)은 부서·직책 문자열만으로 나누고, 판단이 안 되면 <b>미분류</b>로 둡니다. 주소는 화면에 쓰지 않고, 담당자를 누르면 메일 쓰기 창에서만 채웁니다.</p>';
     view.innerHTML = h;
     var el = $('#cq');
     if (el) {
@@ -1287,41 +1284,32 @@
   var CTF = { team: 'ALL' };
   function isPrevCt(c, owner) { return !!(c.moved && c.cur && normOwn(c.cur) !== normOwn(owner)); }
   function ctRowHTML(c, ownerName, showOwner) {
-    var prev = isPrevCt(c, ownerName), team = c.team || teamOf(c);
+    var team = c.team || teamOf(c);
     var has = !!(c.mail || c.hasMail);
     var meta = [c.t, c.dept].filter(Boolean).join(' · ') || '직급·부서 미기재';
     var basis = [c.src, c.asof].filter(Boolean).join(' ');
-    var mv = prev ? '<span class="badge b-prev">전소속 → ' + esc(c.cur || '이동') + '</span>'
-      : (c.moved ? '<span class="badge b-mv">현소속' + (c.prev ? ' · 전 ' + esc(c.prev) : '') + '</span>' : '');
-    var ce = prev ? '<span class="sub">지금 소속 아님 · ' + esc(c.cur || '') + '에서 봅니다</span>'
-      : (!ctInternal() ? '<span class="sub">연락처 비공개</span>'
-        : (has ? '<span class="badge b-run">메일 연결</span><span class="sub">눌러서 메일 쓰기</span>'
-               : '<span class="badge b-priv">메일 미확보</span><span class="sub">눌러서 메일 앱 열기</span>'));
-    return '<div class="ctrow' + (prev ? ' prev' : '') + '" data-ctrow="' + esc(ownerName) + '|' + esc(c.n) + '" role="button" tabindex="0">' +
+    var ce = !ctInternal() ? '<span class="sub">연락처 비공개</span>'
+      : (has ? '<span class="badge b-run">메일 연결</span><span class="sub">눌러서 메일 쓰기</span>'
+             : '<span class="badge b-priv">메일 미확보</span><span class="sub">눌러서 메일 앱 열기</span>');
+    return '<div class="ctrow" data-ctrow="' + esc(ownerName) + '|' + esc(c.n) + '" role="button" tabindex="0">' +
       '<div class="cn">' + (showOwner ? '<span class="own">' + esc(ownerName) + '</span>' : '') +
         '<b>' + esc(c.n) + '</b><span class="sub">' + esc(meta) + '</span>' +
-        '<span class="ctb"><span class="' + teamClass(team) + '">' + esc(team) + '</span>' + mv + '</span></div>' +
+        '<span class="ctb"><span class="' + teamClass(team) + '">' + esc(team) + '</span></span></div>' +
       '<div class="ce">' + ce + '</div>' +
-      '<div class="cs">' + esc(basis) +
-        (c.moved && c.mvBasis ? ' · 이동 근거 ' + esc(c.mvBasis) + (c.mvDate ? ' (' + esc(c.mvDate) + ')' : ' · 이동일 미확인') : '') +
-        (c.moved && c.mvAsOfCur ? ' · 현소속 근거 ' + esc(c.mvAsOfCur) : '') +
-        (c.moved && c.mvAsOfPrev ? ' · 전소속 근거 ' + esc(c.mvAsOfPrev) : '') + '</div>' +
-      '<div class="cx"><button class="btn sm ghost" type="button" data-mv="' + esc(ownerName) + '|' + esc(c.n) + '">' + (prev ? '이동 해제' : '전소속 처리') + '</button></div></div>';
+      '<div class="cs">' + esc(basis) + '</div></div>';
   }
   function ctTablePart(list, ownerName) {
     if (!list || !list.length) {
-      return '<p class="kv-note">담당자 미확보 — 마케팅리스트·리멤버 명함첩에서 확인되는 대로 채웁니다.</p>';
+      return '<p class="kv-note">담당자 미확보 — 확인되는 대로 채웁니다.</p>';
     }
-    var prevs = list.filter(function (c) { return isPrevCt(c, ownerName); });
     var live = list.filter(function (c) { return !isPrevCt(c, ownerName); });
     var tn = { '투자': 0, '운영': 0, '기타': 0 };
     live.forEach(function (c) { var t = c.team || teamOf(c); tn[t] = (tn[t] || 0) + 1; });
     var cur = CTF.team;
     var shown = cur === 'ALL' ? live : live.filter(function (c) { return (c.team || teamOf(c)) === cur; });
-    var rows = shown.concat(cur === 'ALL' ? prevs : []);
+    var rows = shown;
     var withMail = live.filter(function (c) { return c.mail || c.hasMail; }).length;
-    return '<div class="ctsum"><b>' + lang(list.length) + '</b>명 · 투자 <b>' + lang(tn['투자']) + '</b> · 운영 <b>' + lang(tn['운영']) + '</b> · 미분류 <b>' + lang(tn['기타']) + '</b>' +
-        (prevs.length ? ' · 전소속 <b>' + lang(prevs.length) + '</b>' : '') + ' ' +
+    return '<div class="ctsum"><b>' + lang(list.length) + '</b>명 · 투자 <b>' + lang(tn['투자']) + '</b> · 운영 <b>' + lang(tn['운영']) + '</b> · 미분류 <b>' + lang(tn['기타']) + '</b> ' +
         '<span class="' + (ctInternal() ? 'badge b-run' : 'badge b-priv') + '">' + (ctInternal() ? '사내 세션 · 메일 쓰기 연결' : '외부 화면 · 연락처 비공개') + '</span></div>' +
       '<div class="ctfchips">' + [['ALL', '전체', live.length], ['투자', '투자', tn['투자']], ['운영', '운영', tn['운영']], ['기타', '미분류', tn['기타']]].map(function (x) {
         return '<button type="button" class="chip' + (cur === x[0] ? ' on' : '') + '" data-ctf="' + x[0] + '">' + x[1] + '<span class="n">' + lang(x[2]) + '</span></button>';
@@ -1354,7 +1342,7 @@
   var OWNCT = (function () {
     var m = {};
     OW.forEach(function (o) { m[normOwn(o.n)] = o; });
-    /* 기존 명부에 없던 운용사 담당자 — 공용폴더 마케팅리스트에서 이름·직급·부서만 보강 */
+    /* 기존 명부에 없던 운용사 담당자 — 이름·직급·부서만 보강 */
     var EX = (window.JKCM_OWNER_CTS || {}).owners || {};
     Object.keys(EX).forEach(function (k) {
       var key = normOwn(k);
@@ -1461,7 +1449,7 @@
 
     /* ① 컨택 포인트 + 바로 메일 */
     h += '<div class="dsec"><h3>① 컨택 포인트 ' + lang(o.ctn) + '명</h3>' + ctTablePart(o.cts, o.n) +
-      '<p class="kv-note">출처 리멤버 명함첩(통합 DB) · CM 공용폴더 마케팅리스트 261126 · 기준 ' + esc((XM.asOf || '2026-12-15')) + '. 주소·전화는 화면에 쓰지 않습니다. 담당자를 누르면 메일 쓰기 창이 열리고, 주소는 사내 세션에서 서버로만 확인해 채웁니다(자동 발송 없음).</p></div>';
+      '<p class="kv-note">기준 ' + esc((XM.asOf || '2026-12-15')) + '. 주소·전화는 화면에 쓰지 않습니다. 담당자를 누르면 메일 쓰기 창이 열리고, 주소는 사내 세션에서 서버로만 확인해 채웁니다(자동 발송 없음).</p></div>';
 
     /* ② 마케팅·회의 기록 — 날짜가 붙은 기록 */
     h += '<div class="dsec"><h3>② 활동 기록 ' + lang(o.actn) + '건 <span class="sub2">접촉 단계 ' + esc(contactStage('owner', o.n)) + '</span></h3>' +
@@ -1502,7 +1490,7 @@
 
     var h = '<div class="phead"><div><h1>AMC·담당자</h1>' +
       '<p class="lead">회사가 곧 고객입니다. 회사 이름을 검색해 짧은 카드에서 고르면, 그 자리에서 담당자·기록·보유 물건이 펼쳐집니다. 담당자를 누르면 메일 쓰기가 열립니다(주소는 화면에 표시하지 않음).</p></div>' +
-      '<span class="sp"></span><div class="asof">기준 ' + esc(XM.asOf || META.asof || '2026-12-15') + '<br>리멤버 명함첩 · CM 마케팅리스트 261126</div></div>';
+      '<span class="sp"></span><div class="asof">기준 ' + esc(XM.asOf || META.asof || '2026-12-15') + '</div></div>';
     if (head) h = head + h;
     h += rollBarHTML();
     h += '<div class="sumline"><div><b>' + lang(rows.length) + '</b>회사</div>' +
@@ -1520,7 +1508,7 @@
       }).join('') + '</div><span class="sp"></span><span class="cnt">' + lang(list.length) + '곳</span></div>';
 
     h += ownerListHTML(list, st.limit);
-    h += '<p class="footnote">명부는 리멤버 명함첩(통합 DB)과 CM 공용폴더 마케팅리스트 261126의 회사·이름·직급·부서입니다(519개사·1,957명). 이메일·전화 원문은 <b>저장소에 넣지 않았고</b>(hasMail 유무만), 사내 세션에서 서버로만 받아 담당자를 누를 때 메일 쓰기 창에만 씁니다. ' +
+    h += '<p class="footnote">명부는 회사·이름·직급·부서입니다(519개사·1,957명). 이메일·전화 원문은 <b>저장소에 넣지 않았고</b>(hasMail 유무만), 사내 세션에서 서버로만 받아 담당자를 누를 때 메일 쓰기 창에만 씁니다. ' +
       '물건의 소유주 값이 회사가 아닌 경우(골프장·호텔 자산명, SPC, 미확인)는 회사로 세지 않고 <b>소유주 미기재</b>로 표시합니다.</p>';
     view.innerHTML = h;
     searchBind('#oq', st, 'q', function () { ownersView(head); });
@@ -1553,14 +1541,14 @@
   function siIsAlias(id) { return !!XSIA[id]; }
   /* SI 명부 후보 — 연락처 파일의 회사명 일치만으로 추립니다(자동 확정 금지, 고르면 그 사람으로 채움). */
   function siCand(c) {
-    /* SI 명부 후보 — 회사명이 같은 담당자 명부(CM 마케팅리스트)에서 이름·직급만 추립니다(자동 확정 금지). */
+    /* SI 명부 후보 — 회사명이 같은 담당자 중에서 이름·직급만 추립니다(자동 확정 금지). */
     if (!ctInternal()) return [];
     var k = normOwn(c.name), out = [];
     Object.keys(XCT).forEach(function (own) {
       if (normOwn(own) !== k) return;
       (XCT[own] || []).forEach(function (r) {
         out.push({ n: r.n, t: r.t, d: r.dept, mail: '', p: '', team: r.team || teamOf({ dept: r.dept, t: r.t }),
-          src: r.src || 'CM 공용폴더 마케팅리스트 261126', asof: r.asof || '' });
+          src: r.src || '', asof: r.asof || '' });
       });
     });
     return out;
@@ -1611,7 +1599,7 @@
     h += '<div class="dsec"><h3>③ 매수·매각·임차 움직임</h3>';
     if (c.note) h += '<p class="kv-val">' + esc(c.note) + '</p>';
     else h += '<p class="kv-note">움직임 기록 미기재.</p>';
-    h += '<p class="kv-note">출처 통합 물건 DB si 레코드 · 리멤버 · 기준 ' + esc((XM.asOf || '2026-12-15')) + '. 진행/완료 구분은 원문에 적힌 경우만 표시합니다.</p></div>';
+    h += '<p class="kv-note">출처 통합 물건 DB si 레코드 · 기준 ' + esc((XM.asOf || '2026-12-15')) + '. 진행/완료 구분은 원문에 적힌 경우만 표시합니다.</p></div>';
 
     h += '<div class="dsec"><h3>④ 재무 <span class="sub2">' + esc((c.fin && c.fin.asof) || '미확인') + '</span></h3>' + finTable(c.fin) + '</div>';
     h += '<div class="dsec"><h3>⑤ 컨택 포인트</h3>';
@@ -1622,7 +1610,7 @@
     if (c.ct) cts.push({ n: c.ct.n, t: c.ct.t, dept: '', typ: '', mail: c.ct.mail || '', phone: c.ct.phone || '',
       src: c.ct.src, asof: c.ct.asof, team: c.ct.team || teamOf({ t: c.ct.t }) });
     (c.cts || []).forEach(function (x) { cts.push({ n: x.n, t: x.t, dept: x.dept, typ: '', mail: x.mail || '', phone: x.phone || '',
-      src: 'CM 공용폴더 마케팅리스트 261126', asof: '2026-11-26', team: x.team || teamOf(x) }); });
+      src: '', asof: '2026-11-26', team: x.team || teamOf(x) }); });
     h += ctTablePart(cts, c.name);
     h += siCandHTML(c);
     h += '<p class="kv-note">컨택이 비어 있으면 <b>명부 후보</b>에서 고를 수 있습니다(자동 확정 아님). 출처·기준일을 보고 고르십시오.</p></div>';
@@ -1781,7 +1769,7 @@
     document.title = c.name + ' · JK 캐피탈마켓';
     view.innerHTML = '<div class="phead"><div><h1>' + esc(c.name) + '</h1><p class="lead">' + esc(c.ind || '업종 미기재') +
       ' · ' + esc(c.listed || '상장 확인 전') + '</p></div><span class="sp"></span><div class="asof">기준 ' + esc(XM.asOf || '2026-12-15') +
-      '<br>통합 물건 DB · 리멤버 · 씨오파트너</div></div><div class="detail open">' + coDetailHTML(c) + '</div>' +
+      '<br>통합 물건 DB · 씨오파트너</div></div><div class="detail open">' + coDetailHTML(c) + '</div>' +
       '<p class="footnote"><a class="lnk" href="#/customers/si">← 기업 목록으로</a></p>';
   }
   function ctTable(list) {
@@ -2526,7 +2514,7 @@
         delete ST.planDel[id]; save(); planView();
       });
     });
-    /* 옛 18건 공용폴더 표는 화면에서 뺐습니다(2026-12-15). 그때 남은 숨김 상태(ST.cmDel)는
+    /* 옛 18건 표는 화면에서 뺐습니다(2026-12-15). 그때 남은 숨김 상태(ST.cmDel)는
        새 프로젝트 스테이터스와 무관하므로 건드리지 않고 보관만 합니다 — 새 목록을 가리지 않습니다. */
   }
   function statusBadge(s) {
@@ -3596,7 +3584,7 @@
       }
       /* 담당자 행 — 누르면 그 사람에게 메일 쓰기(주소는 불러온 파일에서 채움) */
       var cr = e.target.closest('[data-ctrow]');
-      if (cr && !e.target.closest('[data-mv]')) {
+      if (cr) {
         e.preventDefault(); e.stopPropagation();
         var cv = String(cr.getAttribute('data-ctrow')).split('|');
         openMail(cv[0], cv[1]); return;
@@ -3607,18 +3595,6 @@
         e.preventDefault(); e.stopPropagation();
         CTF.team = tf.getAttribute('data-ctf');
         var ty2 = window.scrollY; route(); window.scrollTo(0, ty2); return;
-      }
-      /* 전소속 처리 — 손으로 지정하는 이동(자동 추정 없음) */
-      var mb = e.target.closest('[data-mv]');
-      if (mb) {
-        e.preventDefault(); e.stopPropagation();
-        var mk = String(mb.getAttribute('data-mv')), mp = mk.split('|');
-        var had = ST.moved[mk];
-        if (had) { delete ST.moved[mk]; save(); var my1 = window.scrollY; route(); window.scrollTo(0, my1); return; }
-        var to = window.prompt(mp[1] + ' 님의 현소속 회사를 적어 주십시오.\n비우면 전소속 표시만 하고 새 소속은 비워 둡니다.', '');
-        if (to === null) return;
-        ST.moved[mk] = { to: String(to).trim(), at: kstNow(), basis: '수동 지정(화면)' };
-        save(); var my2 = window.scrollY; route(); window.scrollTo(0, my2); return;
       }
       /* SI 명부 후보 선택 — 회사명이 같은 후보 중에서만 고릅니다(자동 확정 아님) */
       var pk = e.target.closest('[data-ctpick]');
@@ -3634,7 +3610,7 @@
       if (rc) {
         /* 옛 '연락처 파일' 보관분이 브라우저에 남아 있으면 지웁니다(화면에는 더 이상 쓰지 않음). */
         e.preventDefault();
-        if (!window.confirm('이 브라우저에 남아 있던 옛 연락처 파일 보관분을 지울까요? (공용폴더 원본은 그대로입니다)')) return;
+        if (!window.confirm('이 브라우저에 남아 있던 옛 연락처 파일 보관분을 지울까요? (원본은 그대로입니다)')) return;
         try { localStorage.removeItem('jkcm:contact-roll:v1'); } catch (e3) {}
         location.reload(); return;
       }

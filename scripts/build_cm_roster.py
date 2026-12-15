@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""CM 명부(마케팅리스트 261126) → assets/cm-data.js 보강.
+"""CM 명부 → assets/cm-data.js 보강.
 
 원천
-  · CM 공용폴더 「★CM팀 마케팅 리스트 통합본★_261126.xlsx」 (7시트)
+  · CM 명부 엑셀 (7시트)
       AMC, 해외 · 증권사,PB,WM · 개발사, 시공사 · LP, SI, 법인 · 자문사(매입매각) · 자문사(LM,TR)
 
 하는 일
@@ -20,7 +20,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA = os.path.join(ROOT, 'assets', 'cm-data.js')
 XLSX = os.environ.get('CM_ROSTER_XLSX') or (sys.argv[1] if len(sys.argv) > 1 else '')
 ASOF = '2026-11-26'
-SRC = 'CM 공용폴더 마케팅리스트 261126'
+SRC = ''
 
 # 시트 → (표시 이름, 기본 구분)
 GROUPS = {

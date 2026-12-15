@@ -6,7 +6,7 @@
   · 비공개 Google 시트 「NAI Korea 통합 물건 DB (2026.11)」
     id 15Uj21xebFdcnvlRK9dZYCFq7fsD70YCXmWepSzOtPX4
       - assets 탭 : facts 열의 `CM·…` 라벨(자본구조·대상·근거), 자본구조·매입가·만기
-      - remember_contacts 탭 : 리멤버 명함첩(name, company, dept, title, email …)
+      - remember_contacts 탭 : 담당자 주소(name, company, dept, title, email …)
       - investors 탭 : 통합 DB 투자자(name·company·email)
   · 이 저장소 assets/data.js (물건 props · 운용사 owners) · assets/owner-contacts.js
 
@@ -140,7 +140,7 @@ for o in D['owners']:
 for k, v in OC['owners'].items():
     base_cts.setdefault(k, []).extend(v.get('cts') or [])
 
-# 리멤버 명함첩 회사 인덱스
+# 담당자 주소 회사 인덱스
 rem_by_company = {}
 for r in REM:
     c = r.get('company', '').strip()
@@ -177,16 +177,16 @@ for key, meta in owners.items():
             if nz(r.get('name')) == nz(c.get('n')) and '@' in (r.get('email') or ''):
                 mail = r['email'].strip()
                 push(c.get('n'), c.get('t'), c.get('dept'), mail, c.get('typ'),
-                     '리멤버 명함첩(통합 DB)', r.get('registered') or ASOF, r.get('book', ''))
+                     '통합 DB', r.get('registered') or ASOF, r.get('book', ''))
                 break
         else:
             push(c.get('n'), c.get('t'), c.get('dept'), '', c.get('typ'),
-                 'CM 공용폴더 마케팅리스트 261126', '2026-11-26')
+                 '', '2026-11-26')
     for r in rems:
         if '@' not in (r.get('email') or ''):
             continue
         push(r.get('name'), r.get('title'), r.get('dept'), r['email'].strip(), '',
-             '리멤버 명함첩(통합 DB)', r.get('registered') or ASOF, r.get('book', ''))
+             '통합 DB', r.get('registered') or ASOF, r.get('book', ''))
     for r in inv_by_company.get(k, []):
         mail = str(r.get('email') or '').strip()
         if '@' not in mail:
@@ -329,7 +329,7 @@ owners_with_mail = sum(1 for v in contacts.values() if any('@' in c['mail'] for 
 out = {
     'meta': {
         'asOf': ASOF,
-        'src': 'NAI Korea 통합 물건 DB(비공개 시트) · 리멤버 명함첩 · CM 공용폴더 마케팅리스트 261126',
+        'src': 'NAI Korea 통합 물건 DB',
         'link': link_stat,
         'counts': {
             'owners': len([1 for v in owners.values() if v['kind'] in ('amc', 'trust', 'reit', 'pe', 'other')]),

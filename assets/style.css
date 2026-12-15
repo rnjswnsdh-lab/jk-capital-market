@@ -480,6 +480,16 @@ tr.sel{background:#fbf7f2}
 .read-sum { margin: 0 0 12px; font-size: 13px; color: var(--ink2); background: var(--panel2); border-left: 3px solid var(--accent); padding: 9px 12px; border-radius: 0 8px 8px 0; line-height: 1.6; }
 .read-body { font-size: 13.2px; line-height: 1.78; color: var(--ink); }
 .read-body p { margin: 0 0 12px; }
+.read-body h2 { font-size: 16.5px; margin: 4px 0 10px; line-height: 1.4; letter-spacing: -.01em; }
+.read-body h3 { font-size: 14px; margin: 18px 0 8px; padding-top: 12px; border-top: 1px solid var(--line); line-height: 1.45; }
+.read-body h4 { font-size: 13.2px; margin: 14px 0 6px; }
+.read-body ul, .read-body ol { margin: 0 0 12px; padding-left: 18px; }
+.read-body li { margin: 0 0 6px; }
+.read-body li::marker { color: var(--muted); }
+.read-body em { color: var(--muted); }
+.read-body hr { border: 0; border-top: 1px solid var(--line); margin: 16px 0; }
+.read-body blockquote { margin: 0 0 12px; padding: 8px 12px; border-left: 3px solid var(--line); color: var(--ink2); }
+.read-body .art-note { font-size: 11.8px; color: var(--muted); }
 .rd-tags { margin-top: 12px; display: flex; gap: 6px; flex-wrap: wrap; }
 .rd-tag { font-size: 11px; color: var(--accent); background: #f6efe6; border-radius: 14px; padding: 2px 9px; }
 .read-tools { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line); display: flex; gap: 8px; }
@@ -827,7 +837,7 @@ dl.kv.wide{grid-template-columns:130px 1fr;font-size:14px}
 .rsync{font-size:12.5px;color:#4a4f55;margin-left:10px;white-space:nowrap}
 @media(max-width:760px){.rsync{display:none}}
 
-/* ── 담당자 연락처: 불러오기 바 · 팀 라벨 · 전소속 · 명부 후보 ───────────────── */
+/* ── 담당자 연락처: 불러오기 바 · 팀 라벨 · 명부 후보 ───────────────── */
 .rollbar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;border:1px solid var(--line);border-left:3px solid #b0857a;background:#fbf9f6;border-radius:3px;padding:10px 12px;margin:10px 0}
 .rollbar.on{border-left-color:#3f6b52;background:#f5f9f6}
 .rollbar .rb-l{flex:1 1 420px;font-size:13px;color:#4d545c;line-height:1.5}
