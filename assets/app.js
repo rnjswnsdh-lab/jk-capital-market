@@ -125,7 +125,7 @@
      · 이메일은 리멤버 명함첩·통합 DB에 있는 주소만 쓰고, 만들어 넣지 않습니다. */
   var X = window.JKCM_DATA || {};
   var XO = X.owners || {}, XOF = X.ownerOf || {}, XCT = X.contacts || {},
-      XA = X.assets || {}, XSI = X.si || {}, XSIA = X.siAlias || {}, XM = X.meta || {};
+      XA = X.assets || {}, XSIA = X.siAlias || {}, XM = X.meta || {};
   var OWNER_CARD = { amc: 1, trust: 1, reit: 1, pe: 1, other: 1 };
 
   /* ══ 담당자 연락처 — 공개 페이지에는 값이 없고, 불러온 비공개 파일에서만 채웁니다 ══════
@@ -1492,8 +1492,12 @@
   /* ── 기업(si) — 영업 대상분류(cat)와 부동산 자산 성격(re)을 분리해 보여 줍니다.
      `re` 는 기업 레코드에 적힌 근거(보유·임차 기술·비고)에서 다시 뽑은 값입니다(scripts/build_cm_data.py). */
   function siRe(c) {
-    var x = XSI[c.id];
-    if (x && x.re && x.re.length) return { re: x.re, basis: x.basis || '', src: x.src || '' };
+    /* 자산 성격은 기업 레코드에 한 벌로 붙어 있습니다(reN·basisN·noteN).
+       cm-data.js 의 si 인덱스(1,088건 두 벌)는 2026-12-15에 없앴습니다 — 값은 그대로입니다.
+       출처 문장은 모든 레코드가 같아 파일에 반복해 쓰지 않고 기준일로 조립합니다. */
+    if (c.reN && c.reN.length) {
+      return { re: c.reN, basis: c.basisN || '', src: c.srcN || ('통합 물건 DB si 레코드(보유·임차 기술·비고) 기준 ' + (XM.asOf || '2026-12-15')) };
+    }
     return { re: c.re || [], basis: '', src: '' };
   }
   function reTags(c) {

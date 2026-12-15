@@ -17,7 +17,8 @@
     ownerOf     물건의 owner 원문 → 운용사 키 배열(복수 표기는 분해)
     contacts    운용사별 컨택(이름·직급·부서·이메일·출처·기준일)
     assets      물건별 자본구조·CM 조사분석(facts)
-    si          기업별 자산 성격(re) 재정리 + 근거, 중복 레코드 별칭
+    siAlias     중복 기업 레코드 별칭
+    (기업 자산 성격 re는 data.js 의 기업 레코드에 reN·basisN·noteN 으로 붙습니다 — 두 벌 금지)
 
 원칙
   · 값을 만들어 넣지 않습니다. 명함첩에 없는 이메일은 만들지 않고 '미보유'로 둡니다.
@@ -350,9 +351,25 @@ out = {
     'ownerOf': ownerOf,
     'contacts': contacts,
     'assets': assets_out,
-    'si': si_types,
     'siAlias': alias,
 }
+
+# 기업 자산 성격은 data.js 의 기업 레코드에 붙입니다 — cm-data.js 와 두 벌로 두지 않습니다.
+#   (2026-12-15 정리: 같은 1,088건이 두 파일에 있어 한쪽만 고치면 어긋났음)
+recs = {c['id']: c for c in D['si']}
+for k, v in si_types.items():
+    c = recs.get(k)
+    if not c:
+        continue
+    if v.get('re') or v.get('basis') or v.get('src'):
+        c['reN'] = v.get('re') or []
+        if v.get('basis'):
+            c['basisN'] = v['basis']
+        if v.get('note'):
+            c['noteN'] = v['note']
+# src 문장은 모든 레코드가 같아(기준일만 다름) 화면에서 meta.asOf 로 조립합니다 — 파일에 반복해 쓰지 않습니다.
+data_js = 'window.JKCM=' + json.dumps(D, ensure_ascii=False, separators=(',', ':')) + ';\n'
+open(os.path.join(ROOT, 'assets/data.js'), 'w', encoding='utf-8').write(data_js)
 js = '/* CM 데이터 보강 — 운용사 컨택(이메일·출처)·자본구조·조사분석·기업 자산 성격. scripts/build_cm_data.py 생성 */\n'
 js += 'window.JKCM_DATA=' + json.dumps(out, ensure_ascii=False, separators=(',', ':')) + ';\n'
 open(os.path.join(ROOT, 'assets/cm-data.js'), 'w', encoding='utf-8').write(js)
