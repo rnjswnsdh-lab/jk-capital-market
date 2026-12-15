@@ -55,7 +55,6 @@
     <label for="cmCode">접속코드</label>
     <input id="cmCode" type="password" autocomplete="off" spellcheck="false" placeholder="접속코드">
     <button id="cmCodeBtn" class="gate-btn" type="button">들어가기</button>
-    <p class="gate-hint">딜브릿지와 같은 접속코드입니다.</p>
   </div>
 
   <div id="cmPanelEmail" class="gate-panel hide">
@@ -78,8 +77,8 @@
 /* =========================================================================
    JK 캐피탈마켓 접속 게이트 (2026-12-15)
    · 인증 전에는 assets/*.js (물건·고객·시장 데이터)를 불러오지 않습니다.
-   · 접속코드는 딜브릿지와 같은 값·같은 해시 방식(SHA-256 + 고정 salt)이며,
-     검증은 화면이 아니라 딜브릿지 서버(Apps Script)에서 이뤄집니다. 소스에 비번/해시 없음.
+   · 접속코드는 해시(SHA-256 + 고정 salt)로 바꿔 보내고,
+     검증은 화면이 아니라 서버(Apps Script)에서 이뤄집니다. 소스에 비번/해시 없음.
    · 이메일 인증(등록 명단 전용)은 서버 배포 후 자동으로 켜집니다 — probe() 참고.
    ========================================================================= */
 (function () {
