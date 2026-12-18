@@ -3397,8 +3397,8 @@
       '<div class="kmap" id="kmap"><div class="kmap-load">지도를 불러오는 중입니다…</div></div>' +
       '<div class="kmapbar"><div class="lg">' + SECS.map(function (s) {
         return '<span><i style="background:' + ((window.JKMap && JKMap.colors[s]) || '#0f4c81') + '"></i>' + esc(s) + ' ' + nf.format(list.filter(function (p) { return p.sec === s; }).length) + '</span>';
-      }).join('') + '</div><span class="kmap-cap"></span><button class="btn sm" type="button" id="mapType">' +
-      ((window.JKMap && JKMap.type && JKMap.type() === 'HYBRID') ? '일반지도' : '위성지도') + '</button><button class="btn sm" type="button" id="mapFit">전체 보기</button></div>' +
+      }).join('') + '</div><span class="kmap-cap"></span><span class="kbtns"><button class="btn sm kz" type="button" id="mapZoomOut" aria-label="지도 축소" title="지도 축소">−</button><button class="btn sm kz" type="button" id="mapZoomIn" aria-label="지도 확대" title="지도 확대">+</button><button class="btn sm" type="button" id="mapType">' +
+      ((window.JKMap && JKMap.type && JKMap.type() === 'HYBRID') ? '일반지도' : '위성지도') + '</button><button class="btn sm" type="button" id="mapFit">전체 보기</button></span></div>' +
       '<p class="kv-note">마커는 자산 DB에 등록된 좌표에 찍습니다. 좌표 등급은 ' + Object.keys(grade).sort(function (a, b) { return grade[b] - grade[a]; }).map(function (k) { return esc(k) + ' ' + grade[k]; }).join(' · ') +
       '입니다. 같은 자리에 여러 건이 있으면 숫자로 묶어 보여 줍니다. 좌표 미확보 ' + nf.format(missing.length) + '건은 목록 아래쪽에 회색으로 두었습니다.</p>' +
       '</div><div class="mapside" id="mapside"></div></div>';
@@ -3436,6 +3436,10 @@
     if (oc) oc.addEventListener('click', function () { st.own = ''; st.fitNext = true; mapView(); });
     var fb = $('#mapFit');
     if (fb) fb.addEventListener('click', function () { if (window.JKMap) window.JKMap.fit(); });
+    var mzo = $('#mapZoomOut');
+    if (mzo) mzo.addEventListener('click', function () { if (window.JKMap && JKMap.zoomOut) JKMap.zoomOut(); });
+    var mzi = $('#mapZoomIn');
+    if (mzi) mzi.addEventListener('click', function () { if (window.JKMap && JKMap.zoomIn) JKMap.zoomIn(); });
     var tb = $('#mapType');
     if (tb) tb.addEventListener('click', function () {
       if (!window.JKMap) return;
@@ -3461,7 +3465,6 @@
     h += row('대지면적', esc(b.area) + (b.areaM2 ? ' (' + esc(b.areaM2) + ')' : ''));
     h += row('용도지역', esc(b.zone));
     h += row('현황', esc(b.status));
-    h += '<div class="mc-act"><a class="btn sm" target="_blank" rel="noopener" href="https://map.kakao.com/?q=' + encodeURIComponent(b.address) + '">카카오맵</a></div>';
     return h + '</div>';
   }
 
@@ -3527,7 +3530,7 @@
     }).join('') + '</div><div class="mapbox">' +
       '<div class="kmap" id="kmap"><div class="kmap-load">지도를 불러오는 중입니다…</div></div>' +
       '<div class="kmapbar"><div class="lg"><span><i style="background:' + ((window.JKMap && JKMap.colors['토지']) || '#0e7490') + '"></i>강남 17블록</span><span>필지 경계 ' + nf.format(totalParcels) + '필지</span></div><span class="kmap-cap"></span>' +
-      '<button class="btn sm" type="button" id="gnType">' + ((window.JKMap && JKMap.type && JKMap.type() === 'HYBRID') ? '일반지도' : '위성지도') + '</button><button class="btn sm" type="button" id="gnFit">전체 보기</button></div>' +
+      '<span class="kmap-cap"></span><span class="kbtns"><button class="btn sm kz" type="button" id="gnZoomOut" aria-label="지도 축소" title="지도 축소">−</button><button class="btn sm kz" type="button" id="gnZoomIn" aria-label="지도 확대" title="지도 확대">+</button><button class="btn sm" type="button" id="gnType">' + ((window.JKMap && JKMap.type && JKMap.type() === 'HYBRID') ? '일반지도' : '위성지도') + '</button><button class="btn sm" type="button" id="gnFit">전체 보기</button></span></div>' +
       '<p class="kv-note">마커는 통합 자산 DB에 등록된 블록 좌표이고, 선으로 그린 필지 경계는 브이월드 연속지적도(강남구, 2026-11 기준)입니다. 경계 또는 마커를 누르면 해당 블록이 선택됩니다.</p>' +
       '</div><div class="mapside" id="gnside"></div></div>';
     h += '<div class="block"><h2>블록 목록</h2><p class="hint">' + GNB.length + '개 블록 · ' + nf.format(totalParcels) + '필지 · 대지 ' + nf.format(totalPy) + '평. 지번·면적·용도지역·현황은 블록별 정리자료 기준이며, 가격·소유자 정보는 싣지 않았습니다.</p>' +
@@ -3579,6 +3582,10 @@
       gn18ClearSide();
       var grid = document.querySelector('.mapgrid'); if (grid) grid.classList.add('noside');
     });
+    var gzo = $('#gnZoomOut');
+    if (gzo) gzo.addEventListener('click', function () { if (window.JKMap && JKMap.zoomOut) JKMap.zoomOut(); });
+    var gzi = $('#gnZoomIn');
+    if (gzi) gzi.addEventListener('click', function () { if (window.JKMap && JKMap.zoomIn) JKMap.zoomIn(); });
   }
 
   /* ── 라우팅 ── */

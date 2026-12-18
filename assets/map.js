@@ -217,6 +217,13 @@ window.JKMap = (function () {
       center: new kakao.maps.LatLng(st.view.lat, st.view.lng),
       level: st.view.level
     });
+    /* 확대·축소 — 휠·핀치가 안 먹는 모바일 웹뷰에서도 쓸 수 있게 (+) / (-) 컨트롤을 붙입니다. */
+    try { if (st.map.setZoomable) st.map.setZoomable(true); } catch (e) {}
+    try {
+      if (kakao.maps.ZoomControl && kakao.maps.ControlPosition && st.map.addControl) {
+        st.map.addControl(new kakao.maps.ZoomControl(), kakao.maps.ControlPosition.TOPRIGHT);
+      }
+    } catch (e) {}
     st.clusterer = new kakao.maps.MarkerClusterer({
       map: null, markers: [], averageCenter: true, minLevel: 6, gridSize: 60, disableClickZoom: false
     });
@@ -238,6 +245,23 @@ window.JKMap = (function () {
         el.__ro.observe(el);
       } catch (e) { el.__ro = null; }
     }
+  }
+
+  /* 줌 단계 — 카카오맵 레벨은 클수록 축소입니다(최소 1 ~ 최대 14). 선택(focus)으로 다시 그릴 때만 selLevel로 돌아가고,
+     사용자의 줌 조작은 그대로 둡니다. */
+  var MIN_LEVEL = 1, MAX_LEVEL = 14;
+  function zoomBy(d) {
+    if (!st.map) return null;
+    var lv;
+    try { lv = st.map.getLevel(); } catch (e) { return null; }
+    var next = Math.max(MIN_LEVEL, Math.min(MAX_LEVEL, Number(lv) + d));
+    if (next === lv) return lv;
+    try { st.map.setLevel(next, { animate: true }); } catch (e) { try { st.map.setLevel(next); } catch (e2) {} }
+    try {
+      var c = st.map.getCenter();
+      st.view = { lat: c.getLat(), lng: c.getLng(), level: next };
+    } catch (e) { st.view = { lat: st.view.lat, lng: st.view.lng, level: next }; }
+    return next;
   }
 
   function failBox(el, why) {
@@ -276,6 +300,10 @@ window.JKMap = (function () {
     },
     /* 전체 보기 — 이 화면에 걸린 마커가 모두 들어오게 맞춥니다. */
     fit: function () { st.fit = true; st.sel = ''; if (st.map) draw(); },
+    /* 확대(레벨 -1, 최소 1) · 축소(레벨 +1, 최대 14) · 현재 레벨 */
+    zoomIn: function () { return zoomBy(-1); },
+    zoomOut: function () { return zoomBy(1); },
+    level: function () { try { return st.map ? st.map.getLevel() : null; } catch (e) { return null; } },
     /* 일반 ↔ 위성 */
     type: function () { return st.type || 'ROADMAP'; },
     setType: function (t) {
