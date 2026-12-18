@@ -3760,6 +3760,7 @@
     if (cur === 'assets') { document.title = '물건 · JK 캐피탈마켓'; assetsView(); }
     else if (parts[0] === 'owners') { customersView('amc'); }
     else if (parts[0] === 'si') { customersView('si'); }
+    else if (parts[0] === 'co' && parts[1]) { document.title = '기업 상세 · JK 캐피탈마켓'; companyView(decodeURIComponent(parts[1])); }
     else if (cur === 'customers') { customersView(parts[1]); }
     else if (cur === 'advisors') { document.title = '자문사 · JK 캐피탈마켓'; advisorsView(parts[1]); }
     else if (cur === 'map') {
