@@ -141,6 +141,12 @@
   function gateState() {
     try { return JSON.parse(localStorage.getItem(GKEY) || '{}') || {}; } catch (e) { return {}; }
   }
+  /* ── 로그아웃 — 접속 게이트 통과 기록과 메모리 내 게이트 연락처·세션 상태를 모두 비우고 접속 화면으로 돌아갑니다. ── */
+  function logout() {
+    try { localStorage.removeItem(GKEY); } catch (e) { }
+    CTS.state = 'idle'; CTS.role = ''; CTS.tok = ''; CTS.idx = {}; CTS.n = 0; CTS.note = '';
+    location.replace('index.html');
+  }
   function ctInternal() {
     if (CTS.role) return /^(admin|internal|logi|logistics_tft|code)$/.test(CTS.role);
     var g = gateState();
@@ -3815,6 +3821,8 @@
   document.addEventListener('DOMContentLoaded', function () {
     var rb = $('#refreshBtn');
     if (rb) rb.addEventListener('click', refreshData);
+    var lb = $('#logoutBtn');
+    if (lb) lb.addEventListener('click', logout);
     var rs = $('#rsync');
     if (rs) { try { var ls = localStorage.getItem('jkcm:lastSync'); if (ls) rs.textContent = '마지막 동기화 ' + ls; } catch (e) {} }
     var fa = $('#footAsof');
