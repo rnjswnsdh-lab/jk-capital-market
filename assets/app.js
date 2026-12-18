@@ -933,43 +933,177 @@
      · 본문 고유명사 링크: 원본 사이트 entlink.js link() 원칙(긴 이름 우선·데이터에 있는 이름만)
      ───────────────────────────────────────────────────────────────────────── */
 
-  /* ── 본문 고유명사 → 물건 링크 (데이터에 있는 이름만 · 추정 금지) ── */
-  var ENT = null;
-  function entIndex() {
-    if (ENT) return ENT;
-    var seen = {}, out = [];
-    PROPS.forEach(function (p) {
-      [p.name, String(p.name || '').replace(/\s*\([^)]*\)\s*$/, '')].forEach(function (k) {
-        k = String(k || '').trim();
-        if (k.length < 3 || seen[k]) return;
-        seen[k] = 1; out.push({ k: k, id: p.id });
+  /* ── 본문 고유명사 → 물건·고객사 링크 (데이터에 있는 이름만 · 추정 금지) ──
+     · 물건(PROPS) + 고객사(자문사 ADV·ADVS · SI 기업 · 운용사 XO 카드)를 한 색인으로 묶습니다.
+     · 공백 차이(신라스테이천안 ↔ 신라스테이 천안)를 흡수하고, 긴 이름을 먼저 맞춥니다.
+     · HTML 본문은 태그를 건드리지 않고 텍스트 노드만 치환합니다(제목 h1~h4·버튼·링크 내부 제외). */
+  var ENT_TRIE = null;
+  var ENT_BLOCK = {
+    '미확인': 1, '당사': 1, '기타': 1, '기타중개·증권': 1, '자산운용': 1, '신탁': 1, '리츠': 1,
+    '부동산': 1, '투자운용': 1, 'AMC': 1, 'SI': 1, 'PF': 1, 'SPC': 1, '플랫폼': 1,
+    /* 기사 출처로만 쓰이는 언론사 — 고객사 링크로 만들지 않습니다 */
+    '조선비즈': 1, '이투데이': 1, '이데일리': 1, '뉴스핌': 1, '아시아경제': 1, '뉴시스': 1, '뉴스1': 1, '더벨': 1,
+    '매일경제': 1, '머니투데이': 1, '한국경제': 1, '서울경제': 1, '파이낸셜뉴스': 1, '헤럴드경제': 1,
+    '연합뉴스': 1, '뉴스토마토': 1, '딜북뉴스': 1, '인베스트조선': 1, '블로터': 1, '딜사이트': 1,
+    '조선일보': 1, '중앙일보': 1, '동아일보': 1, '한겨레': 1, '경향신문': 1, '국민일보': 1, '세계일보': 1,
+    'YTN': 1, 'SBS': 1, 'KBS': 1, 'MBC': 1, 'JTBC': 1, '포브스코리아': 1, '한경비즈니스': 1
+  };
+  function entCompact(s) { return String(s == null ? '' : s).replace(/\s+/g, ''); }
+  function entTrie() {
+    if (ENT_TRIE) return ENT_TRIE;
+    var root = { c: Object.create(null), e: null };
+    function add(kind, id, name) {
+      var nm = String(name || '').trim();
+      if (!nm) return;
+      var forms = [nm];
+      var base = nm.replace(/\s*\([^)]*\)\s*$/, '').trim();
+      if (base && base !== nm) forms.push(base);
+      forms.forEach(function (f) {
+        var c = entCompact(f);
+        if (c.length < 3 || ENT_BLOCK[c]) return;
+        var n = root;
+        for (var i = 0; i < c.length; i++) {
+          var ch = c.charAt(i);
+          var nx = n.c[ch];
+          if (!nx) { nx = { c: Object.create(null), e: null }; n.c[ch] = nx; }
+          n = nx;
+        }
+        if (!n.e) n.e = { kind: kind, id: id, label: nm, orig: f, key: c };
       });
+    }
+    /* 우선순위: 물건 → 자문사 → 기업(SI) → 운용사 — 같은 이름이 겹치면 앞의 것이 이깁니다. */
+    PROPS.forEach(function (p) { add('asset', p.id, p.name); });
+    ADV.forEach(function (a) { if (a && a.id && a.id !== 'etc') add('adv', a.id, a.name); });
+    ADVS.forEach(function (a) {
+      if (!a || !a.id || a.id === 'etc' || a.id === 'nai') return;
+      if (ADV.some(function (x) { return x.id === a.id; })) add('adv', a.id, a.name);
     });
-    out.sort(function (a, b) { return b.k.length - a.k.length; });
-    ENT = out; return ENT;
+    SI.forEach(function (c) { if (c && c.name) add('co', c.id, c.name); });
+    Object.keys(XO).forEach(function (k) { if (ownCard(k)) add('owner', k, k); });
+    ENT_TRIE = root;
+    return root;
   }
-  function entLink(text) {
-    var idx = entIndex();
-    if (!idx.length || !text) return text;
-    var map = {};
-    idx.forEach(function (e) { if (map[e.k] === undefined) map[e.k] = e.id; });
-    var keys = idx.map(function (e) { return String((e && e.k) || ''); }).filter(function (k) { return k.length > 1; });
-    if (!keys.length) return text;
-    var re = new RegExp('(' + keys.map(function (k) { return k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }).join('|') + ')');
-    return String(text).split(re).map(function (t, i) {
-      if (i % 2 === 1 && map[t] !== undefined) {
-        return '<button type="button" class="rd-ent" data-kind="asset" data-id="' + esc(map[t]) + '" title="물건 정보 열기">' + t + '</button>';
+  function entKindTitle(kind) {
+    return kind === 'asset' ? '물건 정보 열기'
+      : kind === 'owner' ? '운용사 정보·보유매물 열기'
+      : kind === 'adv' ? '자문사 진행현황 열기'
+      : '고객사 정보·보유매물 열기';
+  }
+  function entMakeBtn(text, ent) {
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'rd-ent';
+    b.setAttribute('data-kind', ent.kind);
+    b.setAttribute('data-id', ent.id);
+    b.setAttribute('title', entKindTitle(ent.kind));
+    b.textContent = text;
+    return b;
+  }
+  var ENT_PARTICLE = /^(은|는|이|가|을|를|의|에|서|로|으로|와|과|도|만|에서|에는|에도|까지|부터|에서의|으로의)/;
+  function entBoundaryOk(v, os, oe, key, ent) {
+    var prev = os > 0 ? v.charAt(os - 1) : '';
+    var next = oe < v.length ? v.charAt(oe) : '';
+    if (/[A-Za-z0-9]/.test(key.charAt(0)) && /[A-Za-z0-9]/.test(prev)) return false;
+    if (/[A-Za-z0-9]/.test(key.charAt(key.length - 1)) && /[A-Za-z0-9]/.test(next)) return false;
+    if (key.length <= 3) {
+      if (/[가-힣]/.test(prev)) return false;
+      if (/[가-힣]/.test(next) && !ENT_PARTICLE.test(v.slice(oe, oe + 5))) return false;
+    }
+    var normalized = /\s/.test(v.slice(os, oe)) || /\s/.test(ent.orig || '');
+    if (normalized) {
+      if (/[가-힣A-Za-z0-9]/.test(prev)) return false;
+      if (/[가-힣A-Za-z0-9]/.test(next)) {
+        if (/[A-Za-z0-9]/.test(next) || !ENT_PARTICLE.test(v.slice(oe, oe + 5))) return false;
       }
-      return t;
-    }).join('');
+    }
+    return true;
+  }
+  function entLinkNode(node, root) {
+    var v = node.nodeValue || '';
+    if (!v) return;
+    var chars = [], map = [];
+    for (var i = 0; i < v.length; i++) {
+      var ch = v.charAt(i);
+      if (/\s/.test(ch)) continue;
+      chars.push(ch); map.push(i);
+    }
+    if (chars.length < 3) return;
+    var cs = chars.join('');
+    var out = null, last = 0, k = 0;
+    while (k < cs.length) {
+      var n = root, j = k, cands = [];
+      while (j < cs.length) {
+        n = n.c[cs.charAt(j)];
+        if (!n) break;
+        j++;
+        if (n.e) cands.push({ cs: k, ce: j, ent: n.e });
+      }
+      var picked = null;
+      for (var q = cands.length - 1; q >= 0; q--) {
+        var cand = cands[q];
+        var os = map[cand.cs], oe = map[cand.ce - 1] + 1;
+        var keyText = v.slice(os, oe);
+        if (!entBoundaryOk(v, os, oe, entCompact(keyText), cand.ent)) continue;
+        cand.os = os; cand.oe = oe; cand.text = keyText; picked = cand; break;
+      }
+      if (picked) {
+        if (!out) out = [];
+        if (picked.os > last) out.push(document.createTextNode(v.slice(last, picked.os)));
+        out.push(entMakeBtn(picked.text, picked.ent));
+        last = picked.oe;
+        k = picked.ce;
+      } else k++;
+    }
+    if (!out) return;
+    if (last < v.length) out.push(document.createTextNode(v.slice(last)));
+    var frag = document.createDocumentFragment();
+    out.forEach(function (x) { frag.appendChild(x); });
+    if (node.parentNode) node.parentNode.replaceChild(frag, node);
+  }
+  function entSkipEl(el) {
+    while (el && el.nodeType === 1) {
+      var tag = el.tagName;
+      if (tag === 'A' || tag === 'BUTTON' || tag === 'SCRIPT' || tag === 'STYLE' || tag === 'CODE' || tag === 'PRE' || tag === 'H1' || tag === 'H2' || tag === 'H3' || tag === 'H4') return true;
+      el = el.parentNode;
+    }
+    return false;
+  }
+  function entLinkIn(rootEl) {
+    var root = entTrie();
+    var walker = document.createTreeWalker(rootEl, NodeFilter.SHOW_TEXT, null, false);
+    var nodes = [], n;
+    while ((n = walker.nextNode())) nodes.push(n);
+    nodes.forEach(function (node) {
+      if (!node.nodeValue || node.nodeValue.length < 3) return;
+      if (entSkipEl(node.parentNode)) return;
+      entLinkNode(node, root);
+    });
+  }
+  /* 일반 텍스트(제목·요약 등) → 링크 HTML */
+  function entLinkText(raw) {
+    var s = String(raw == null ? '' : raw);
+    if (!s) return '';
+    var box = document.createElement('span');
+    box.textContent = s;
+    entLinkIn(box);
+    return box.innerHTML;
+  }
+  /* HTML 본문 → 텍스트 노드만 치환 */
+  function entLinkHTML(html) {
+    var s = String(html || '');
+    if (!s) return s;
+    var box = document.createElement('div');
+    box.innerHTML = s;
+    entLinkIn(box);
+    return box.innerHTML;
   }
 
   /* ── 아티클 목록 한 줄 (원본 사이트 artItemHTML) ── */
   function artItemHTML(a, i) {
     return '<div class="art-item" role="button" tabindex="0" data-art="' + i + '" aria-label="아티클 열기">' +
       '<span class="ai-date">' + esc(a.date || '') + (/데일리\s*딜\s*브리핑/.test(String(a.title || '')) ? '<em class="ai-badge">데일리</em>' : '') + '</span>' +
-      '<span class="ai-title">' + entLink(esc(a.title || '(제목 없음)')) + '</span>' +
-      '<span class="ai-sum">' + entLink(esc(a.summary || '')) + '</span></div>';
+      '<span class="ai-title">' + entLinkText(a.title || '(제목 없음)') + '</span>' +
+      '<span class="ai-sum">' + entLinkText(a.summary || '') + '</span></div>';
   }
 
   /* ── 아티클 팝업 (원본 사이트 openModal·openArticle) ── */
@@ -998,8 +1132,8 @@
   function articleBodyHTML(a) {
     var body = String(a.body || '');
     if (body.trim()) {
-      return /^\s*</.test(body) ? body : body.split(/\n{2,}/).map(function (x) {
-        return '<p>' + entLink(esc(x)).replace(/\n/g, '<br>') + '</p>';
+      return /^\s*</.test(body) ? entLinkHTML(body) : body.split(/\n{2,}/).map(function (x) {
+        return '<p>' + entLinkText(x).replace(/\n/g, '<br>') + '</p>';
       }).join('');
     }
     return '';   /* 본문이 데이터에 없으면 요약(read-sum)만 보여 줍니다 — 같은 문장을 두 번 쓰지 않음 */
@@ -1010,11 +1144,11 @@
     var tags = String(a.tags || '').split(',').map(function (t) { return t.trim(); }).filter(Boolean);
     var body = '<div class="read-meta">' + esc(a.date || '') + (a.source ? ' · ' + esc(a.source) : '') + '</div>' +
       '<h2 class="read-title">' + esc(a.title || '') + '</h2>' +
-      (a.summary ? '<p class="read-sum">' + entLink(esc(a.summary)) + '</p>' : '') +
+      (a.summary ? '<p class="read-sum">' + entLinkText(a.summary) + '</p>' : '') +
       (articleBodyHTML(a) ? '<div class="read-body">' + articleBodyHTML(a) + '</div>' : '<p class="rp-hint">본문 원문은 아직 이 화면에 연결되지 않았습니다. 아래 출처·태그로 확인하십시오.</p>') +
       (tags.length ? '<div class="rd-tags">' + tags.map(function (t) { return '<span class="rd-tag">#' + esc(t) + '</span>'; }).join('') + '</div>' : '') +
       (a.url ? '<p class="rp-hint"><a class="lnk" href="' + esc(a.url) + '" target="_blank" rel="noopener">원문 보기 →</a></p>' : '') +
-      '<p class="rp-hint">요약문에서 <b>밑줄</b>이 그어진 물건명을 누르면 그 물건 정보가 열립니다.</p>';
+      '<p class="rp-hint">밑줄이 그어진 <b>물건명·고객사</b>를 누르면 해당 물건 상세(지도에서 보기 포함) 또는 고객사 정보·보유매물이 열립니다.</p>';
     openModal('📰 ' + (a.title || '아티클'), body, { wide: true });
   }
 
@@ -1406,6 +1540,8 @@
   function ownLabel(n) { return n === '미확인' ? '운용사 미확인' : n; }
 
   var SO = { q: '', only: 'ALL', grp: 'ALL', limit: 250 };
+  /* 아티클에서 연 운용사 카드 — 목록 상한·필터에 가리지 않도록 맨 앞으로 끌어올립니다. */
+  var OWN_FOCUS = '';
   var OWN_GRPS = ['AMC·해외', '증권·PB·WM', '개발·시공', 'LP·SI·법인', '자문사·매매', '자문사·LM·TR', '기타'];
   function ownGrp(o) {
     var g = String(o.grp || '');
@@ -1489,6 +1625,16 @@
       if (st.grp !== 'ALL' && ownGrp(o) !== st.grp) return false;
       return pass(st.q, [o.n, o.type, o.grp]);
     });
+    if (OWN_FOCUS) {
+      var fi = -1;
+      for (var ii = 0; ii < list.length; ii++) if (list[ii].n === OWN_FOCUS) { fi = ii; break; }
+      if (fi > 0) { var foe = list.splice(fi, 1)[0]; list.unshift(foe); }
+      else if (fi < 0) {
+        var fo = rows.filter(function (r) { return r.n === OWN_FOCUS; })[0];
+        if (fo) list.unshift(fo);
+      }
+      if (fi === 0 || fi > 0 || fi < 0) OWN_FOCUS = '';
+    }
     var withMail = rows.filter(function (o) { return o.mailn; }).length;
 
     var h = '<div class="phead"><div><h1>AMC·담당자</h1>' +
@@ -3596,7 +3742,17 @@
     $('#nav').innerHTML = navHTML(cur);
     $('#who').innerHTML = isTeam() ? '<span class="badge b-team">팀 열람</span>' : '<span class="badge b-own">관리자</span>';
     if (tickerTimer) { clearInterval(tickerTimer); tickerTimer = null; }
-    if (parts[0] === 'asset' && parts[1]) { ST.open = ST.open || {}; ST.open['asset:' + parts[1]] = 1; save(); assetsView(); var _el = document.getElementById('w-asset-' + parts[1]); if (_el && _el.scrollIntoView) _el.scrollIntoView({ block: 'center' }); setTimeout(mountOpenAna, 30); return; }
+    if (parts[0] === 'asset' && parts[1]) {
+      /* 아티클에서 물건을 눌러 들어올 때 — 앞서 걸어 둔 필터 때문에 물건이 가려지지 않게 필터를 풀고 그 물건을 펼칩니다. */
+      var stf = fState('props');
+      stf.sec = 'ALL'; stf.zone = 'ALL'; stf.qtr = 'ALL'; stf.area = 'ALL'; stf.owner = 'ALL'; stf.year = 'ALL'; stf.tap = 'ALL'; stf.txt = '';
+      if (!stf.limit || stf.limit < PROPS.length) stf.limit = PROPS.length;
+      ST.open = ST.open || {}; ST.open['asset:' + parts[1]] = 1; save();
+      assetsView();
+      var _el = document.getElementById('w-asset-' + parts[1]);
+      if (_el && _el.scrollIntoView) _el.scrollIntoView({ block: 'center' });
+      setTimeout(mountOpenAna, 30); return;
+    }
     if (parts[0] === 'log') { assetsView('물류'); if (parts[1]) openDrawer('log', parts[1]); return; }
     if (parts[0] === 'hotel') { assetsView('호텔'); if (parts[1]) { ST.open = ST.open || {}; ST.open['asset:' + parts[1]] = 1; save(); assetsView('호텔'); setTimeout(mountOpenAna, 30); } return; }
     if (parts[0] === 'dc') { assetsView('데이터센터'); return; }
@@ -3796,6 +3952,30 @@
       if (r) {
         e.preventDefault();
         var kk2 = r.getAttribute('data-kind'), id2 = r.getAttribute('data-id');
+        /* 아티클 본문·요약의 밑줄 링크(rd-ent) — 팝업을 닫고 해당 물건·고객사 화면으로 바로 이동합니다. */
+        var entBtn = !!(r.classList && r.classList.contains('rd-ent'));
+        if (entBtn) {
+          if (modalEl) closeModal();
+          if (kk2 === 'asset') {
+            if (location.hash === '#/asset/' + id2) route(); else location.hash = '#/asset/' + id2;
+            return;
+          }
+          if (kk2 === 'owner') {
+            ST.open = ST.open || {}; ST.open['owner:' + id2] = 1; save();
+            OWN_FOCUS = id2; SO.q = ''; SO.grp = 'ALL';
+            if ((location.hash || '') === '#/customers/amc' || (location.hash || '') === '#/customers') { route(); window.scrollTo(0, 0); }
+            else location.hash = '#/customers/amc';
+            return;
+          }
+          if (kk2 === 'co' || kk2 === 'si') {
+            if (location.hash === '#/co/' + id2) route(); else location.hash = '#/co/' + id2;
+            return;
+          }
+          if (kk2 === 'adv') {
+            if (location.hash === '#/advisors/' + id2) route(); else location.hash = '#/advisors/' + id2;
+            return;
+          }
+        }
         if (r.hasAttribute('data-mapto')) { location.hash = '#/map/' + id2; return; }
         /* 상세를 그리는 뷰가 지금 화면에 있으면 그 자리에서 펼치고,
            없으면(사업계획·회의·홈 등) 상세가 실제로 있는 화면으로 이동합니다. */
