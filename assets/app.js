@@ -14,6 +14,8 @@
 
   /* 물건 좌표 — 자산 DB에 등록된 위경도(assets/coords.js). 없는 물건은 미확보로 둡니다. */
   var CO = window.JKCM_COORDS || { rows: {} }, COMETA = CO.meta || {}, COR = CO.rows || {};
+  /* 강남 17블록(43필지) 지도 — assets/gn18.js (2026-12-18). 외부 공개용이므로 매도인·가격·권리관계 상세는 넣지 않습니다. */
+  var GN = window.JKCM_GN18 || { blocks: [] }, GNB = GN.blocks || [], GNM = GN.meta || {};
 
   var $ = function (s, r) { return (r || document).querySelector(s); };
   var view = $('#view');
@@ -428,6 +430,7 @@
       link('market', '시장분석', (window.MarketAnalytics ? window.MarketAnalytics.counts().comps : 0)) +
       link('advisors', '자문사', ADV.length) +
       link('map', '지도', coordN()) +
+      link('gn18', '강남 17블록', GNB.length) +
       link('meeting', '회의', AG.length) +
       link('plan', '2027 사업계획', PLAN.length);
   }
@@ -3296,7 +3299,7 @@
     document.querySelectorAll('[data-mapsel]').forEach(function (b) { b.classList.remove('on'); });
   }
   /* 시트 손잡이 — 아래로 끌어내리거나 톡 누르면 접힙니다(좁은 화면 전용 모양, 넓은 화면에선 숨김). */
-  function bindSheetGrip(side) {
+  function bindSheetGrip(side, onClose) {
     var grip = side.querySelector('#msideGrip');
     if (!grip) return;
     var y0 = 0, dy = 0, dragging = false;
@@ -3314,7 +3317,7 @@
       if (!dragging) return;
       dragging = false;
       side.style.transition = ''; side.style.transform = '';
-      if (dy > 48 || dy < 6) closeMapSide();
+      if (dy > 48 || dy < 6) (onClose || closeMapSide)();
     }
     grip.addEventListener('pointerdown', start);
     grip.addEventListener('pointermove', move);
@@ -3442,11 +3445,147 @@
     });
     searchBind('#mapq', st, 'q', function () { st.fitNext = true; mapView(); });
   }
+  /* ── 강남 17블록 지도 (43필지) ──────────────────────────────────────────
+     · 위치·필지 경계: 통합 자산 DB 좌표 + 브이월드 연속지적도(강남구).
+     · 외부 공개용이므로 매도인 실명·가격·권리관계 상세·트랙은 넣지 않습니다.
+     · 외부 노출 대상이 아닌 블록 1개는 지도·목록 모두 제외했습니다. */
+  var GNST = { cluster: 'ALL', sel: '' };
+
+  function gn18SideHTML(b) {
+    var h = '<div class="msheet-h" id="gnSideGrip" title="아래로 내리면 접힙니다"><i></i></div><div class="mcard">';
+    h += '<div class="mc-top"><b class="mc-nm">' + esc(b.no + '. ' + b.name) + '</b>' +
+      '<button class="mc-x" type="button" id="gnSideClose" aria-label="닫기">닫기</button></div>';
+    h += '<p class="mc-where"><span>' + esc(b.cluster) + '</span><span class="mc-cg">' + esc(b.parcels) + '필지</span></p>';
+    var row = function (k, v) { return v ? '<div class="mc-row"><span>' + k + '</span><b>' + v + '</b></div>' : ''; };
+    h += row('지번', esc(b.address));
+    h += row('대지면적', esc(b.area) + (b.areaM2 ? ' (' + esc(b.areaM2) + ')' : ''));
+    h += row('용도지역', esc(b.zone));
+    h += row('현황', esc(b.status));
+    h += '<div class="mc-act"><a class="btn sm" target="_blank" rel="noopener" href="https://map.kakao.com/?q=' + encodeURIComponent(b.address) + '">카카오맵</a></div>';
+    return h + '</div>';
+  }
+
+  function gn18ClearSide() {
+    GNST.sel = '';
+    var side = $('#gnside');
+    if (side) {
+      side.innerHTML = ''; side.classList.remove('on');
+      var grid = side.parentNode; if (grid && grid.classList) grid.classList.add('noside');
+    }
+    document.querySelectorAll('[data-gnsel]').forEach(function (x) { x.classList.remove('on'); });
+  }
+
+  function gn18Select(id, fromRender) {
+    var b = GNB.filter(function (x) { return x.no === id; })[0];
+    if (!b) return;
+    GNST.sel = id;
+    var side = $('#gnside');
+    if (side) {
+      side.innerHTML = gn18SideHTML(b);
+      var grid = side.parentNode; if (grid && grid.classList) grid.classList.remove('noside');
+      side.classList.add('on');
+      var cb = $('#gnSideClose');
+      if (cb) cb.addEventListener('click', gn18ClearSide);
+      bindSheetGrip(side, gn18ClearSide);
+      side.scrollTop = 0;
+    }
+    document.querySelectorAll('[data-gnsel]').forEach(function (x) {
+      x.classList.toggle('on', x.getAttribute('data-gnsel') === id);
+    });
+    if (window.JKMap && !fromRender) window.JKMap.focus(id);
+  }
+
+  function gn18View(selNo) {
+    if (!GNB.length) {
+      view.innerHTML = '<div class="phead"><div><h1>강남 17블록 지도</h1></div></div><div class="empty">블록 자료를 불러오지 못했습니다. 새로 고침해 주세요.</div>';
+      return;
+    }
+    var gst = GNST;
+    if (selNo) gst.sel = String(selNo);
+    var clusters = [];
+    GNB.forEach(function (b) { if (clusters.indexOf(b.cluster) < 0) clusters.push(b.cluster); });
+    var list = GNB.filter(function (b) { return gst.cluster === 'ALL' || b.cluster === gst.cluster; });
+    var sumPy = function (arr) { return Math.round(arr.reduce(function (s, b) { return s + Number(b.py || 0); }, 0) * 10) / 10; };
+    var totalPy = sumPy(GNB), totalParcels = GNB.reduce(function (s, b) { return s + Number(b.parcels || 0); }, 0);
+    var sel = GNB.filter(function (b) { return b.no === gst.sel; })[0] || null;
+
+    var h = '<div class="phead"><div><h1>강남 17블록 지도</h1>' +
+      '<p class="lead">강남 대치동·삼성동 17개 블록(43필지)의 위치와 필지 경계를 지도에서 봅니다. 왼쪽 목록이나 마커·필지를 누르면 그 블록으로 이동합니다.</p></div>' +
+      '<span class="sp"></span><div class="asof">기준 ' + esc(GNM.asOf || META.asof || '-') + '<br>' + GNB.length + '블록 · ' + nf.format(totalParcels) + '필지 · 대지 ' + nf.format(totalPy) + '평</div></div>';
+    h += '<div class="tools"><div class="chips">' +
+      [{ v: 'ALL', label: '전체' }].concat(clusters.map(function (c) { return { v: c, label: c }; })).map(function (c) {
+        var n = c.v === 'ALL' ? GNB.length : GNB.filter(function (b) { return b.cluster === c.v; }).length;
+        return '<button type="button" class="chip' + (gst.cluster === c.v ? ' on' : '') + '" data-gncluster="' + esc(c.v) + '">' + esc(c.label) + '<span class="n">' + n + '</span></button>';
+      }).join('') + '</div>' +
+      '<span class="cnt">지도 ' + nf.format(list.length) + '개 블록 · 대지 ' + nf.format(sumPy(list)) + '평</span></div>';
+    h += '<div class="mapgrid' + (sel ? '' : ' noside') + '"><div class="maplist">' + list.map(function (b) {
+      return '<button type="button" class="maprow' + (sel && sel.no === b.no ? ' on' : '') + '" data-gnsel="' + esc(b.no) + '">' +
+        '<span class="nm">' + esc(b.no) + '. ' + esc(b.name) + '</span>' +
+        '<span class="mt">' + esc(b.address) + '</span>' +
+        '<span class="mt">' + esc(b.area) + ' · ' + esc(b.zone) + ' · ' + esc(b.cluster) + '</span>' +
+        '<span class="cg">' + esc(b.parcels) + '필지</span></button>';
+    }).join('') + '</div><div class="mapbox">' +
+      '<div class="kmap" id="kmap"><div class="kmap-load">지도를 불러오는 중입니다…</div></div>' +
+      '<div class="kmapbar"><div class="lg"><span><i style="background:' + ((window.JKMap && JKMap.colors['토지']) || '#0e7490') + '"></i>강남 17블록</span><span>필지 경계 ' + nf.format(totalParcels) + '필지</span></div><span class="kmap-cap"></span>' +
+      '<button class="btn sm" type="button" id="gnType">' + ((window.JKMap && JKMap.type && JKMap.type() === 'HYBRID') ? '일반지도' : '위성지도') + '</button><button class="btn sm" type="button" id="gnFit">전체 보기</button></div>' +
+      '<p class="kv-note">마커는 통합 자산 DB에 등록된 블록 좌표이고, 선으로 그린 필지 경계는 브이월드 연속지적도(강남구, 2026-11 기준)입니다. 경계 또는 마커를 누르면 해당 블록이 선택됩니다.</p>' +
+      '</div><div class="mapside" id="gnside"></div></div>';
+    h += '<div class="block"><h2>블록 목록</h2><p class="hint">' + GNB.length + '개 블록 · ' + nf.format(totalParcels) + '필지 · 대지 ' + nf.format(totalPy) + '평. 지번·면적·용도지역·현황은 블록별 정리자료 기준이며, 가격·소유자 정보는 싣지 않았습니다.</p>' +
+      '<div class="tablewrap"><table class="gn18"><thead><tr><th>No</th><th>블록</th><th>지번</th><th class="num">대지면적</th><th>용도지역</th><th>현황</th></tr></thead><tbody>' +
+      GNB.map(function (b) {
+        return '<tr class="row" data-gnrow="' + esc(b.no) + '"><td>' + esc(b.no) + '</td><td class="nm">' + esc(b.name) + '</td><td class="tx">' + esc(b.address) + '</td>' +
+          '<td class="num">' + esc(b.area) + '</td><td>' + esc(b.zone) + '</td><td class="tx">' + esc(b.status) + '</td></tr>';
+      }).join('') + '</tbody></table></div></div>';
+    view.innerHTML = h;
+
+    var host = $('#kmap');
+    if (host && window.JKMap) {
+      window.JKMap.render(host, {
+        items: list.map(function (b) { return { id: b.no, name: b.no + ' ' + b.name, sec: '토지', lat: b.lat, lng: b.lng, markLabel: b.no }; }),
+        polygons: list.map(function (b) { return { id: b.no, rings: b.rings || [] }; }),
+        selectedId: sel ? sel.no : '',
+        fit: true,
+        cluster: false,
+        capLabel: '개 블록',
+        selLevel: 5,
+        onSelect: function (id) { gn18Select(id); }
+      });
+    } else if (host) {
+      host.innerHTML = '<div class="kmap-fail"><b>지도 모듈을 불러오지 못했습니다.</b><span>목록·표는 그대로 볼 수 있습니다.</span></div>';
+    }
+    document.querySelectorAll('[data-gncluster]').forEach(function (b) {
+      b.addEventListener('click', function () { GNST.cluster = b.getAttribute('data-gncluster'); GNST.sel = ''; gn18View(); });
+    });
+    document.querySelectorAll('[data-gnsel]').forEach(function (b) {
+      b.addEventListener('click', function () { gn18Select(b.getAttribute('data-gnsel')); });
+    });
+    document.querySelectorAll('[data-gnrow]').forEach(function (r) {
+      r.addEventListener('click', function () {
+        gn18Select(r.getAttribute('data-gnrow'));
+        try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch (e) { window.scrollTo(0, 0); }
+      });
+    });
+    if (sel) gn18Select(sel.no, true);
+    var tb = $('#gnType');
+    if (tb) tb.addEventListener('click', function () {
+      if (!window.JKMap) return;
+      var next = window.JKMap.type() === 'HYBRID' ? 'ROADMAP' : 'HYBRID';
+      window.JKMap.setType(next);
+      tb.textContent = next === 'HYBRID' ? '일반지도' : '위성지도';
+    });
+    var fb = $('#gnFit');
+    if (fb) fb.addEventListener('click', function () {
+      if (window.JKMap) window.JKMap.fit();
+      gn18ClearSide();
+      var grid = document.querySelector('.mapgrid'); if (grid) grid.classList.add('noside');
+    });
+  }
+
   /* ── 라우팅 ── */
   function route() {
     var h = (location.hash || '#/').replace(/^#\/?/, '').split('?')[0];
     var parts = h.split('/');
-    var cur = { '': 'home', 'assets': 'assets', 'log': 'assets', 'hotel': 'assets', 'market': 'market', 'owners': 'customers', 'si': 'customers', 'customers': 'customers', 'dc': 'assets', 'plan': 'plan', 'meeting': 'meeting', 'co': 'customers', 'asset': 'assets', 'advisors': 'advisors', 'map': 'map' }[parts[0]] || 'home';
+    var cur = { '': 'home', 'assets': 'assets', 'log': 'assets', 'hotel': 'assets', 'market': 'market', 'owners': 'customers', 'si': 'customers', 'customers': 'customers', 'dc': 'assets', 'plan': 'plan', 'meeting': 'meeting', 'co': 'customers', 'asset': 'assets', 'advisors': 'advisors', 'map': 'map', 'gn18': 'gn18' }[parts[0]] || 'home';
     $('#nav').innerHTML = navHTML(cur);
     $('#who').innerHTML = isTeam() ? '<span class="badge b-team">팀 열람</span>' : '<span class="badge b-own">관리자</span>';
     if (tickerTimer) { clearInterval(tickerTimer); tickerTimer = null; }
@@ -3465,6 +3604,7 @@
       if (parts[1] === 'own' && parts[2]) mapView('', decodeURIComponent(parts[2]));
       else mapView(parts[1]);
     }
+    else if (cur === 'gn18') { document.title = '강남 17블록 · JK 캐피탈마켓'; gn18View(parts[1] ? decodeURIComponent(parts[1]) : ''); }
     else if (cur === 'hotel') { document.title = '호텔 · JK 캐피탈마켓'; hotelView(); }
     else if (cur === 'market') { document.title = '시장분석 · JK 캐피탈마켓'; marketView(); }
     else if (cur === 'owners') { document.title = 'AMC·담당자 · JK 캐피탈마켓'; ownersView(); }

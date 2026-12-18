@@ -914,3 +914,7 @@ table.pj td.st .zsub{margin-top:2px}
   .pjpickin .pjgrp .k{min-width:100%}
   table.pj td.st{max-width:200px}
 }
+
+/* ── 강남 17블록 지도 (2026-12-18) ── */
+table.gn18 td:first-child{color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+table.gn18 td.num{white-space:nowrap}
