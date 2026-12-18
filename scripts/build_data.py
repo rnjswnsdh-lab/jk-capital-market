@@ -182,6 +182,8 @@ def main():
             'status': r.get('status', ''), 'conf': r.get('conf', ''),
             'gap': bool(r.get('gap')), 'prep': r.get('prep', ''), 'src': r.get('src', ''),
             'deal': r.get('deal') or '',
+            'advs': adv_ids(r), 'stage': r.get('stage') or '',
+            'advNote': r.get('advNote') or '', 'advUnconfirmed': bool(r.get('advUnconfirmed')),
         }
         expected.append(row)
         add_prop(dict(row))
@@ -209,14 +211,23 @@ def main():
             'conf': '', 'gap': False, 'prep': r.get('point', ''), 'src': r.get('src', ''),
             'deal': r['id'], 'advs': adv_ids(r), 'stage': r.get('stage', ''),
             'price': r.get('price', ''), 'bid': (r.get('bid') or {}).get('when') or '',
+            'advNote': r.get('advNote') or '', 'advUnconfirmed': bool(r.get('advUnconfirmed')),
         }
         deals.append(row)
         same = by_deal.get(r['id'])
+        if same is None:
+            # expected 행에 deal 연결이 없어도 asset_id·이름이 같으면 새 props 만들지 않고 진행 정보만 붙인다
+            same = by_id.get(row['id']) or by_name.get(row['name'])
         if same is not None:
-            same['advs'] = row['advs']
-            same['stage'] = row['stage']
+            if row['advs'] or not same.get('advs'):
+                same['advs'] = row['advs']
+            if row['stage']:
+                same['stage'] = row['stage']
+            same['advNote'] = row.get('advNote') or same.get('advNote') or ''
+            same['advUnconfirmed'] = bool(row.get('advUnconfirmed') or same.get('advUnconfirmed'))
             same['price'] = same.get('price') or row['price']
             same['prep'] = same.get('prep') or row['prep']
+            same['deal'] = same.get('deal') or row['deal']
             continue
         add_prop(dict(row))
 
@@ -293,7 +304,37 @@ def main():
     d['deals'] = deals
     d['advisors'] = adv['advisors']
     d['props'] = props
-    d.setdefault('meta', {})['propsAsOf'] = adv['expectedMeta'].get('asOf')
+
+    # ④ 자문사별 매각 자문 진행현황 — advisordata.js 의 전체 딜(5개 물건 섹터 밖 개발부지·리테일 포함) 기준
+    board = {}
+    for a0 in (adv.get('advisors') or []):
+        board[a0['id']] = {
+            'id': a0['id'], 'name': a0.get('short') or a0.get('name'), 'full': a0.get('name'),
+            'total': 0, 'live': 0, 'stages': {'tf': 0, 'rfp': 0, 'ex': 0, 'spa': 0, 'done': 0}, 'sectors': set(),
+        }
+    for r in adv.get('deals') or []:
+        for aid in adv_ids(r):
+            b = board.get(aid)
+            if b is None:
+                continue
+            b['total'] += 1
+            st = r.get('stage') or ''
+            if st in b['stages']:
+                b['stages'][st] += 1
+            if st != 'done':
+                b['live'] += 1
+            if r.get('sector'):
+                b['sectors'].add(r['sector'])
+    rows = [b for b in board.values() if b['total'] > 0]
+    rows.sort(key=lambda b: (-b['live'], -b['total']))
+    d['advisorBoard'] = [{
+        'id': b['id'], 'name': b['name'], 'full': b['full'], 'total': b['total'], 'live': b['live'],
+        'stages': b['stages'], 'sectors': sorted(b['sectors']),
+    } for b in rows]
+    d['meta']['advisorAsOf'] = adv.get('asOf') or ''
+    d['meta']['advisorDeals'] = len(adv.get('deals') or [])
+    d['meta']['advisorAssignments'] = sum(b['total'] for b in rows)
+    d.setdefault('meta', {})['propsAsOf'] = adv.get('asOf') or adv['expectedMeta'].get('asOf')
     d['meta']['propsNote'] = adv['expectedMeta'].get('note', '')
 
     out = scrub('window.JKCM=' + json.dumps(d, ensure_ascii=False, separators=(',', ':')) + ';\n')

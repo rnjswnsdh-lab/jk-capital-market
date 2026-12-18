@@ -526,7 +526,7 @@
       var sorted = ADV.slice().sort(function (a, b) { return (b.live - a.live) || (b.total - a.total); });
       var mx = Math.max.apply(null, sorted.map(function (a) { return a.live; }).concat([1]));
       h += '<div class="block"><h2>자문사별 매각 자문 진행현황</h2>' +
-        '<p class="hint">자문사 딜 76건(2026-12-12 기준) · 한 딜에 자문사가 여럿이면 각 자문사에 한 번씩 잡혀 합계 93건 · 진행 = 종결 전 단계 합계</p>' +
+        '<p class="hint">자문사 딜 ' + nf.format(META.advisorDeals || 0) + '건(' + esc(META.advisorAsOf || '') + ' 기준) · 한 딜에 자문사가 여럿이면 각 자문사에 한 번씩 잡혀 합계 ' + nf.format(META.advisorAssignments || 0) + '건 · 진행 = 종결 전 단계 합계</p>' +
         '<div class="tablewrap"><table class="adv"><thead><tr><th>자문사</th><th class="num">진행</th><th class="num">티저</th>' +
         '<th class="num">RFP</th><th class="num">우협</th><th class="num">계약</th><th class="num">종결</th><th class="num">전체</th><th>진행 규모</th></tr></thead><tbody>' +
         sorted.map(function (a) {
@@ -537,10 +537,10 @@
             '<td class="num">' + nf.format(s.done || 0) + '</td><td class="num"><b>' + nf.format(a.total) + '</b></td>' +
             '<td class="bar"><span class="barin"><i style="width:' + Math.round((a.live / mx) * 100) + '%"></i></span></td></tr>';
         }).join('') + '</tbody></table></div>' +
-        '<p class="footnote">출처 자문사 딜 76건 · 2026-12-12 기준. 단계는 티저·마케팅 → RFP·입찰 → 우협 → 매매계약 → 종결 순서이고, 진행은 종결 전 단계 합계입니다.</p></div>';
+        '<p class="footnote">출처 자문사 딜 ' + nf.format(META.advisorDeals || 0) + '건 · ' + esc(META.advisorAsOf || '') + ' 기준. 단계는 티저·마케팅 → RFP·입찰 → 우협 → 매매계약 → 종결 순서이고, 진행은 종결 전 단계 합계입니다.</p></div>';
     }
 
-    h += '<p class="basis" style="margin-top:26px">기준 2026-12-13 · 통합 물건 DB · 2027 만기 물건 리스트 · 자문사 딜 76건 · DC 스크리닝 2026-11-23 · 씨오파트너 2026-12-12. 담당자는 이름·직급·부서·역할만 싣고 연락처는 넣지 않았습니다.' +
+    h += '<p class="basis" style="margin-top:26px">기준 ' + esc(META.propsAsOf || META.asof || '2026-12-13') + ' · 통합 물건 DB · 2027 만기 물건 리스트 · 자문사 딜 ' + nf.format(META.advisorDeals || 0) + '건 · DC 스크리닝 2026-11-23 · 씨오파트너 2026-12-12. 담당자는 이름·직급·부서·역할만 싣고 연락처는 넣지 않았습니다.' +
       ' 물건 ' + nf.format(PROPS.length) + '건 중 매도인 접점 확인 ' + nf.format(PROPS.filter(function (p) { return p.contact; }).length) + '건입니다.</p>';
     view.innerHTML = h;
     document.querySelectorAll('[data-adv]').forEach(function (r) { r.addEventListener('click', function () { location.hash = '#/advisors/' + r.getAttribute('data-adv'); }); });
@@ -1136,7 +1136,7 @@
 
     if (st.sec === '물류') h += zoningHTML();
     if (st.sec === '데이터센터') h += dcFullHTML();
-    h += '<p class="footnote">모집단은 2027 만기·매각 예상 75건, 자문사 딜 76건 중 만기 목록에 없는 물건, 자산 DB 22건을 합쳐 이름·자산 ID 로 중복을 뺀 ' + nf.format(pop.length) + '건입니다. ' +
+    h += '<p class="footnote">모집단은 2027 만기·매각 예상 ' + nf.format((D.expected || []).length) + '건, 자문사 딜 ' + nf.format(META.advisorDeals || 0) + '건 중 만기 목록에 없는 물건, 자산 DB ' + nf.format((D.assets || []).length) + '건을 합쳐 이름·자산 ID 로 중복을 뺀 ' + nf.format(pop.length) + '건입니다. ' +
       '면적은 연면적·대지·매각면적 원문 표기에서 평 단위 하나를 뽑았고, 원문이 실·홀 단위뿐인 건은 미기재입니다. 금액은 매입가·거론가·감정가이며 현재 가치가 아닙니다. ' +
       '만기 분기는 2027 1~4분기만 나누고, 연도만 있는 표기·상하반기·경과·미정은 ‘미정·기타’로 묶었습니다(표의 만기 칸에 원문 표기).</p>';
     view.innerHTML = h;
@@ -1465,7 +1465,7 @@
         return '<div class="li stripe" data-kind="asset" data-id="' + esc(p.id) + '">' + secTag(p.sec) +
           '<div class="c-nm"><b>' + esc(p.name) + '</b><span class="sub">' + esc(p.where || p.region || '-') + ' · 만기 ' + esc(fmtMat(p.mat)) + '</span></div>' +
           '<div class="c-num"><span class="k">면적</span>' + (p.area ? num(p.area) + '평' : '미기재') + '<span class="k">금액</span>' + (p.value ? num(p.value) + '억' : '미확보') + '</div>' +
-          '<div class="c-st"><span class="k">자문사</span>' + (advNames(p) ? esc(advNames(p)) : '<span class="mut">자문사 미선정</span>') +
+          '<div class="c-st"><span class="k">자문사</span>' + (advNames(p) ? esc(advNames(p)) : (p.advNote ? '<span class="mut">자문사 미확인</span>' : '<span class="mut">자문사 미선정</span>')) +
             (p.stage ? ' <span class="badge b-hold">' + esc(STAGE_LABEL[p.stage] || p.stage) + '</span>' : '') + '</div>' +
           '<div class="c-own"><span class="k">자본구조</span>' + (c ? '<span class="badge ' + capClass(c.grade) + '">' + esc(capGrade(c.grade)) + '</span>' : '<span class="mut">미확보</span>') + '</div>' +
           '<div class="c-pin">' + pinBtn(p.id) + '</div></div>';
@@ -3042,7 +3042,7 @@
       '<dt>면적·규모</dt><dd>' + esc(p.size || (p.area ? num(p.area) + '평' : '미기재')) + '</dd>' +
       '<dt>금액</dt><dd>' + (p.value ? nf.format(p.value) + '억 (' + esc(p.basis || '보도 금액') + ')' : '미공개') + '</dd>' +
       (p.buy ? '<dt>매입가·시점</dt><dd>' + nf.format(p.buy) + '억 · ' + esc(p.buyAt || '미상') + '</dd>' : '') +
-      '<dt>자문사</dt><dd>' + ((p.advs && p.advs.length) ? esc(advNames(p)) + (p.stage ? ' <span class="badge b-hold">' + esc(STAGE_LABEL[p.stage] || p.stage) + '</span>' : '') : '<span class="mut">자문사 미선정</span>' + (p.stage ? ' <span class="badge b-hold">' + esc(STAGE_LABEL[p.stage] || p.stage) + '</span>' : '')) + '</dd>' +
+      '<dt>자문사</dt><dd>' + ((p.advs && p.advs.length) ? esc(advNames(p)) + (p.advUnconfirmed ? ' <span class="badge b-hold">확인 중</span>' : '') + (p.stage ? ' <span class="badge b-hold">' + esc(STAGE_LABEL[p.stage] || p.stage) + '</span>' : '') : (p.advNote ? '<span class="mut">자문사 미확인</span>' : '<span class="mut">자문사 미선정</span>') + (p.stage ? ' <span class="badge b-hold">' + esc(STAGE_LABEL[p.stage] || p.stage) + '</span>' : '')) + (p.advNote ? ' <span class="sub2">' + esc(p.advNote) + '</span>' : '') + '</dd>' +
       '<dt>출처</dt><dd class="srcq">' + (Array.isArray(p.src)
         ? p.src.map(function (s) { return s.url ? '<a class="lnk" href="' + esc(s.url) + '" target="_blank" rel="noopener">' + esc(s.label || s.url) + '</a>' : esc(s.label || s); }).join(' · ')
         : esc(p.src || '-')) + '</dd>' +
@@ -3081,7 +3081,8 @@
     var h = '<div class="chips">' + STAGE_KEYS.map(function (s) {
       return '<button type="button" class="chip' + (cur === s[0] ? ' on' : '') + '" data-stage="' + esc(p.id) + '|' + s[0] + '">' + esc(s[1]) + '</button>';
     }).join('') + '</div>';
-    h += '<p class="kv-note">자문사: ' + ((p.advs && p.advs.length) ? esc(advNames(p)) : '<b>자문사 미선정</b>') +
+    h += '<p class="kv-note">자문사: ' + ((p.advs && p.advs.length) ? esc(advNames(p)) + (p.advUnconfirmed ? ' <b>(확인 중)</b>' : '') : (p.advNote ? '<b>미확인</b>' : '<b>자문사 미선정</b>')) +
+      (p.advNote ? ' — ' + esc(p.advNote) : '') +
       ' · 단계는 물건별 값입니다(운용사 대표값 아님). RFP 작성·발송·제안서 접수 기록을 남기면 단계가 함께 움직입니다.</p>';
     var x = assetX(p.id);
     if (x.cm && x.cm['근거']) h += '<p class="kv-note srcq">' + esc(x.cm['근거']) + '</p>';
@@ -3172,8 +3173,8 @@
     var groups = ['선정 전', '선정·진행', '입찰', '종료'];
     var sorted = ADV.slice().sort(function (a, b) { return (b.live - a.live) || (b.total - a.total); });
     var h = '<div class="phead"><div><h1>자문사별 매각 자문 진행현황</h1>' +
-      '<p class="lead">자문사 딜 76건(2026-12-12 기준)입니다. 자문사를 누르면 맡은 딜을 단계별로 확인할 수 있습니다.</p></div>' +
-      '<span class="sp"></span><div class="asof">기준 2026-12-12<br>자문사 딜 76건</div></div>';
+      '<p class="lead">자문사 딜 ' + nf.format(META.advisorDeals || 0) + '건(' + esc(META.advisorAsOf || '') + ' 기준)입니다. 자문사를 누르면 맡은 딜을 단계별로 확인할 수 있습니다.</p></div>' +
+      '<span class="sp"></span><div class="asof">기준 ' + esc(META.advisorAsOf || '') + '<br>자문사 딜 ' + nf.format(META.advisorDeals || 0) + '건</div></div>';
     h += '<div class="sumline">' + groups.map(function (g) {
       return '<div><b>' + nf.format(PROPS.filter(function (p) { return stageGroup(p) === g; }).length) + '</b>' + g + '</div>';
     }).join('') + '</div>';
@@ -3202,7 +3203,7 @@
       deals.slice(0, 200).map(function (p) {
         return '<tr class="row" data-kind="asset" data-id="' + esc(p.id) + '"><td>' + tag('si', stageGroup(p)) + '</td>' +
           '<td class="nm">' + esc(p.name) + '</td><td>' + secTag(p.sec) + '</td><td>' + esc(p.owner) + '</td>' +
-          '<td>' + esc(STAGE_LABEL[p.stage] || '-') + '</td><td class="tx">' + esc(advNames(p) || '-') + '</td>' +
+          '<td>' + esc(STAGE_LABEL[p.stage] || '-') + '</td><td class="tx">' + esc(advNames(p) || (p.advNote ? '미확인' : '-')) + '</td>' +
           '<td class="tx">' + esc(p.status || '-') + '</td></tr>';
       }).join('') + '</tbody></table></div></div>';
     view.innerHTML = h;
