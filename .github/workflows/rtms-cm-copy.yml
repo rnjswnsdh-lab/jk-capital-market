@@ -3,10 +3,12 @@ name: 📡 국토부 실거래 CM 사본 갱신
 # 기존 픽클 스케줄 액션(📡-국토부-실거래-자동-반영, 06:45 KST)의 마지막 단계 'CM 사본 공개 파일 복사'를
 # CM 저장소의 GitHub Actions 로 옮긴 것. Jk-asset--map 이 05:00 KST 에 갱신·푸시한 공개 파일
 # data/rtms_deals_YYYY.json 을 그대로 받아 assets/market/rtms_deals_YYYY.json 사본과 맞춘다.
-#   07:10 KST = 22:10 UTC (전날) — RTMS 수집·매칭(05:00 KST 시작, 약 20~40분)이 끝난 뒤
+#   06:05 KST = 21:05 UTC (전날) — RTMS 수집·매칭(05:00 KST 시작, 약 20~40분)이 끝난 뒤, 픽클 06:15 스케줄보다 앞
+#   07:15 KST = 22:15 UTC (전날) — 06:05 회차에 RTMS 가 아직 안 끝났을 때를 위한 백업(같은 사본이면 커밋 없음)
 on:
   schedule:
-    - cron: '10 22 * * *'
+    - cron: '5 21 * * *'
+    - cron: '15 22 * * *'
   workflow_dispatch:
 
 permissions:
