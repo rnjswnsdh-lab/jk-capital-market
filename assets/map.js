@@ -16,7 +16,9 @@ window.JKMap = (function () {
     polys: [], polyOverlays: [], noCluster: false, capLabel: '개 지점', selLevel: 4,
     view: { lat: CENTER.lat, lng: CENTER.lng, level: 8 },
     /* 2026-12-20 — 지도 클릭 위치 핀·정보팝업 · 로드뷰 도로 오버레이 */
-    geocoder: null, point: null, pointPopup: null, pointData: null, rvOn: false
+    geocoder: null, point: null, pointPopup: null, pointData: null, rvOn: false,
+    /* 2026-12-23 — 🏛️ 종전부동산 / 공공기관 레이어 (플로팅 상세 카드·하위 보유·개발 부동산 이동) */
+    govOn: false, govItems: [], govFocus: null, govPins: [], govCard: null, govSubPins: [], govSubCard: null, govCur: '', govJustClick: 0
   };
   var RV = { open: false, rv: null, client: null, token: 0, timer: 0 };
   var imgCache = {};
@@ -332,6 +334,173 @@ window.JKMap = (function () {
     });
   }
 
+  /* ── 🏛️ 종전부동산 / 공공기관 레이어 (2026-12-23) ────────────────────────────────
+     · 지도 화면의 [🏛️ 종전부동산 / 공공기관] 토글 칩(mapView)이 켭니다. 기본 꺼짐.
+     · 켜면 좌표 있는 종전부동산 99건을 핀으로 얹고(같은 자리는 묶음), 핀을 누르면 지도 위
+       플로팅 카드에 상세내역 + 하위 보유·개발 부동산 목록이 뜹니다(window.JKCM_GOV).
+     · 하위 부동산 행을 누르면 그 좌표로 지도 이동 + 하위 카드, [← 기관 상세로]로 돌아옵니다.
+     · 핀·카드·하위 핀은 일반 물건 마커와 따로 st.gov* 에만 들고 있습니다. */
+  function govHasCoord(o) { return !!(o && typeof o.lat === 'number' && typeof o.lng === 'number' && isFinite(o.lat) && isFinite(o.lng)); }
+  function govById(id) { var a = st.govItems || []; for (var i = 0; i < a.length; i++) if (a[i].id === id) return a[i]; return null; }
+  function govClearPins() { (st.govPins || []).forEach(function (o) { try { o.setMap(null); } catch (e) { /* noop */ } }); st.govPins = []; }
+  function govClearSubPins() { (st.govSubPins || []).forEach(function (o) { try { o.setMap(null); } catch (e) { /* noop */ } }); st.govSubPins = []; }
+  function govCloseCard() {
+    if (st.govCard) { try { st.govCard.setMap(null); } catch (e) { /* noop */ } st.govCard = null; }
+    if (st.govSubCard) { try { st.govSubCard.setMap(null); } catch (e0) { /* noop */ } st.govSubCard = null; }
+    govClearSubPins();
+    st.govCur = '';
+  }
+  function govClearAll() { govCloseCard(); govClearPins(); }
+
+  function govDrawPins() {
+    govClearPins();
+    if (!st.map || !st.govOn || !window.JKCM_GOV) return;
+    var gmap = {}, groups = [];
+    (st.govItems || []).forEach(function (r) {
+      if (!govHasCoord(r)) return;
+      var k = Number(r.lat).toFixed(5) + ',' + Number(r.lng).toFixed(5);
+      if (!gmap[k]) { gmap[k] = []; groups.push(gmap[k]); }
+      gmap[k].push(r);
+    });
+    groups.forEach(function (g) {
+      var r = g[0];
+      var el = document.createElement('div');
+      el.className = 'gmv-pin g-' + (window.JKCM_GOV.gradeCls ? window.JKCM_GOV.gradeCls(r.grade) : 'unknown') + (g.length > 1 ? ' is-multi' : '');
+      el.setAttribute('data-gov-pin', r.id);
+      el.title = r.org + (g.length > 1 ? ' 외 ' + (g.length - 1) + '건' : '') + ' · ' + (r.grade || '');
+      el.innerHTML = '<span class="gmv-pin-ic">🏛</span>' + (g.length > 1 ? '<span class="gmv-pin-n">' + g.length + '</span>' : '');
+      el.addEventListener('click', function (ev) {
+        if (ev && ev.stopPropagation) ev.stopPropagation();
+        st.govJustClick = Date.now();
+        govShowItem(g[0], g);
+      });
+      var ov = new kakao.maps.CustomOverlay({
+        position: new kakao.maps.LatLng(Number(r.lat), Number(r.lng)), content: el,
+        zIndex: 24, clickable: true, xAnchor: 0.5, yAnchor: 0.5
+      });
+      ov.setMap(st.map);
+      st.govPins.push(ov);
+    });
+  }
+
+  /* 카드가 지도 영역 위로 넘치면(특히 좁은 화면) 지도를 조금 내려 카드가 지도 안에 들어오게 합니다. */
+  function govFitCard(wrap) {
+    if (!st.map || !st.el || !wrap) return;
+    setTimeout(function () {
+      try {
+        var card = wrap.querySelector ? (wrap.querySelector('.gmv-card') || wrap) : wrap;
+        var cr = card.getBoundingClientRect();
+        var mr = st.el.getBoundingClientRect();
+        var need = (mr.top + 8) - cr.top;
+        if (need <= 4) return;
+        if (typeof st.map.panBy === 'function') { st.map.panBy(0, -need); return; }
+        var b = st.map.getBounds(), c = st.map.getCenter();
+        var dLat = (b.getNorthEast().getLat() - b.getSouthWest().getLat()) * need / Math.max(1, st.el.clientHeight);
+        st.map.setCenter(new kakao.maps.LatLng(c.getLat() + dLat, c.getLng()));
+      } catch (e) { /* noop */ }
+    }, 60);
+  }
+
+  function govShowItem(r, group) {
+    if (!st.map || !r || !window.JKCM_GOV) return;
+    if (st.govCard) { try { st.govCard.setMap(null); } catch (e) { /* noop */ } st.govCard = null; }
+    if (st.govSubCard) { try { st.govSubCard.setMap(null); } catch (e0) { /* noop */ } st.govSubCard = null; }
+    govClearSubPins();
+    st.govCur = r.id;
+    var pos = new kakao.maps.LatLng(Number(r.lat), Number(r.lng));
+    var wrap = document.createElement('div');
+    wrap.className = 'gmv-wrap';
+    wrap.innerHTML = window.JKCM_GOV.cardHTML(r, group || [r]);
+    var ov = new kakao.maps.CustomOverlay({ position: pos, content: wrap, zIndex: 60, clickable: true, yAnchor: 1.08, xAnchor: 0.5 });
+    ov.setMap(st.map);
+    st.govCard = ov;
+    var x = wrap.querySelector('[data-gov-close]');
+    if (x) x.addEventListener('click', function (ev) { if (ev) ev.stopPropagation(); st.govJustClick = Date.now(); govCloseCard(); });
+    wrap.querySelectorAll('[data-gov-tabitem]').forEach(function (b) {
+      b.addEventListener('click', function (ev) {
+        if (ev) ev.stopPropagation();
+        st.govJustClick = Date.now();
+        var t = govById(b.getAttribute('data-gov-tabitem'));
+        if (t) govShowItem(t, group || [t]);
+      });
+    });
+    wrap.querySelectorAll('[data-gov-sub]').forEach(function (b) {
+      b.addEventListener('click', function (ev) {
+        if (ev) ev.stopPropagation();
+        st.govJustClick = Date.now();
+        govShowSub(r.id, parseInt(b.getAttribute('data-gov-sub'), 10));
+      });
+    });
+    /* 하위 보유·개발 부동산 핀 — 좌표 있는 항목만 */
+    (r.sub_assets || []).forEach(function (s, idx) {
+      if (!govHasCoord(s)) return;
+      var sel = document.createElement('div');
+      sel.className = 'gmv-subpin st-' + (window.JKCM_GOV.subCls ? window.JKCM_GOV.subCls(s.status) : 'own');
+      sel.setAttribute('data-gov-subpin', r.id + '|' + idx);
+      sel.title = (s.name || '') + ' · ' + (s.status || '');
+      sel.innerHTML = '<span>●</span>';
+      sel.addEventListener('click', function (ev) { if (ev) ev.stopPropagation(); st.govJustClick = Date.now(); govShowSub(r.id, idx); });
+      var o2 = new kakao.maps.CustomOverlay({
+        position: new kakao.maps.LatLng(Number(s.lat), Number(s.lng)), content: sel,
+        zIndex: 30, clickable: true, xAnchor: 0.5, yAnchor: 0.5
+      });
+      o2.setMap(st.map);
+      st.govSubPins.push(o2);
+    });
+    govFitCard(wrap);
+  }
+
+  function govShowSub(rId, idx) {
+    var r = govById(rId); if (!r || !st.map || !window.JKCM_GOV) return;
+    var s = (r.sub_assets || [])[idx]; if (!s || !govHasCoord(s)) return;
+    /* 기관 카드는 내리고, 그 좌표로 지도 이동 후 하위 카드 */
+    if (st.govCard) { try { st.govCard.setMap(null); } catch (e) { /* noop */ } st.govCard = null; }
+    if (st.govSubCard) { try { st.govSubCard.setMap(null); } catch (e0) { /* noop */ } st.govSubCard = null; }
+    st.govCur = r.id;
+    var pos = new kakao.maps.LatLng(Number(s.lat), Number(s.lng));
+    try { st.map.setLevel(4); st.map.panTo(pos); } catch (e1) { try { st.map.setCenter(pos); } catch (e2) { /* noop */ } }
+    clearTimeout(govShowSub._t);
+    govShowSub._t = setTimeout(function () {
+      if (!st.map || st.govCur !== r.id) return;
+      var wrap = document.createElement('div');
+      wrap.className = 'gmv-wrap';
+      wrap.innerHTML = window.JKCM_GOV.subCardHTML(r, s, idx);
+      var ov = new kakao.maps.CustomOverlay({ position: pos, content: wrap, zIndex: 65, clickable: true, yAnchor: 1.08, xAnchor: 0.5 });
+      ov.setMap(st.map);
+      st.govSubCard = ov;
+      var x = wrap.querySelector('[data-gov-close]');
+      if (x) x.addEventListener('click', function (ev) { if (ev) ev.stopPropagation(); st.govJustClick = Date.now(); govCloseCard(); });
+      var bk = wrap.querySelector('[data-gov-back]');
+      if (bk) bk.addEventListener('click', function (ev) {
+        if (ev) ev.stopPropagation();
+        st.govJustClick = Date.now();
+        if (st.govSubCard) { try { st.govSubCard.setMap(null); } catch (e3) { /* noop */ } st.govSubCard = null; }
+        var p = new kakao.maps.LatLng(Number(r.lat), Number(r.lng));
+        try { st.map.setLevel(5); st.map.panTo(p); } catch (e4) { try { st.map.setCenter(p); } catch (e5) { /* noop */ } }
+        setTimeout(function () { if (st.map) govShowItem(r, [r]); }, 320);
+      });
+      govFitCard(wrap);
+    }, 420);
+  }
+
+  function govApplyFocus() {
+    var f = st.govFocus; st.govFocus = null;
+    if (!f || !st.map || !window.JKCM_GOV) return;
+    var r = govById(f.id); if (!r) return;
+    if (f.sub != null && f.sub >= 0) {
+      var s = (r.sub_assets || [])[f.sub];
+      if (s && govHasCoord(s)) {
+        try { st.map.setLevel(4); st.map.setCenter(new kakao.maps.LatLng(Number(s.lat), Number(s.lng))); } catch (e) { /* noop */ }
+        setTimeout(function () { if (st.map) { govShowItem(r, [r]); govShowSub(r.id, f.sub); } }, 260);
+        return;
+      }
+    }
+    if (govHasCoord(r)) {
+      try { st.map.setLevel(5); st.map.setCenter(new kakao.maps.LatLng(Number(r.lat), Number(r.lng))); } catch (e2) { /* noop */ }
+      setTimeout(function () { if (st.map) govShowItem(r, [r]); }, 200);
+    }
+  }
+
   function draw() {
     if (!st.map) return;
     st.marks.forEach(function (m) { try { m.setMap(null); } catch (e) {} });
@@ -339,6 +508,7 @@ window.JKMap = (function () {
     closeOverlay();
     clearPoint();
     drawPolys();
+    govClearAll();
     var g = groupsOf(st.items);
     var marks = [];
     g.keys.forEach(function (k) {
@@ -396,6 +566,7 @@ window.JKMap = (function () {
       var box = st.el.parentNode ? st.el.parentNode.querySelector('.kmap-cap') : null;
       if (box) box.textContent = (window.kakao && window.kakao.maps ? Math.min(st.marks.length, 9999) : 0) + (st.capLabel || '개 지점');
     }
+    if (st.govOn) govDrawPins();
   }
 
   function make(el) {
@@ -413,6 +584,9 @@ window.JKMap = (function () {
     try { st.geocoder = (window.kakao && kakao.maps.services && kakao.maps.services.Geocoder) ? new kakao.maps.services.Geocoder() : null; } catch (eG) { st.geocoder = null; }
     /* 지도 클릭 위치 — 지번·도로명·건물명 핀·정보 팝업 (2026-12-20) */
     kakao.maps.event.addListener(st.map, 'click', function (e) {
+      /* 종전부동산 핀·카드를 누른 직후의 클릭이면 파란 위치 핀으로 덮지 않고, 카드가 열려 있으면 먼저 닫습니다. */
+      if (st.govOn && Date.now() - (st.govJustClick || 0) < 350) return;
+      if (st.govCard || st.govSubCard) { govCloseCard(); return; }
       if (e && e.latLng) showPoint(e.latLng.getLat(), e.latLng.getLng(), {});
     });
     /* 확대·축소 — 휠·핀치가 안 먹는 모바일 웹뷰에서도 쓸 수 있게 (+) / (-) 컨트롤을 붙입니다. */
@@ -489,14 +663,23 @@ window.JKMap = (function () {
       st.noCluster = opts.cluster === false;
       st.capLabel = opts.capLabel || '개 지점';
       st.selLevel = opts.selLevel || 4;
+      st.govOn = !!(opts.gov && opts.gov.on);
+      st.govItems = (opts.gov && opts.gov.items) || [];
+      st.govFocus = (opts.gov && opts.gov.focus) || null;
       if (opts.fit) st.fit = true;
       if (!KEY) { failBox(el, '지도 키가 설정되지 않았습니다.'); return; }
       loadSDK().then(function () {
-        try { make(el); draw(); }
+        try { make(el); draw(); govApplyFocus(); }
         catch (e) { failBox(el, String((e && e.message) || e)); }
       }).catch(function (e) {
         failDetail().then(function (d) { failBox(el, d || String((e && e.message) || e)); });
       });
+    },
+    /* 🏛️ 종전부동산 / 공공기관 레이어 켜기·끗기 (2026-12-23) — mapView 의 토글 칩이 부릅니다. */
+    setGov: function (on) {
+      st.govOn = !!on;
+      if (!st.govOn) { govClearAll(); return; }
+      if (st.map) { govCloseCard(); govDrawPins(); }
     },
     /* 전체 보기 — 이 화면에 걸린 마커가 모두 들어오게 맞춥니다. */
     fit: function () { st.fit = true; st.sel = ''; if (st.map) draw(); },

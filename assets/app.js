@@ -18,8 +18,145 @@
      화면에 보이는 이름은 Project GD 로 통일합니다(해시 #/gn18·변수 gn18 은 링크 호환용으로 유지).
      외부 공개용이므로 매도인 실명·가격·권리관계 상세는 넣지 않습니다. */
   var GN = window.JKCM_GN18 || { blocks: [] }, GNB = GN.blocks || [], GNM = GN.meta || {};
-  /* 종전부동산 100건 — 딜브릿지(gov_move_data.js 2026-12-20)에서 온 목록. 물건 DB와 섞지 않고 별도 탭에서 봅니다. */
+  /* 종전부동산 100건 — 딜브릿지(gov_move_data.js 2026-12-20)에서 온 목록. 물건 DB와 섞지 않고 별도 탭에서 봅니다.
+     2026-12-23 보강판: 누락 좌표 지오코딩(99/100) + 기관별 하위 보유·개발 부동산(sub_assets, 15개 기관 46건). */
   var GM = window.JKCM_GOVMOVE || [], GMO = window.JKCM_GOVMOVE_OVERVIEW || {};
+  var GMM = (window.NAI_GOVMOVE_DATA_ENRICHED && window.NAI_GOVMOVE_DATA_ENRICHED.meta) || {};
+
+  /* ── 🏛️ 종전부동산 / 공공기관 — 탭·2D·3D 지도 공용 카드 빌더 (2026-12-23) ──
+     · 지도 레이어(map.js · dev/map3d.js)와 종전부동산 탭이 같은 카드 HTML 을 씁니다(window.JKCM_GOV).
+     · 카드 안의 [📍 지도에서 보기]·[종전부동산 탭에서 보기]는 document 위임 핸들러가 처리합니다. */
+  function govHasCoord(o) { return !!(o && typeof o.lat === 'number' && typeof o.lng === 'number' && isFinite(o.lat) && isFinite(o.lng)); }
+  function govById(id) { for (var i = 0; i < GM.length; i++) if (GM[i].id === id) return GM[i]; return null; }
+  function govGradeCls(g) { if (g === '확정') return 'confirmed'; if (g === '높음') return 'high'; if (g === '검토 중') return 'review'; return 'unknown'; }
+  function govSubCls(st) {
+    st = String(st || '');
+    if (st.indexOf('개발') >= 0) return 'dev';
+    if (st.indexOf('매각 완료') >= 0) return 'sold';
+    if (st.indexOf('매각') >= 0) return 'sell';
+    if (st.indexOf('임대') >= 0 || st.indexOf('임차') >= 0) return 'lease';
+    return 'own';
+  }
+  function govAreaText(r) {
+    var s = r.site || '미확인', f = r.floor || '미확인';
+    if (s === '미확인' && f === '미확인') return '미확인';
+    return '대지 ' + s + ' · 연면적 ' + f;
+  }
+  /* 하위 보유·개발 부동산 목록 — opt.tab: 종전부동산 탭(상세·출처·📍 지도에서 보기), 기본: 지도 플로팅 카드(행 클릭 → 이동) */
+  function govSubListHTML(r, opt) {
+    opt = opt || {};
+    var subs = (r && Array.isArray(r.sub_assets)) ? r.sub_assets : [];
+    if (!subs.length) return '<div class="gmv-subs gmv-subs-none">하위 보유·개발 부동산 — <b>' + esc(r.sub_assets_status || '공개자료 미확인') + '</b></div>';
+    var h = '<div class="gmv-subs"><div class="gmv-subh">하위 보유·개발 부동산 <b>' + subs.length + '건</b>' +
+      (opt.tab ? '' : '<span>항목을 누르면 해당 위치로 이동</span>') + '</div>';
+    if (opt.tab) {
+      h += '<ul class="gmv-sublist">';
+      subs.forEach(function (s, idx) {
+        var ok = govHasCoord(s);
+        h += '<li class="gmv-subitem" data-gov-subitem="' + esc(r.id) + '|' + idx + '">' +
+          '<div class="gmv-subtop"><span class="gmv-sub-st st-' + govSubCls(s.status) + '">' + esc(s.status || '미확인') + '</span>' +
+          '<b class="gmv-subnm">' + esc(s.name || '') + '</b></div>' +
+          '<div class="gmv-subad">' + esc(s.address || '미확인') + (s.area && s.area !== '미확인' ? ' · ' + esc(s.area) : '') + '</div>' +
+          (s.note ? '<div class="gmv-subnt">' + esc(s.note) + '</div>' : '') +
+          (s.sources && s.sources.length ? '<div class="gmv-subs-src">' + s.sources.slice(0, 6).map(function (x) {
+            return x.url ? '<a href="' + esc(x.url) + '" target="_blank" rel="noopener">' + esc(x.name) + '</a>' : esc(x.name);
+          }).join(' · ') + '</div>' : '') +
+          '<div class="gmv-submaprow">' + (ok
+            ? '<button type="button" class="btn sm" data-gov-submap="' + esc(r.id) + '|' + idx + '">📍 지도에서 보기</button>'
+            : '<span class="gmv-nocoord">좌표 미확인 — 지도에 표시하지 않습니다</span>') + '</div></li>';
+      });
+      h += '</ul></div>';
+      return h;
+    }
+    subs.forEach(function (s, idx) {
+      var ok = govHasCoord(s);
+      h += '<button type="button" class="gmv-subrow' + (ok ? '' : ' is-nocoord') + '" data-gov-sub="' + idx + '"' +
+        (ok ? '' : ' disabled title="좌표 미확인 — 지도에서 이동할 수 없습니다"') + '>' +
+        '<span class="gmv-sub-st st-' + govSubCls(s.status) + '">' + esc(s.status || '미확인') + '</span>' +
+        '<span class="gmv-subnm">' + esc(s.name || '') + '</span>' +
+        '<span class="gmv-subad">' + esc(s.address || '미확인') + (s.area && s.area !== '미확인' ? ' · ' + esc(s.area) : '') + (ok ? '' : ' · 좌표 미확인') + '</span></button>';
+    });
+    h += '</div>';
+    return h;
+  }
+  function govSrcHTML(r, n) {
+    if (!r.sources || !r.sources.length) return '';
+    n = n || 6;
+    var h = '<div class="gmv-src"><i>출처</i>';
+    r.sources.slice(0, n).forEach(function (s) {
+      h += '<div class="gmv-srcrow">' + (s.url ? '<a href="' + esc(s.url) + '" target="_blank" rel="noopener">' + esc(s.name) + '</a>' : esc(s.name)) + (s.date ? ' <span>' + esc(s.date) + '</span>' : '') + '</div>';
+    });
+    if (r.sources.length > n) h += '<div class="gmv-srcrow gmv-srcmore">외 ' + (r.sources.length - n) + '건 (종전부동산 탭 상세에서 전체 보기)</div>';
+    h += '</div>';
+    return h;
+  }
+  /* 지도(2D·3D) 위 플로팅 카드 — 종전부동산 상세내역 + 하위 보유·개발 부동산 목록 */
+  function govCardHTML(r, group) {
+    var h = '<div class="gmv-card" data-gov-card="' + esc(r.id) + '">' +
+      '<button type="button" class="gmv-x" data-gov-close aria-label="닫기">✕</button>' +
+      '<div class="gmv-top"><span class="gmv-grade g-' + govGradeCls(r.grade) + '">' + esc(r.grade || '미확인') + '</span>' +
+      '<span class="gmv-cat">' + esc(r.category || '') + '</span></div>' +
+      '<b class="gmv-org">' + esc(r.org) + '</b>' +
+      '<div class="gmv-bld">' + esc(r.building || '') + '</div>';
+    if (group && group.length > 1) {
+      h += '<div class="gmv-tabs">' + group.map(function (x) {
+        return '<button type="button" class="gmv-tab' + (x.id === r.id ? ' on' : '') + '" data-gov-tabitem="' + esc(x.id) + '">' + esc(String(x.org || '').slice(0, 14)) + '</button>';
+      }).join('') + '</div>';
+    }
+    h += '<div class="gmv-rows">' +
+      '<div class="gmv-full"><i>주소</i><b>' + esc(r.address || '미확인') + (r.jibun && r.jibun !== '미확인' ? ' <span class="gmv-jb">(' + esc(r.jibun) + ')</span>' : '') + '</b></div>' +
+      '<div><i>면적</i><b>' + esc(govAreaText(r)) + '</b></div>' +
+      '<div><i>이전·처분</i><b>' + esc(r.dest || '미확인') + '</b></div>' +
+      '<div><i>단계</i><b>' + esc(r.stage || '미확인') + '</b></div>' +
+      '<div><i>시기</i><b>' + esc(r.timing || '미확인') + '</b></div>' +
+      (r.tenure ? '<div><i>소유</i><b>' + esc(r.tenure) + '</b></div>' : '') +
+      '</div>';
+    if (r.areaNote) h += '<div class="gmv-an">' + esc(r.areaNote) + '</div>';
+    if (r.gradeBasis) h += '<div class="gmv-basis">' + esc(r.gradeBasis) + '</div>';
+    if (r.note) h += '<div class="gmv-note2">' + esc(r.note) + '</div>';
+    h += govSubListHTML(r);
+    h += govSrcHTML(r, 5);
+    h += '<div class="gmv-act"><button type="button" class="btn sm" data-gov-tab="' + esc(r.id) + '">종전부동산 탭에서 보기</button>' +
+      '<span class="gmv-asof">기준일 ' + esc(r.asof || '2026-12-20') + '</span></div></div>';
+    return h;
+  }
+  function govSubCardHTML(r, s, idx) {
+    var h = '<div class="gmv-card gmv-subcard" data-gov-subcard="' + esc(r.id) + '|' + idx + '">' +
+      '<button type="button" class="gmv-x" data-gov-close aria-label="닫기">✕</button>' +
+      '<div class="gmv-top"><span class="gmv-sub-st st-' + govSubCls(s.status) + '">' + esc(s.status || '미확인') + '</span>' +
+      '<span class="gmv-cat">' + esc(r.org) + ' · 하위 보유·개발 부동산</span></div>' +
+      '<b class="gmv-org">' + esc(s.name || '') + '</b>' +
+      '<div class="gmv-rows"><div class="gmv-full"><i>주소</i><b>' + esc(s.address || '미확인') + '</b></div>' +
+      '<div class="gmv-full"><i>면적</i><b>' + esc(s.area || '미확인') + '</b></div></div>';
+    if (s.note) h += '<div class="gmv-note2">' + esc(s.note) + '</div>';
+    if (s.coordNote) h += '<div class="gmv-an">좌표: ' + esc(s.coordNote) + '</div>';
+    if (s.sources && s.sources.length) {
+      h += '<div class="gmv-src"><i>출처</i>';
+      s.sources.slice(0, 5).forEach(function (x) {
+        h += '<div class="gmv-srcrow">' + (x.url ? '<a href="' + esc(x.url) + '" target="_blank" rel="noopener">' + esc(x.name) + '</a>' : esc(x.name)) + (x.date ? ' <span>' + esc(x.date) + '</span>' : '') + '</div>';
+      });
+      h += '</div>';
+    }
+    h += '<div class="gmv-act"><button type="button" class="btn sm" data-gov-back="' + esc(r.id) + '">← 기관 상세로</button>' +
+      '<span class="gmv-asof">기준일 2026-12-23</span></div></div>';
+    return h;
+  }
+  window.JKCM_GOV = { items: GM, hasCoord: govHasCoord, byId: govById, cardHTML: govCardHTML, subCardHTML: govSubCardHTML, subListHTML: govSubListHTML, areaText: govAreaText, gradeCls: govGradeCls, subCls: govSubCls };
+
+  /* 지도 [🏛️ 종전부동산 / 공공기관] 레이어 상태 — 2D·3D 가 같은 localStorage 값을 씁니다(기본 꺼짐). */
+  var GOVKEY = 'jkcm:govlayer:v1';
+  var GOVL = { on: (function () { try { return localStorage.getItem(GOVKEY) === '1'; } catch (e) { return false; } })() };
+  var GOVPEND = null;
+  function govSaveOn(on) { GOVL.on = !!on; try { localStorage.setItem(GOVKEY, GOVL.on ? '1' : '0'); } catch (e) { /* noop */ } }
+  function govGoMap(id, sub) {
+    GOVPEND = { id: id, sub: (sub == null ? -1 : sub) };
+    govSaveOn(true);
+    if ((location.hash || '') === '#/map') mapView(); else location.hash = '#/map';
+  }
+  window.JKCM_GOV_TAB = function (id) {
+    if (id) { ST.govOpen = id; save(); }
+    if ((location.hash || '') === '#/gov') govView(); else location.hash = '#/gov';
+  };
 
   var $ = function (s, r) { return (r || document).querySelector(s); };
   var view = $('#view');
@@ -3851,6 +3988,19 @@
       return;
     }
   });
+  /* 🏛️ 종전부동산 카드·탭 상세의 지도 연동 버튼 (2026-12-23) — 탭·2D 카드 어디서든 같은 위임 핸들러가 받습니다. */
+  document.addEventListener('click', function (e) {
+    var t = e.target && e.target.closest ? e.target.closest('[data-gov-map],[data-gov-submap],[data-gov-tab]') : null;
+    if (!t) return;
+    if (t.hasAttribute('data-gov-map')) { e.preventDefault(); govGoMap(t.getAttribute('data-gov-map'), -1); return; }
+    if (t.hasAttribute('data-gov-submap')) {
+      e.preventDefault();
+      var p = String(t.getAttribute('data-gov-submap')).split('|');
+      govGoMap(p[0], parseInt(p[1], 10));
+      return;
+    }
+    if (t.hasAttribute('data-gov-tab')) { e.preventDefault(); window.JKCM_GOV_TAB(t.getAttribute('data-gov-tab')); return; }
+  });
 
   var MAPST = { sec: 'ALL', q: '', sel: '', own: '', fitNext: false };
   /* 좁은 화면(모바일)에서는 오른쪽 판넬 대신 화면 아래에서 올라오는 시트로 씁니다. */
@@ -3987,6 +4137,9 @@
 
   function mapView(selId, ownArg) {
     var st = MAPST;
+    var govPend = GOVPEND; GOVPEND = null;
+    /* 종전부동산 탭에서 [📍 지도에서 보기]로 들어오면 그 기관·하위 부동산에 바로 포커스합니다. */
+    if (govPend) st.sel = '';
     var explicit = !!selId;
     if (selId) st.sel = selId;
     if (ownArg !== undefined) st.own = ownArg || '';
@@ -4032,8 +4185,11 @@
       '<div class="kmap" id="kmap"><div class="kmap-load">지도를 불러오는 중입니다…</div></div>' +
       '<div class="kmapbar"><div class="lg">' + SECS.map(function (s) {
         return '<span><i style="background:' + ((window.JKMap && JKMap.colors[s]) || '#0f4c81') + '"></i>' + esc(s) + ' ' + nf.format(list.filter(function (p) { return p.sec === s; }).length) + '</span>';
-      }).join('') + '</div><span class="kmap-cap"></span><span class="kbtns"><button class="btn sm kz" type="button" id="mapZoomOut" aria-label="지도 축소" title="지도 축소">−</button><button class="btn sm kz" type="button" id="mapZoomIn" aria-label="지도 확대" title="지도 확대">+</button><button class="btn sm" type="button" id="mapType">' +
-      ((window.JKMap && JKMap.type && JKMap.type() === 'HYBRID') ? '일반지도' : '위성지도') + '</button><button class="btn sm map-rv-btn" type="button" id="mapRoadview" aria-pressed="false" title="지도 클릭 위치 · 선택한 물건 · 지도 중심의 카카오 로드뷰를 열고 로드뷰 도로(파란 선)를 표시합니다">📷 로드뷰</button><button class="btn sm" type="button" id="map3d" title="딜브릿지와 같은 3D 지도(입체 건물·섹터 색 핀)로 봅니다">🧊 3D</button><button class="btn sm" type="button" id="mapFit">전체 보기</button></span></div>' +
+      }).join('') + '<span class="gmv-lg"' + (GOVL.on ? '' : ' style="display:none"') + '><i></i>🏛️ 종전부동산 ' + nf.format(GM.filter(govHasCoord).length) + '</span>' +
+      '</div><span class="kmap-cap"></span><span class="kbtns"><button class="btn sm kz" type="button" id="mapZoomOut" aria-label="지도 축소" title="지도 축소">−</button><button class="btn sm kz" type="button" id="mapZoomIn" aria-label="지도 확대" title="지도 확대">+</button><button class="btn sm" type="button" id="mapType">' +
+      ((window.JKMap && JKMap.type && JKMap.type() === 'HYBRID') ? '일반지도' : '위성지도') + '</button><button class="btn sm map-rv-btn" type="button" id="mapRoadview" aria-pressed="false" title="지도 클릭 위치 · 선택한 물건 · 지도 중심의 카카오 로드뷰를 열고 로드뷰 도로(파란 선)를 표시합니다">📷 로드뷰</button>' +
+      '<button class="btn sm govlayer-btn' + (GOVL.on ? ' on' : '') + '" type="button" id="mapGov" aria-pressed="' + (GOVL.on ? 'true' : 'false') + '" title="지방이전 종전부동산 100건과 기관별 하위 보유·개발 부동산을 지도에 표시">🏛️ 종전부동산 / 공공기관</button>' +
+      '<button class="btn sm" type="button" id="map3d" title="딜브릿지와 같은 3D 지도(입체 건물·섹터 색 핀)로 봅니다">🧊 3D</button><button class="btn sm" type="button" id="mapFit">전체 보기</button></span></div>' +
       '<p class="kv-note">마커는 자산 DB에 등록된 좌표에 찍습니다. 좌표 등급은 ' + Object.keys(grade).sort(function (a, b) { return grade[b] - grade[a]; }).map(function (k) { return esc(k) + ' ' + grade[k]; }).join(' · ') +
       '입니다. 같은 자리에 여러 건이 있으면 숫자로 묶어 보여 줍니다. 좌표 미확보 ' + nf.format(missing.length) + '건은 목록 아래쪽에 회색으로 두었습니다.</p>' +
       '</div><div class="mapside" id="mapside"></div></div>';
@@ -4053,7 +4209,8 @@
     if (host && window.JKMap) {
       window.JKMap.render(host, {
         items: list, selectedId: explicit && sel && sel.lat ? sel.id : '', fit: fitNow,
-        onSelect: function (id) { selectMap(id); }
+        onSelect: function (id) { selectMap(id); },
+        gov: { on: GOVL.on, items: GM, focus: govPend || null }
       });
     } else if (host) {
       host.innerHTML = '<div class="kmap-fail"><b>지도 모듈을 불러오지 못했습니다.</b><span>목록·물건 상세는 그대로 쓸 수 있습니다.</span></div>';
@@ -4071,6 +4228,15 @@
     if (oc) oc.addEventListener('click', function () { st.own = ''; st.fitNext = true; mapView(); });
     var fb = $('#mapFit');
     if (fb) fb.addEventListener('click', function () { if (window.JKMap) window.JKMap.fit(); });
+    var gmb = $('#mapGov');
+    if (gmb) gmb.addEventListener('click', function () {
+      govSaveOn(!GOVL.on);
+      gmb.classList.toggle('on', GOVL.on);
+      gmb.setAttribute('aria-pressed', String(GOVL.on));
+      var glg = document.querySelector('.gmv-lg');
+      if (glg) glg.style.display = GOVL.on ? '' : 'none';
+      if (window.JKMap && window.JKMap.setGov) window.JKMap.setGov(GOVL.on);
+    });
     var b3 = $('#map3d');
     if (b3) b3.addEventListener('click', function () {
       if (!window.JKCM_3D) { window.alert('3D 지도 모듈을 불러오지 못했습니다 — 새로 고침해 주세요.'); return; }
@@ -4335,8 +4501,8 @@
       return true;
     });
     var h = '<div class="phead"><div><h1>종전부동산 ' + lang(GM.length) + '건</h1>' +
-      '<p class="lead">지방이전·청사 신축으로 비워질 가능성이 있는 공공 청사·부지 목록입니다. 딜브릿지에 반영된 100건을 그대로 옮겼고, 물건 DB와 섞지 않고 이 탭에서만 봅니다. 공개 자료 기준 · 미확인은 ‘미확인’.</p></div>' +
-      '<span class="sp"></span><div class="asof">기준 ' + esc(GMO.asof || '2026-12-20') + '<br>' + lang(GM.length) + '건 · 2차 이전계획 발표 예정 12-23</div></div>';
+      '<p class="lead">지방이전·청사 신축으로 비워질 가능성이 있는 공공 청사·부지 목록입니다. 딜브릿지 보강판(2026-12-23) 100건을 그대로 옮겼고, 물건 DB와 섞지 않고 이 탭에서만 봅니다. 15개 기관 46건은 하위 보유·개발 부동산을 함께 보여 주고, 나머지 85개 기관은 ‘공개자료 미확인’으로 둡니다. 공개 자료 기준 · 미확인은 ‘미확인’.</p></div>' +
+      '<span class="sp"></span><div class="asof">기준 ' + esc(GMM.asof || GMO.asof || '2026-12-20') + '<br>' + lang(GM.length) + '건 · 좌표 ' + nf.format(GM.filter(govHasCoord).length) + '건 · 하위 부동산 ' + nf.format(GM.reduce(function (n, r) { return n + ((r.sub_assets || []).length); }, 0)) + '건</div></div>';
     h += '<div class="tools"><div class="chips">' +
       [{ v: '', label: '전체' }].concat(regs.map(function (x) { return { v: x, label: x }; })).map(function (c) {
         return '<button type="button" class="chip' + ((f.region || '') === c.v ? ' on' : '') + '" data-gmf="region|' + esc(c.v) + '">' + esc(c.label) + '</button>';
@@ -4349,7 +4515,9 @@
     h += '<div class="tablewrap"><table class="fin"><thead><tr><th>기관</th><th>청사·부지</th><th>주소(지번)</th><th>지역</th><th>구분</th><th>단계</th><th>시기</th><th>등급</th><th class="pin"></th></tr></thead><tbody>';
     list.forEach(function (r) {
       var open = (ST.govOpen || '') === r.id;
-      h += '<tr class="row govrow" data-gmopen="' + esc(r.id) + '"><td class="nm">' + esc(r.org) + '</td><td>' + esc(r.building) + '</td>' +
+      h += '<tr class="row govrow" data-gmopen="' + esc(r.id) + '"><td class="nm">' + esc(r.org) +
+        (r.sub_assets && r.sub_assets.length ? '<span class="gmv-cnt" title="하위 보유·개발 부동산 ' + r.sub_assets.length + '건">하위 ' + r.sub_assets.length + '</span>' : '') +
+        '</td><td>' + esc(r.building) + '</td>' +
         '<td class="tx">' + esc(r.address) + (r.jibun && r.jibun !== '미확인' ? '<span class="sub">' + esc(r.jibun) + '</span>' : '') + '</td>' +
         '<td>' + esc(r.region || '-') + '</td><td class="tx">' + esc(r.category || '-') + '</td><td>' + esc(r.stage || '-') + '</td>' +
         '<td>' + esc(r.timing || '미확인') + '</td><td>' + esc(r.grade || '미확인') + '</td>' +
@@ -4366,12 +4534,18 @@
           (r.sources && r.sources.length ? '<dt>출처</dt><dd class="srcq">' + r.sources.map(function (s) {
             return s.url ? '<a class="lnk" href="' + esc(s.url) + '" target="_blank" rel="noopener">' + esc(s.name || s.url) + '</a>' + (s.date ? ' (' + esc(s.date) + ')' : '') : esc(s.name || '');
           }).join(' · ') + '</dd>' : '') +
-          '</dl></div></td></tr>';
+          '</dl>' +
+          '<div class="gmv-detail"><div class="gmv-detail-act">' +
+          (govHasCoord(r) ? '<button class="btn sm" type="button" data-gov-map="' + esc(r.id) + '">📍 지도에서 보기</button>'
+            : '<span class="gmv-nocoord">좌표 미확인 — 지도에 표시하지 않습니다</span>') +
+          '</div>' +
+          govSubListHTML(r, { tab: true }) +
+          '</div></div></td></tr>';
       }
     });
     if (!list.length) h += '<tr><td colspan="9" class="empty">조건에 맞는 종전부동산이 없습니다.</td></tr>';
     h += '</tbody></table></div>';
-    h += '<p class="footnote">원본: 딜브릿지 gov_move_data.js (2026-12-20) — 공개 자료(정부 보도자료·지자체·기관 누리집·언론)만 인용, 확인 못한 값은 ‘미확인’.</p>';
+    h += '<p class="footnote">원본: 딜브릿지 gov_move_data.js 보강판 (2026-12-23) — 공개 자료(정부 보도자료·지자체·기관 누리집·언론)만 인용, 확인 못한 값은 ‘미확인’. 하위 보유·개발 부동산은 공개 자료로 확인된 15개 기관 46건(좌표 42건)이고, 나머지 기관은 공개자료 미확인입니다.</p>';
     view.innerHTML = h;
     document.querySelectorAll('[data-gmf]').forEach(function (b) {
       b.addEventListener('click', function () {

@@ -1031,3 +1031,100 @@ body.jrv-open{overflow:hidden}
   .gm3d-row{grid-template-columns:52px 1fr;font-size:11px}
   .p3card{left:8px;top:8px;width:calc(100vw - 16px)}
 }
+
+
+/* ═══════════════════════════════════════════════════════════════════════
+   🏛️ 종전부동산 / 공공기관 — 지도 레이어 핀·플로팅 카드·하위 보유·개발 부동산 (2026-12-23)
+   ═══════════════════════════════════════════════════════════════════════ */
+.govlayer-btn.on{background:#b45309;border-color:#b45309;color:#fff}
+.kmapbar .lg .gmv-lg i{background:#c2410c}
+.gmv-pin{position:relative;width:26px;height:26px;border-radius:50%;background:#c2410c;border:2.5px solid #fff;
+  display:flex;align-items:center;justify-content:center;font-size:12px;line-height:1;color:#fff;
+  box-shadow:0 2px 8px rgba(0,0,0,.35);cursor:pointer;user-select:none;box-sizing:border-box}
+.gmv-pin.g-confirmed{background:#c2410c}
+.gmv-pin.g-high{background:#d97706}
+.gmv-pin.g-review{background:#7c3aed}
+.gmv-pin.g-unknown{background:#64748b}
+.gmv-pin.is-multi{width:30px;height:30px}
+.gmv-pin-ic{pointer-events:none;filter:grayscale(1) brightness(2.4)}
+.gmv-pin-n{position:absolute;right:-6px;top:-6px;min-width:15px;height:15px;padding:0 3px;border-radius:8px;
+  background:#0f1b2a;color:#fff;font-size:9.5px;font-weight:800;display:flex;align-items:center;justify-content:center}
+.gmv-subpin{width:18px;height:18px;border-radius:50%;background:#0e7490;border:2px solid #fff;color:#fff;font-size:8px;
+  display:flex;align-items:center;justify-content:center;box-shadow:0 1px 5px rgba(0,0,0,.35);cursor:pointer;box-sizing:border-box}
+.gmv-subpin.st-dev{background:#15803d}
+.gmv-subpin.st-sell{background:#b45309}
+.gmv-subpin.st-sold{background:#64748b}
+.gmv-wrap{filter:drop-shadow(0 10px 22px rgba(5,15,30,.32))}
+.gmv-card{position:relative;width:min(360px,calc(100vw - 28px));max-height:min(62vh,560px);overflow:auto;
+  background:#fff;color:#0f1b2a;border:1px solid #d7e0eb;border-radius:12px;padding:12px 14px 12px;
+  font-size:12.5px;line-height:1.45;text-align:left;box-sizing:border-box}
+.gmv-x{position:absolute;right:8px;top:8px;border:0;background:transparent;color:#6b7c91;font-size:16px;line-height:1;
+  padding:4px 6px;cursor:pointer;border-radius:8px}
+.gmv-x:hover{background:#f1f5fa;color:#16202e}
+.gmv-top{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0 26px 6px 0}
+.gmv-grade,.gmv-sub-st{display:inline-block;font-size:10.5px;font-weight:800;border-radius:20px;padding:1px 8px;white-space:nowrap}
+.gmv-grade.g-confirmed{background:#fee2e2;color:#b91c1c}
+.gmv-grade.g-high{background:#fef3c7;color:#92400e}
+.gmv-grade.g-review{background:#ede9fe;color:#5b21b6}
+.gmv-grade.g-unknown{background:#e2e8f0;color:#475569}
+.gmv-sub-st.st-dev{background:#dcfce7;color:#166534}
+.gmv-sub-st.st-sell{background:#fef3c7;color:#92400e}
+.gmv-sub-st.st-sold{background:#e2e8f0;color:#475569}
+.gmv-sub-st.st-lease{background:#ede9fe;color:#5b21b6}
+.gmv-sub-st.st-own{background:#dbeafe;color:#1d4ed8}
+.gmv-cat{font-size:11px;color:#5b6c80}
+.gmv-org{display:block;font-size:15px;line-height:1.3;letter-spacing:-.2px;color:#0f1b2a;margin:0 0 2px;padding-right:18px}
+.gmv-bld{font-size:12.5px;color:#33465b;margin:0 0 7px}
+.gmv-rows{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}
+.gmv-rows>div{padding:4px 0;border-top:1px solid #eef2f7;display:flex;flex-direction:column;gap:1px}
+.gmv-rows>div.gmv-full{grid-column:1/-1}
+.gmv-rows i{font-style:normal;font-size:10.5px;color:#6b7c91}
+.gmv-rows b{font-weight:600;color:#0f1b2a;word-break:keep-all;font-size:12px}
+.gmv-jb{font-weight:400;color:#64748b}
+.gmv-an{margin-top:4px;font-size:10.8px;color:#64748b;line-height:1.45}
+.gmv-basis{margin:6px 0 0;padding:6px 8px;background:#f6f8fb;border-left:3px solid #b45309;border-radius:2px;font-size:11.3px;color:#33465b;line-height:1.5}
+.gmv-note2{margin-top:5px;font-size:11.3px;color:#475569;line-height:1.5}
+.gmv-subs{margin-top:9px;border-top:1px solid #e2e8f0;padding-top:7px}
+.gmv-subh{font-size:11.5px;font-weight:800;color:#0f1b2a;display:flex;flex-wrap:wrap;align-items:center;gap:5px;margin-bottom:4px}
+.gmv-subh b{color:#b45309}
+.gmv-subh span{font-weight:500;color:#6b7c91;font-size:10.5px}
+.gmv-subs-none{font-size:11.3px;color:#64748b}
+.gmv-subrow{display:block;width:100%;text-align:left;border:1px solid #e2e8f0;background:#fbfcfe;border-radius:7px;
+  padding:6px 8px;margin:0 0 4px;cursor:pointer;font-family:inherit;color:#0f1b2a}
+.gmv-subrow:hover{border-color:#b45309;background:#fff7ed}
+.gmv-subrow.is-nocoord{opacity:.62;cursor:not-allowed}
+.gmv-subrow .gmv-subnm{display:block;font-size:12px;font-weight:700;margin-top:2px}
+.gmv-subrow .gmv-subad{display:block;font-size:10.8px;color:#64748b;margin-top:1px}
+.gmv-sublist{list-style:none;margin:0;padding:0}
+.gmv-subitem{border:1px solid var(--line2,#e2e8f0);border-radius:8px;padding:8px 10px;margin:0 0 6px;background:#fbfcfe}
+.gmv-subtop{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.gmv-subitem .gmv-subnm{font-size:13px;font-weight:700;color:var(--ink,#0f1b2a)}
+.gmv-subitem .gmv-subad{font-size:12px;color:#475569;margin-top:3px}
+.gmv-subitem .gmv-subnt{font-size:11.5px;color:#475569;line-height:1.5;margin-top:3px}
+.gmv-subs-src{font-size:10.5px;line-height:1.45;color:#64748b;margin-top:3px;word-break:break-word}
+.gmv-subs-src a{color:#1d4ed8;text-decoration:none}
+.gmv-subs-src a:hover{text-decoration:underline}
+.gmv-submaprow{margin-top:5px}
+.gmv-submaprow .btn{padding:3px 8px;font-size:11px}
+.gmv-nocoord{font-size:11px;color:#8a94a3}
+.gmv-cnt{display:inline-block;margin-left:6px;font-size:10.5px;font-weight:700;color:#b45309;border:1px solid #f0c58a;background:#fff7ed;border-radius:20px;padding:0 6px;white-space:nowrap}
+.gmv-detail{margin-top:8px}
+.gmv-detail-act{display:flex;align-items:center;gap:8px;margin-bottom:6px}
+.gmv-src{margin-top:8px;font-size:10.8px;line-height:1.45;color:#64748b}
+.gmv-src i{font-style:normal;font-weight:700;color:#94a3b8;margin-bottom:2px;display:block}
+.gmv-srcrow{word-break:break-word}
+.gmv-srcrow a{color:#1d4ed8;text-decoration:none}
+.gmv-srcrow span{color:#94a3b8}
+.gmv-act{display:flex;align-items:center;gap:8px;margin-top:9px}
+.gmv-act .btn{justify-content:center;text-align:center}
+.gmv-asof{margin-left:auto;font-size:10.5px;color:#8a94a3}
+.gmv-tabs{display:flex;flex-wrap:wrap;gap:4px;margin:4px 0}
+.gmv-tab{font-size:10.5px;border:1px solid #d7e0eb;border-radius:12px;background:#f6f8fb;padding:2px 7px;cursor:pointer;font-family:inherit}
+.gmv-tab.on{background:#b45309;border-color:#b45309;color:#fff}
+/* 3D 지도 전체 화면(#p3card)에 얹을 때 — 카드 테두리·여백은 p3card 것을 씁니다 */
+.p3card.gmv-open{max-height:calc(100vh - 24px);overflow:auto}
+#p3card .gmv-card{width:auto;max-height:none;overflow:visible;border:0;border-radius:0;padding:0;background:transparent;box-shadow:none}
+@media(max-width:600px){
+  .gmv-card{max-height:48vh}
+  .gmv-rows{grid-template-columns:1fr}
+}

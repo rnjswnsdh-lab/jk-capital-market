@@ -15,6 +15,9 @@
   'use strict';
   var S = { root: null, map: null, open: false, onPick: null, items: [], byId: {}, pts: [], card: null, core: null, picked: '' };
   var COLORS = { '오피스': '#12a06b', '물류': '#2f6fed', '호텔': '#e5484d', '데이터센터': '#8b5cf6', '골프': '#eab308' };
+  /* 🏛️ 종전부동산 / 공공기관 레이어 상태 — 2D 지도(mapView)와 같은 localStorage 키(기본 꺼짐). */
+  function govSavedOn() { try { return localStorage.getItem('jkcm:govlayer:v1') === '1'; } catch (e) { return false; } }
+  function govSaveOn(on) { try { localStorage.setItem('jkcm:govlayer:v1', on ? '1' : '0'); } catch (e) { /* noop */ } }
   var LIB_URL = 'vendor/maplibre-gl.js';
   var CSS_URL = 'vendor/maplibre-gl.css';
   var STYLE_URL = 'pilot3d/style.json';
@@ -118,7 +121,7 @@
 
   function hideCard() {
     S.picked = '';
-    if (S.card) { S.card.classList.remove('on'); S.card.innerHTML = ''; }
+    if (S.card) { S.card.classList.remove('on'); S.card.classList.remove('gmv-open'); S.card.innerHTML = ''; }
   }
 
   function showCard(id) {
@@ -126,6 +129,7 @@
     if (!card || !p) return;
     S.picked = id;
     card.innerHTML = cardHTML(p);
+    card.classList.remove('gmv-open');
     card.classList.add('on');
     var x = card.querySelector('[data-p3x]');
     if (x) x.addEventListener('click', function (e) { e.stopPropagation(); hideCard(); });
@@ -154,6 +158,7 @@
     var bar = '<div style="display:flex;align-items:center;gap:10px;padding:8px 12px;background:#0e1c2c;border-bottom:1px solid #22344a;font-size:13px;flex-wrap:wrap">' +
       '<b>🧊 3D 지도</b><span style="color:#9fb0c4">물건 ' + pts.length + '건 · ' + coreNote + '핀을 누르면 물건 내용이 뜹니다 · 드래그=이동, 오른쪽 드래그=회전·기울기, 휠=확대</span>' +
       '<span style="flex:1"></span>' +
+      '<button type="button" data-p3gov aria-pressed="false" style="border:1px solid #2b4159;background:#14263a;color:#fff;border-radius:8px;padding:5px 10px;cursor:pointer">🏛️ 종전부동산 / 공공기관</button>' +
       (core.label ? '<button type="button" data-p3all style="border:1px solid #2b4159;background:#14263a;color:#fff;border-radius:8px;padding:5px 10px;cursor:pointer">전체 보기</button>' : '') +
       '<button type="button" data-p3close style="border:1px solid #2b4159;background:#14263a;color:#fff;border-radius:8px;padding:5px 10px;cursor:pointer">2D 지도로 돌아가기</button></div>';
     root.innerHTML = bar +
@@ -166,6 +171,24 @@
     document.body.style.overflow = 'hidden';
     S.root = root; S.open = true; S.card = root.querySelector('#p3card');
     root.querySelector('[data-p3close]').addEventListener('click', close);
+
+    /* ── 🏛️ 종전부동산 / 공공기관 레이어 상태 (2026-12-23) ── */
+    var govOn = govSavedOn();
+    var govSel = '', govSub = -1, govApi = null;
+    var govBtn = root.querySelector('[data-p3gov]');
+    function paintGovBtn() {
+      if (!govBtn) return;
+      govBtn.classList.toggle('p3gov-on', !!govOn);
+      govBtn.setAttribute('aria-pressed', String(!!govOn));
+      govBtn.style.background = govOn ? '#b45309' : '#14263a';
+      govBtn.style.borderColor = govOn ? '#b45309' : '#2b4159';
+      govBtn.title = govOn ? '종전부동산·공공기관 레이어 끄기' : '종전부동산·공공기관 레이어 켜기 — 지방이전 종전부동산 100건과 기관별 하위 보유·개발 부동산을 표시';
+    }
+    paintGovBtn();
+    if (govBtn) govBtn.addEventListener('click', function () {
+      govOn = !govOn; govSaveOn(govOn); paintGovBtn();
+      if (govApi) govApi();
+    });
 
     loadLib(function (err) {
       if (!S.root) return;
@@ -218,6 +241,113 @@
           'text-max-width': 8, 'text-padding': 2, 'text-allow-overlap': false,
           'symbol-sort-key': ['get', 'sk']
         }, paint: { 'text-color': '#0f1b2a', 'text-halo-color': '#ffffff', 'text-halo-width': 1.6 } });
+
+        /* ── 🏛️ 종전부동산 / 공공기관 레이어 (2026-12-23) ──────────────────────────
+           · 상단 [🏛️ 종전부동산 / 공공기관] 토글이 켜지면 좌표 있는 종전부동산 99건을 핀·라벨로 얹습니다.
+             라벨은 OpenFreeMap 글리프에 있는 'Noto Sans Bold' 만 씁니다.
+           · 핀을 누르면 지도 위 플로팅 카드(#p3card)에 상세내역 + 하위 보유·개발 부동산 목록.
+           · 하위 부동산을 누르면 그 좌표로 날아가 하위 카드를 띄웁니다. [← 기관 상세로]로 복귀. */
+        var govFeats = [];
+        (window.JKCM_GOVMOVE || []).forEach(function (r) {
+          if (!(typeof r.lat === 'number' && typeof r.lng === 'number' && isFinite(r.lat) && isFinite(r.lng))) return;
+          govFeats.push({ type: 'Feature', geometry: { type: 'Point', coordinates: [r.lng, r.lat] },
+            properties: { id: r.id, org: r.org || '', nm: String(r.org || '').slice(0, 16), grade: r.grade || '' } });
+        });
+        map.addSource('jk-gov', { type: 'geojson', data: { type: 'FeatureCollection', features: govFeats } });
+        map.addSource('jk-gov-sub', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+        var govLay = ['jk-gov-hit', 'jk-gov-circle', 'jk-gov-label'];
+        var govSubLay = ['jk-gov-sub-hit', 'jk-gov-sub-circle', 'jk-gov-sub-label'];
+        map.addLayer({ id: 'jk-gov-hit', type: 'circle', source: 'jk-gov', layout: { visibility: 'none' }, paint: {
+          'circle-radius': 18, 'circle-color': '#000000', 'circle-opacity': 0.01, 'circle-stroke-width': 0 } });
+        map.addLayer({ id: 'jk-gov-circle', type: 'circle', source: 'jk-gov', layout: { visibility: 'none' }, paint: {
+          'circle-radius': ['interpolate', ['linear'], ['zoom'], 8, 5, 12, 6.5, 15, 9],
+          'circle-color': ['match', ['get', 'grade'], '확정', '#c2410c', '높음', '#d97706', '검토 중', '#7c3aed', '#64748b'],
+          'circle-stroke-width': 2, 'circle-stroke-color': '#ffffff' } });
+        map.addLayer({ id: 'jk-gov-label', type: 'symbol', source: 'jk-gov', layout: {
+          visibility: 'none', 'text-field': ['get', 'nm'], 'text-font': ['Noto Sans Bold'],
+          'text-size': ['interpolate', ['linear'], ['zoom'], 10, 9.5, 14, 12.5],
+          'text-variable-anchor': ['top', 'bottom', 'left', 'right'], 'text-radial-offset': 0.9,
+          'text-max-width': 8, 'text-padding': 2, 'text-allow-overlap': false
+        }, paint: { 'text-color': '#7c2d12', 'text-halo-color': '#ffffff', 'text-halo-width': 1.6 } });
+        map.addLayer({ id: 'jk-gov-sub-hit', type: 'circle', source: 'jk-gov-sub', layout: { visibility: 'none' }, paint: {
+          'circle-radius': 18, 'circle-color': '#000000', 'circle-opacity': 0.01, 'circle-stroke-width': 0 } });
+        map.addLayer({ id: 'jk-gov-sub-circle', type: 'circle', source: 'jk-gov-sub', layout: { visibility: 'none' }, paint: {
+          'circle-radius': ['interpolate', ['linear'], ['zoom'], 10, 5, 15, 8], 'circle-color': '#0e7490',
+          'circle-stroke-width': 2, 'circle-stroke-color': '#ffffff' } });
+        map.addLayer({ id: 'jk-gov-sub-label', type: 'symbol', source: 'jk-gov-sub', layout: {
+          visibility: 'none', 'text-field': ['get', 'nm'], 'text-font': ['Noto Sans Bold'],
+          'text-size': ['interpolate', ['linear'], ['zoom'], 11, 9.5, 15, 12],
+          'text-variable-anchor': ['top', 'bottom', 'left', 'right'], 'text-radial-offset': 0.9,
+          'text-max-width': 9, 'text-padding': 2, 'text-optional': true
+        }, paint: { 'text-color': '#0b4f62', 'text-halo-color': '#ffffff', 'text-halo-width': 1.6 } });
+
+        var setVis = function (ids, on) { ids.forEach(function (id) { try { map.setLayoutProperty(id, 'visibility', on ? 'visible' : 'none'); } catch (e) { /* noop */ } }); };
+        var clearGovSub = function () {
+          try { map.getSource('jk-gov-sub').setData({ type: 'FeatureCollection', features: [] }); } catch (e) { /* noop */ }
+          setVis(govSubLay, false);
+        };
+        var hideGov3d = function () {
+          govSel = ''; govSub = -1;
+          S.picked = '';
+          if (S.card) { S.card.classList.remove('on'); S.card.classList.remove('gmv-open'); S.card.innerHTML = ''; }
+          clearGovSub();
+        };
+        var govApply = function () {
+          setVis(govLay, !!govOn);
+          if (!govOn) hideGov3d();
+        };
+        govApi = govApply;
+        govApply();
+
+        var setGovSubPins = function (r) {
+          var fs = [];
+          ((r && r.sub_assets) || []).forEach(function (s, idx) {
+            if (!(typeof s.lat === 'number' && typeof s.lng === 'number' && isFinite(s.lat) && isFinite(s.lng))) return;
+            fs.push({ type: 'Feature', geometry: { type: 'Point', coordinates: [s.lng, s.lat] },
+              properties: { idx: idx, nm: String(s.name || '').slice(0, 18) } });
+          });
+          try { map.getSource('jk-gov-sub').setData({ type: 'FeatureCollection', features: fs }); } catch (e) { /* noop */ }
+          setVis(govSubLay, govOn && fs.length > 0);
+        };
+
+        var showGovCard = function (id) {
+          var G = window.JKCM_GOV; var r = G && G.byId ? G.byId(id) : null;
+          if (!r || !S.card) return;
+          govSel = id; govSub = -1; S.picked = '';
+          S.card.innerHTML = G.cardHTML(r, [r]);
+          S.card.classList.add('on'); S.card.classList.add('gmv-open');
+          var x = S.card.querySelector('[data-gov-close]');
+          if (x) x.addEventListener('click', function (ev) { if (ev) ev.stopPropagation(); hideGov3d(); });
+          S.card.querySelectorAll('[data-gov-sub]').forEach(function (b) {
+            b.addEventListener('click', function (ev) { if (ev) ev.stopPropagation(); showGovSub(id, parseInt(b.getAttribute('data-gov-sub'), 10)); });
+          });
+          var tb = S.card.querySelector('[data-gov-tab]');
+          if (tb) tb.addEventListener('click', function (ev) {
+            if (ev) ev.stopPropagation();
+            var tid = tb.getAttribute('data-gov-tab');
+            close();
+            if (window.JKCM_GOV_TAB) window.JKCM_GOV_TAB(tid);
+          });
+          setGovSubPins(r);
+          if (typeof r.lat === 'number' && isFinite(r.lat) && typeof r.lng === 'number' && isFinite(r.lng)) {
+            try { map.easeTo({ center: [r.lng, r.lat], zoom: Math.max(map.getZoom(), 13.4), pitch: 55, bearing: -18, duration: 500 }); } catch (e) { /* noop */ }
+          }
+        };
+        var showGovSub = function (id, idx) {
+          var G = window.JKCM_GOV; var r = G && G.byId ? G.byId(id) : null; if (!r || !S.card) return;
+          var s = (r.sub_assets || [])[idx]; if (!s) return;
+          if (!(typeof s.lat === 'number' && isFinite(s.lat) && typeof s.lng === 'number' && isFinite(s.lng))) return;
+          govSel = id; govSub = idx; S.picked = '';
+          S.card.innerHTML = G.subCardHTML(r, s, idx);
+          S.card.classList.add('on'); S.card.classList.add('gmv-open');
+          var x = S.card.querySelector('[data-gov-close]');
+          if (x) x.addEventListener('click', function (ev) { if (ev) ev.stopPropagation(); hideGov3d(); });
+          var bk = S.card.querySelector('[data-gov-back]');
+          if (bk) bk.addEventListener('click', function (ev) { if (ev) ev.stopPropagation(); showGovCard(id); });
+          try { map.flyTo({ center: [s.lng, s.lat], zoom: 15, pitch: 55, bearing: -18, speed: 0.9, essential: true }); }
+          catch (e) { try { map.jumpTo({ center: [s.lng, s.lat], zoom: 15 }); } catch (e0) { /* noop */ } }
+        };
+
         /* 한 핸들러에서 가장 가까운 핀을 고릅니다 — 핀이 겹친 자리에서 엉뚱한 물건이 열리지 않도록. */
         var pickAt = function (pt) {
           var fs = map.queryRenderedFeatures(pt, { layers: ['jk-assets-hit', 'jk-assets-circle', 'jk-assets-label'] });
@@ -231,11 +361,35 @@
           });
           return best;
         };
+        var pickGov = function (pt, layers) {
+          var fs = map.queryRenderedFeatures(pt, { layers: layers });
+          if (!fs || !fs.length) return null;
+          var best = null, bd = Infinity;
+          fs.forEach(function (f) {
+            var props = f.properties || {};
+            var key = layers === govLay ? props.id : props.idx;
+            if (key == null) return;
+            var g = f.geometry && f.geometry.type === 'Point' ? map.project(f.geometry.coordinates) : pt;
+            var d = (g.x - pt.x) * (g.x - pt.x) + (g.y - pt.y) * (g.y - pt.y);
+            if (d < bd) { bd = d; best = key; }
+          });
+          return best;
+        };
         map.on('click', function (e) {
+          if (govOn) {
+            var gid = pickGov(e.point, govLay);
+            if (gid) { showGovCard(String(gid)); return; }
+            var sid = pickGov(e.point, ['jk-gov-sub-hit', 'jk-gov-sub-circle', 'jk-gov-sub-label']);
+            if (sid != null && govSel) { showGovSub(govSel, Number(sid)); return; }
+          }
           var id = pickAt(e.point);
-          if (id) showCard(id); else hideCard();
+          if (id) { hideGov3d(); showCard(id); } else hideGov3d();
         });
         ['jk-assets-hit', 'jk-assets-circle', 'jk-assets-label'].forEach(function (id) {
+          map.on('mouseenter', id, function () { map.getCanvas().style.cursor = 'pointer'; });
+          map.on('mouseleave', id, function () { map.getCanvas().style.cursor = ''; });
+        });
+        govLay.concat(govSubLay).forEach(function (id) {
           map.on('mouseenter', id, function () { map.getCanvas().style.cursor = 'pointer'; });
           map.on('mouseleave', id, function () { map.getCanvas().style.cursor = ''; });
         });
