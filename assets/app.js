@@ -218,7 +218,6 @@
   function membersGet() {
     var def = [
       { name: '권준오', title: '상무', email: 'jk@naikorea.com', role: 'admin' },
-      { name: '손일성', title: '상무', email: '', role: 'member' },
       { name: '정현아', title: '차장', email: 'heidi@naikorea.com', role: 'member' },
       { name: '양영준', title: '대리', email: 'jack@naikorea.com', role: 'member' },
       { name: '황지영', title: '매니저', email: 'lisa@naikorea.com', role: 'member' }
