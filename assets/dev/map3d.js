@@ -182,7 +182,7 @@
       govBtn.setAttribute('aria-pressed', String(!!govOn));
       govBtn.style.background = govOn ? '#b45309' : '#14263a';
       govBtn.style.borderColor = govOn ? '#b45309' : '#2b4159';
-      govBtn.title = govOn ? '종전부동산·공공기관 레이어 끄기' : '종전부동산·공공기관 레이어 켜기 — 지방이전 종전부동산 100건과 기관별 하위 보유·개발 부동산을 표시';
+      govBtn.title = govOn ? '종전부동산·공공기관 레이어 끄기' : '종전부동산·공공기관 레이어 켜기 — 지방이전 종전부동산 100건·하위 보유 부동산과 공제회·공공기관 최근 인수·개발 48건을 표시';
     }
     paintGovBtn();
     if (govBtn) govBtn.addEventListener('click', function () {
@@ -243,7 +243,7 @@
         }, paint: { 'text-color': '#0f1b2a', 'text-halo-color': '#ffffff', 'text-halo-width': 1.6 } });
 
         /* ── 🏛️ 종전부동산 / 공공기관 레이어 (2026-12-23) ──────────────────────────
-           · 상단 [🏛️ 종전부동산 / 공공기관] 토글이 켜지면 좌표 있는 종전부동산 99건을 핀·라벨로 얹습니다.
+           · 상단 [🏛️ 종전부동산 / 공공기관] 토글이 켜지면 좌표 있는 종전부동산 99건과 최근 인수·개발 38건을 핀·라벨로 얹습니다(2026-12-23 보강②).
              라벨은 OpenFreeMap 글리프에 있는 'Noto Sans Bold' 만 씁니다.
            · 핀을 누르면 지도 위 플로팅 카드(#p3card)에 상세내역 + 하위 보유·개발 부동산 목록.
            · 하위 부동산을 누르면 그 좌표로 날아가 하위 카드를 띄웁니다. [← 기관 상세로]로 복귀. */
@@ -251,7 +251,13 @@
         (window.JKCM_GOVMOVE || []).forEach(function (r) {
           if (!(typeof r.lat === 'number' && typeof r.lng === 'number' && isFinite(r.lat) && isFinite(r.lng))) return;
           govFeats.push({ type: 'Feature', geometry: { type: 'Point', coordinates: [r.lng, r.lat] },
-            properties: { id: r.id, org: r.org || '', nm: String(r.org || '').slice(0, 16), grade: r.grade || '' } });
+            properties: { id: r.id, org: r.org || '', nm: String(r.org || '').slice(0, 16), grade: r.grade || '', grp: r.grade || '' } });
+        });
+        /* 🏢 공제회·공공기관 최근(2023~2026) 인수·개발 48건 (2026-12-23) — 좌표 있는 건만 핀·라벨 */
+        ((window.JKCM_GOVMOVE_RECENT && window.JKCM_GOVMOVE_RECENT.items) || []).forEach(function (r) {
+          if (!(typeof r.lat === 'number' && typeof r.lng === 'number' && isFinite(r.lat) && isFinite(r.lng))) return;
+          govFeats.push({ type: 'Feature', geometry: { type: 'Point', coordinates: [r.lng, r.lat] },
+            properties: { id: r.id, org: r.institution || '', nm: String(r.institution || '').slice(0, 14), grade: '', grp: r.badge || 'unknown', kind: 'recent' } });
         });
         map.addSource('jk-gov', { type: 'geojson', data: { type: 'FeatureCollection', features: govFeats } });
         map.addSource('jk-gov-sub', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
@@ -261,7 +267,11 @@
           'circle-radius': 18, 'circle-color': '#000000', 'circle-opacity': 0.01, 'circle-stroke-width': 0 } });
         map.addLayer({ id: 'jk-gov-circle', type: 'circle', source: 'jk-gov', layout: { visibility: 'none' }, paint: {
           'circle-radius': ['interpolate', ['linear'], ['zoom'], 8, 5, 12, 6.5, 15, 9],
-          'circle-color': ['match', ['get', 'grade'], '확정', '#c2410c', '높음', '#d97706', '검토 중', '#7c3aed', '#64748b'],
+          'circle-color': ['match', ['get', 'grp'],
+            '확정', '#c2410c', '높음', '#d97706', '검토 중', '#7c3aed',
+            'acq', '#16a34a', 'dev', '#2563eb', 'pre', '#0d9488', 'sell', '#d97706',
+            'cancel', '#dc2626', 'sold', '#64748b', 'liq', '#7c3aed', 'move', '#0284c7', 'done', '#059669',
+            '#64748b'],
           'circle-stroke-width': 2, 'circle-stroke-color': '#ffffff' } });
         map.addLayer({ id: 'jk-gov-label', type: 'symbol', source: 'jk-gov', layout: {
           visibility: 'none', 'text-field': ['get', 'nm'], 'text-font': ['Noto Sans Bold'],

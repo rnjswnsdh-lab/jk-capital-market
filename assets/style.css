@@ -1128,3 +1128,63 @@ body.jrv-open{overflow:hidden}
   .gmv-card{max-height:48vh}
   .gmv-rows{grid-template-columns:1fr}
 }
+
+/* ═══════════════════════════════════════════════════════════════════════
+   🏢 최근 인수·개발 (2023~2026) — 공제회·공공기관 48건 (2026-12-23)
+   · 종전부동산 탭의 별도 섹션(.gmv-recent) · 최근 카드(.gmv-rcard)
+   · 지도 레이어 최근 핀 색(.gmv-pin.r-*) — 상태 배지와 같은 색
+   ═══════════════════════════════════════════════════════════════════════ */
+.gmv-sec{margin-top:26px;padding-top:18px;border-top:2px dashed #d7e0eb}
+.gmv-sec-h h2{font-size:19px;margin:0 0 4px;letter-spacing:-.3px}
+.gmv-sec-h h2 span{font-size:12.5px;font-weight:600;color:#64748b;margin-left:6px}
+.gmv-rinst-h{font-size:15px;margin:16px 0 8px;color:#0f1b2a}
+.gmv-rinst-h span{font-size:11.5px;font-weight:600;color:#64748b;margin-left:6px}
+.gmv-rgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:10px}
+.gmv-rcard{background:#fff;border:1px solid #d7e0eb;border-radius:10px}
+.gmv-rcard.on{border-color:#b45309;box-shadow:0 0 0 2px rgba(180,83,9,.15)}
+.gmv-rcard[data-rbadge="cancel"]{background:#fffafa;border-color:#fecaca}
+.gmv-rcard-btn{display:block;width:100%;text-align:left;background:transparent;border:0;padding:11px 12px;cursor:pointer;font:inherit;color:inherit}
+.gmv-rtop{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:5px}
+.gmv-rbadge{display:inline-block;font-size:10.5px;font-weight:800;border-radius:20px;padding:1px 8px;white-space:nowrap;background:#e2e8f0;color:#475569}
+.gmv-rbadge.r-acq{background:#dcfce7;color:#166534}
+.gmv-rbadge.r-dev{background:#dbeafe;color:#1d4ed8}
+.gmv-rbadge.r-pre{background:#ccfbf1;color:#0f766e}
+.gmv-rbadge.r-sell{background:#fef3c7;color:#92400e}
+.gmv-rbadge.r-cancel{background:#fee2e2;color:#b91c1c}
+.gmv-rbadge.r-sold{background:#e2e8f0;color:#475569}
+.gmv-rbadge.r-liq{background:#ede9fe;color:#5b21b6}
+.gmv-rbadge.r-move{background:#e0f2fe;color:#0369a1}
+.gmv-rbadge.r-done{background:#d1fae5;color:#065f46}
+.gmv-rnm{display:block;font-size:13.5px;font-weight:700;color:#0f1b2a;line-height:1.35}
+.gmv-rcard[data-rbadge="cancel"] .gmv-rnm{text-decoration:line-through;text-decoration-color:#fca5a5}
+.gmv-rins{font-size:11.5px;color:#5b6c80;margin:2px 0 5px}
+.gmv-rmeta{display:grid;grid-template-columns:44px 1fr;gap:2px 8px;margin:0;font-size:11.5px;line-height:1.45}
+.gmv-rmeta dt{color:#94a3b8;font-weight:600}
+.gmv-rmeta dd{margin:0;color:#33465b;word-break:break-word}
+.gmv-rdetail{margin:0 12px 12px;padding-top:8px;border-top:1px dashed #dbe4ee}
+.gmv-rnote{margin:0 0 5px;font-size:11.5px;line-height:1.55;color:#475569}
+.gmv-rcoord{margin:0 0 5px;font-size:10.8px;color:#64748b}
+.gmv-rsrc{font-size:10.8px;line-height:1.5;color:#64748b;word-break:break-word}
+.gmv-rsrc a.lnk{color:#1d4ed8;text-decoration:none}
+.gmv-append{margin-top:16px;border-top:1px dashed #d7e0eb;padding-top:10px;font-size:12px}
+.gmv-append summary{cursor:pointer;font-weight:800;color:#b45309}
+.gmv-append-sec{margin-top:8px}
+.gmv-append-sec b{display:block;margin-bottom:4px;color:#0f1b2a}
+.gmv-append-sec ul{margin:0;padding-left:16px}
+.gmv-append-sec li{margin:4px 0;line-height:1.5;color:#475569}
+.gmv-append-sec li span{color:#64748b}
+.gmv-append-sec a.lnk{color:#1d4ed8;text-decoration:none}
+.gmv-pin.r-acq{background:#16a34a}
+.gmv-pin.r-dev{background:#2563eb}
+.gmv-pin.r-pre{background:#0d9488}
+.gmv-pin.r-sell{background:#d97706}
+.gmv-pin.r-cancel{background:#dc2626}
+.gmv-pin.r-sold{background:#64748b}
+.gmv-pin.r-liq{background:#7c3aed}
+.gmv-pin.r-move{background:#0284c7}
+.gmv-pin.r-done{background:#059669}
+.gmv-sub-st.st-cancel{background:#fee2e2;color:#b91c1c}
+.gmv-subpin.st-cancel{background:#dc2626}
+@media(max-width:600px){
+  .gmv-rgrid{grid-template-columns:1fr}
+}

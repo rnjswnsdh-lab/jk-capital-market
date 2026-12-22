@@ -19,15 +19,22 @@
      외부 공개용이므로 매도인 실명·가격·권리관계 상세는 넣지 않습니다. */
   var GN = window.JKCM_GN18 || { blocks: [] }, GNB = GN.blocks || [], GNM = GN.meta || {};
   /* 종전부동산 100건 — 딜브릿지(gov_move_data.js 2026-12-20)에서 온 목록. 물건 DB와 섞지 않고 별도 탭에서 봅니다.
-     2026-12-23 보강판: 누락 좌표 지오코딩(99/100) + 기관별 하위 보유·개발 부동산(sub_assets, 15개 기관 46건). */
+     2026-12-23 보강판: 누락 좌표 지오코딩(99/100) + 기관별 하위 보유·개발 부동산(sub_assets, 16개 기관 53건 — 최근 인수·개발 매칭 8건 병합 포함).
+     최근 인수·개발 48건(신규 7개 기관)은 public_recent_data.js(JKCM_GOVMOVE_RECENT) 별도 섹션·지도 핀. */
   var GM = window.JKCM_GOVMOVE || [], GMO = window.JKCM_GOVMOVE_OVERVIEW || {};
   var GMM = (window.NAI_GOVMOVE_DATA_ENRICHED && window.NAI_GOVMOVE_DATA_ENRICHED.meta) || {};
+  /* 🏢 공제회·공공기관 최근(2023~2026) 인수·개발 48건 (신규 7개 기관) — assets/public_recent_data.js (2026-12-23) */
+  var GMR = window.JKCM_GOVMOVE_RECENT || { meta: {}, items: [], fund_mandates: [], no_recent_confirmed: [] };
+  var GMRITEMS = (GMR && Array.isArray(GMR.items)) ? GMR.items : [];
+  var GOV_ALL = GM.concat(GMRITEMS);
 
   /* ── 🏛️ 종전부동산 / 공공기관 — 탭·2D·3D 지도 공용 카드 빌더 (2026-12-23) ──
      · 지도 레이어(map.js · dev/map3d.js)와 종전부동산 탭이 같은 카드 HTML 을 씁니다(window.JKCM_GOV).
      · 카드 안의 [📍 지도에서 보기]·[종전부동산 탭에서 보기]는 document 위임 핸들러가 처리합니다. */
   function govHasCoord(o) { return !!(o && typeof o.lat === 'number' && typeof o.lng === 'number' && isFinite(o.lat) && isFinite(o.lng)); }
-  function govById(id) { for (var i = 0; i < GM.length; i++) if (GM[i].id === id) return GM[i]; return null; }
+  function govById(id) { for (var i = 0; i < GOV_ALL.length; i++) if (GOV_ALL[i].id === id) return GOV_ALL[i]; return null; }
+  function govRecentById(id) { for (var i = 0; i < GMRITEMS.length; i++) if (GMRITEMS[i].id === id) return GMRITEMS[i]; return null; }
+  function govPinCls(r) { return (r && r.kind === 'recent') ? ('r-' + (r.badge || 'unknown')) : ('g-' + govGradeCls(r && r.grade)); }
   function govGradeCls(g) { if (g === '확정') return 'confirmed'; if (g === '높음') return 'high'; if (g === '검토 중') return 'review'; return 'unknown'; }
   function govSubCls(st) {
     st = String(st || '');
@@ -141,7 +148,29 @@
       '<span class="gmv-asof">기준일 2026-12-23</span></div></div>';
     return h;
   }
-  window.JKCM_GOV = { items: GM, hasCoord: govHasCoord, byId: govById, cardHTML: govCardHTML, subCardHTML: govSubCardHTML, subListHTML: govSubListHTML, areaText: govAreaText, gradeCls: govGradeCls, subCls: govSubCls };
+  /* 최근 인수·개발 카드 — 2D·3D 지도 플로팅 카드 (기관·자산명·거래유형·금액·상태·일정·출처) */
+  function govRecentCardHTML(r, group) {
+    var h = '<div class="gmv-card gmv-rcard" data-gov-card="' + esc(r.id) + '">' +
+      '<button type="button" class="gmv-x" data-gov-close aria-label="닫기">✕</button>' +
+      '<div class="gmv-top"><span class="gmv-rbadge r-' + esc(r.badge) + '">' + esc(r.badge_label || '') + '</span>' +
+      '<span class="gmv-cat">최근 인수·개발 · ' + esc(r.institution) + '</span></div>' +
+      '<b class="gmv-org">' + esc(r.name) + '</b>' +
+      '<div class="gmv-rows">' +
+        '<div class="gmv-full"><i>주소</i><b>' + esc(r.address || '미확인') + '</b></div>' +
+        '<div><i>면적</i><b>' + esc(r.area || '미확인') + '</b></div>' +
+        '<div><i>거래유형</i><b>' + esc(r.deal_type || '미확인') + '</b></div>' +
+        '<div class="gmv-full"><i>금액</i><b>' + esc(r.amount || '미확인') + '</b></div>' +
+        '<div class="gmv-full"><i>상태</i><b>' + esc(r.status || '미확인') + '</b></div>' +
+        '<div class="gmv-full"><i>일정</i><b>' + esc(r.timeline || '미확인') + '</b></div>' +
+      '</div>';
+    if (r.note) h += '<div class="gmv-note2">' + esc(r.note) + '</div>';
+    if (r.coord_note) h += '<div class="gmv-an">좌표: ' + esc(r.coord_note) + '</div>';
+    h += govSrcHTML(r, 5);
+    h += '<div class="gmv-act"><button type="button" class="btn sm" data-gov-tab="' + esc(r.id) + '">종전부동산 탭에서 보기</button>' +
+      '<span class="gmv-asof">기준일 ' + esc(r.asof || '2026-12-23') + '</span></div></div>';
+    return h;
+  }
+  window.JKCM_GOV = { items: GOV_ALL, hasCoord: govHasCoord, byId: govById, cardHTML: function (r, g) { return (r && r.kind === 'recent') ? govRecentCardHTML(r, g) : govCardHTML(r, g); }, recentCardHTML: govRecentCardHTML, subCardHTML: govSubCardHTML, subListHTML: govSubListHTML, areaText: govAreaText, gradeCls: govGradeCls, subCls: govSubCls, pinCls: govPinCls, recentItems: GMRITEMS };
 
   /* 지도 [🏛️ 종전부동산 / 공공기관] 레이어 상태 — 2D·3D 가 같은 localStorage 값을 씁니다(기본 꺼짐). */
   var GOVKEY = 'jkcm:govlayer:v1';
@@ -154,8 +183,12 @@
     if ((location.hash || '') === '#/map') mapView(); else location.hash = '#/map';
   }
   window.JKCM_GOV_TAB = function (id) {
-    if (id) { ST.govOpen = id; save(); }
+    if (id) { if (govRecentById(id)) ST.govROpen = id; else ST.govOpen = id; save(); }
     if ((location.hash || '') === '#/gov') govView(); else location.hash = '#/gov';
+    if (id) setTimeout(function () {
+      var el = document.querySelector('[data-gr-id="' + id + '"]') || document.getElementById('gmRecent');
+      if (el && el.scrollIntoView) { try { el.scrollIntoView({ block: 'center' }); } catch (e) { /* noop */ } }
+    }, 260);
   };
 
   var $ = function (s, r) { return (r || document).querySelector(s); };
@@ -4185,10 +4218,10 @@
       '<div class="kmap" id="kmap"><div class="kmap-load">지도를 불러오는 중입니다…</div></div>' +
       '<div class="kmapbar"><div class="lg">' + SECS.map(function (s) {
         return '<span><i style="background:' + ((window.JKMap && JKMap.colors[s]) || '#0f4c81') + '"></i>' + esc(s) + ' ' + nf.format(list.filter(function (p) { return p.sec === s; }).length) + '</span>';
-      }).join('') + '<span class="gmv-lg"' + (GOVL.on ? '' : ' style="display:none"') + '><i></i>🏛️ 종전부동산 ' + nf.format(GM.filter(govHasCoord).length) + '</span>' +
+      }).join('') + '<span class="gmv-lg"' + (GOVL.on ? '' : ' style="display:none"') + '><i></i>🏛️ 종전부동산 ' + nf.format(GM.filter(govHasCoord).length) + ' · 🏢 최근 인수·개발 ' + nf.format(GMRITEMS.filter(govHasCoord).length) + '</span>' +
       '</div><span class="kmap-cap"></span><span class="kbtns"><button class="btn sm kz" type="button" id="mapZoomOut" aria-label="지도 축소" title="지도 축소">−</button><button class="btn sm kz" type="button" id="mapZoomIn" aria-label="지도 확대" title="지도 확대">+</button><button class="btn sm" type="button" id="mapType">' +
       ((window.JKMap && JKMap.type && JKMap.type() === 'HYBRID') ? '일반지도' : '위성지도') + '</button><button class="btn sm map-rv-btn" type="button" id="mapRoadview" aria-pressed="false" title="지도 클릭 위치 · 선택한 물건 · 지도 중심의 카카오 로드뷰를 열고 로드뷰 도로(파란 선)를 표시합니다">📷 로드뷰</button>' +
-      '<button class="btn sm govlayer-btn' + (GOVL.on ? ' on' : '') + '" type="button" id="mapGov" aria-pressed="' + (GOVL.on ? 'true' : 'false') + '" title="지방이전 종전부동산 100건과 기관별 하위 보유·개발 부동산을 지도에 표시">🏛️ 종전부동산 / 공공기관</button>' +
+      '<button class="btn sm govlayer-btn' + (GOVL.on ? ' on' : '') + '" type="button" id="mapGov" aria-pressed="' + (GOVL.on ? 'true' : 'false') + '" title="지방이전 종전부동산 100건·하위 보유 부동산과 공제회·공공기관 최근 인수·개발 48건을 지도에 표시">🏛️ 종전부동산 / 공공기관</button>' +
       '<button class="btn sm" type="button" id="map3d" title="딜브릿지와 같은 3D 지도(입체 건물·섹터 색 핀)로 봅니다">🧊 3D</button><button class="btn sm" type="button" id="mapFit">전체 보기</button></span></div>' +
       '<p class="kv-note">마커는 자산 DB에 등록된 좌표에 찍습니다. 좌표 등급은 ' + Object.keys(grade).sort(function (a, b) { return grade[b] - grade[a]; }).map(function (k) { return esc(k) + ' ' + grade[k]; }).join(' · ') +
       '입니다. 같은 자리에 여러 건이 있으면 숫자로 묶어 보여 줍니다. 좌표 미확보 ' + nf.format(missing.length) + '건은 목록 아래쪽에 회색으로 두었습니다.</p>' +
@@ -4210,7 +4243,7 @@
       window.JKMap.render(host, {
         items: list, selectedId: explicit && sel && sel.lat ? sel.id : '', fit: fitNow,
         onSelect: function (id) { selectMap(id); },
-        gov: { on: GOVL.on, items: GM, focus: govPend || null }
+        gov: { on: GOVL.on, items: GOV_ALL, focus: govPend || null }
       });
     } else if (host) {
       host.innerHTML = '<div class="kmap-fail"><b>지도 모듈을 불러오지 못했습니다.</b><span>목록·물건 상세는 그대로 쓸 수 있습니다.</span></div>';
@@ -4481,11 +4514,108 @@
     if (window.JKMap && window.JKMap.isRoadviewOpen && window.JKMap.isRoadviewOpen()) { try { grv && grv.classList.add('on'); } catch (e0) {} }
   }
 
+  /* ── 🏢 최근 인수·개발 (2023~2026) — 공제회·공공기관 48건 (2026-12-23) ── */
+  function govRecentFiltered() {
+    var rf = ST.govRF || {};
+    var q = String(rf.q || '').toLowerCase();
+    return GMRITEMS.filter(function (r) {
+      if (rf.badge && r.badge_label !== rf.badge) return false;
+      if (q) {
+        var hay = (String(r.institution || '') + ' ' + String(r.name || '') + ' ' + String(r.address || '') + ' ' + String(r.deal_type || '') + ' ' + String(r.status || '')).toLowerCase();
+        if (hay.indexOf(q) < 0) return false;
+      }
+      return true;
+    });
+  }
+  function govRecentTabCard(r) {
+    var open = (ST.govROpen || '') === r.id;
+    var h = '<article class="gmv-rcard' + (open ? ' on' : '') + '" data-gr-id="' + esc(r.id) + '" data-rbadge="' + esc(r.badge) + '">' +
+      '<button type="button" class="gmv-rcard-btn" data-gropen="' + esc(r.id) + '" aria-expanded="' + (open ? 'true' : 'false') + '">' +
+      '<div class="gmv-rtop"><span class="gmv-rbadge r-' + esc(r.badge) + '">' + esc(r.badge_label || '') + '</span>' +
+      '<span class="gmv-cat">' + esc(r.deal_type || '') + '</span>' +
+      (govHasCoord(r) ? '' : '<span class="gmv-nocoord">좌표 미확인</span>') + '</div>' +
+      '<b class="gmv-rnm">' + esc(r.name || '') + '</b>' +
+      '<div class="gmv-rins">' + esc(r.institution || '') + '</div>' +
+      '<dl class="gmv-rmeta">' +
+        '<dt>주소</dt><dd>' + esc(r.address || '미확인') + '</dd>' +
+        '<dt>면적</dt><dd>' + esc(r.area || '미확인') + '</dd>' +
+        '<dt>금액</dt><dd>' + esc(r.amount || '미확인') + '</dd>' +
+        '<dt>상태</dt><dd>' + esc(r.status || '미확인') + '</dd>' +
+        '<dt>일정</dt><dd>' + esc(r.timeline || '미확인') + '</dd>' +
+      '</dl></button>';
+    if (open) {
+      h += '<div class="gmv-rdetail">' +
+        (r.note ? '<p class="gmv-rnote">' + esc(r.note) + '</p>' : '') +
+        (r.coord_note ? '<p class="gmv-rcoord">좌표: ' + esc(r.coord_note) + '</p>' : '') +
+        (r.sources && r.sources.length ? '<div class="gmv-rsrc">' + r.sources.map(function (x) {
+          return x.url ? '<a class="lnk" href="' + esc(x.url) + '" target="_blank" rel="noopener">' + esc(x.name || x.url) + '</a>' + (x.date ? ' (' + esc(x.date) + ')' : '') : esc(x.name || '');
+        }).join(' · ') + '</div>' : '') +
+        '<div class="gmv-act">' + (govHasCoord(r)
+          ? '<button class="btn sm" type="button" data-gov-map="' + esc(r.id) + '">📍 지도에서 보기</button>'
+          : '<span class="gmv-nocoord">좌표 미확인 — 지도에 표시하지 않습니다</span>') + '</div>' +
+        '</div>';
+    }
+    h += '</article>';
+    return h;
+  }
+  function govRecentSectionHTML() {
+    if (!GMRITEMS.length) return '';
+    ST.govRF = ST.govRF || { badge: '', q: '' };
+    var rf = ST.govRF;
+    var list = govRecentFiltered();
+    var borders = [], bcount = {};
+    GMRITEMS.forEach(function (r) { if (!bcount[r.badge_label]) { bcount[r.badge_label] = 0; borders.push(r.badge_label); } bcount[r.badge_label]++; });
+    var insts = (GMR.meta && GMR.meta.institutions) || [];
+    var h = '<section class="gmv-sec gmv-recent" id="gmRecent" aria-label="최근 인수·개발 자산">' +
+      '<div class="gmv-sec-h"><h2>🏢 최근 인수·개발 (2023~2026) — 공제회·공공기관 <span>' + GMRITEMS.length + '건 · 신규 ' + insts.length + '개 기관</span></h2>' +
+      '<p class="kv-note">종전부동산 100건과 <b>별도 목록</b>입니다. 과학기술인공제회(SEMA)·한국교직원공제회·대한지방행정공제회(POBA)·군인공제회·경찰공제회·한국전력공사·한국자산관리공사(캠코)의 2023~2026년 인수·개발·신축·리모델링·매각 추진 자산을 공개 기사·공시·입찰공고로 정리했습니다. 좌표가 확인되지 않은 ' +
+      GMRITEMS.filter(function (r) { return !govHasCoord(r); }).length + '건은 지도 핀 없이 <b>좌표 미확인</b>으로 표시하고, 취소·중단 건은 별도 배지로 구분합니다.</p></div>';
+    h += '<div class="tools"><div class="chips wrap">' +
+      '<button type="button" class="chip' + (!rf.badge ? ' on' : '') + '" data-grf="badge|">전체 ' + GMRITEMS.length + '</button>' +
+      borders.map(function (b) {
+        return '<button type="button" class="chip' + (rf.badge === b ? ' on' : '') + '" data-grf="badge|' + esc(b) + '">' + esc(b) + ' ' + bcount[b] + '</button>';
+      }).join('') +
+      ((rf.badge || rf.q) ? '<button type="button" class="chip" data-grf="reset|1">✕ 필터 초기화</button>' : '') +
+      '</div><input type="search" id="grq" placeholder="기관·자산명·주소·거래유형 검색 후 Enter" value="' + esc(rf.q || '') + '"></div>';
+    h += '<p class="kv-note">' + list.length + '건 표시</p>';
+    if (!list.length) {
+      h += '<div class="empty">조건에 맞는 최근 인수·개발 자산이 없습니다.</div>';
+    } else {
+      insts.forEach(function (inst) {
+        var its = list.filter(function (r) { return r.institution === inst.institution; });
+        if (!its.length) return;
+        h += '<h3 class="gmv-rinst-h">' + esc(inst.institution) + ' <span>' + its.length + '건 · 좌표 ' + its.filter(govHasCoord).length + '건</span></h3>' +
+          '<div class="gmv-rgrid">' + its.map(govRecentTabCard).join('') + '</div>';
+      });
+    }
+    var fm = GMR.fund_mandates || [], nr = GMR.no_recent_confirmed || [];
+    if (fm.length || nr.length) {
+      h += '<details class="gmv-append"><summary>📎 부록 — 블라인드펀드 출자 ' + fm.length + '건 · 최근 인수·개발 공개자료 미확인 ' + nr.length + '개 기관</summary>';
+      if (fm.length) {
+        h += '<div class="gmv-append-sec"><b>블라인드펀드 출자 (자산이 특정되지 않은 출자)</b><ul>' + fm.map(function (f) {
+          return '<li><b>' + esc(f.institution) + '</b> — ' + esc(f.name) + ' <span>' + esc(f.amount || '') + ' · ' + esc(f.status || '') + (f.timeline ? ' · ' + esc(f.timeline) : '') + '</span>' +
+            (f.note ? '<div>' + esc(f.note) + '</div>' : '') +
+            (f.source_url ? ' <a class="lnk" href="' + esc(f.source_url) + '" target="_blank" rel="noopener">출처' + (f.source_date ? ' (' + esc(f.source_date) + ')' : '') + '</a>' : '') + '</li>';
+        }).join('') + '</ul></div>';
+      }
+      if (nr.length) {
+        h += '<div class="gmv-append-sec"><b>최근(2023~2026) 인수·개발 공개자료 미확인 기관</b><ul>' + nr.map(function (n) {
+          return '<li><b>' + esc(n.institution) + '</b> — ' + esc(n.note || '') + '</li>';
+        }).join('') + '</ul></div>';
+      }
+      h += '</details>';
+    }
+    h += '</section>';
+    return h;
+  }
+
   /* ── 종전부동산 100건 (딜브릿지 반영분) ── */
   function govView() {
     if (!GM.length) { view.innerHTML = '<div class="phead"><div><h1>종전부동산</h1></div></div><div class="empty">종전부동산 목록을 불러오지 못했습니다. 새로 고침해 주세요.</div>'; return; }
     ST.govF = ST.govF || {};
     var f = ST.govF;
+    ST.govRF = ST.govRF || { badge: '', q: '' };
+    var rf = ST.govRF;
     var cats = [], regs = [], stages = [], grades = [];
     GM.forEach(function (r) {
       if (r.category && cats.indexOf(r.category) < 0) cats.push(r.category);
@@ -4501,8 +4631,8 @@
       return true;
     });
     var h = '<div class="phead"><div><h1>종전부동산 ' + lang(GM.length) + '건</h1>' +
-      '<p class="lead">지방이전·청사 신축으로 비워질 가능성이 있는 공공 청사·부지 목록입니다. 딜브릿지 보강판(2026-12-23) 100건을 그대로 옮겼고, 물건 DB와 섞지 않고 이 탭에서만 봅니다. 15개 기관 46건은 하위 보유·개발 부동산을 함께 보여 주고, 나머지 85개 기관은 ‘공개자료 미확인’으로 둡니다. 공개 자료 기준 · 미확인은 ‘미확인’.</p></div>' +
-      '<span class="sp"></span><div class="asof">기준 ' + esc(GMM.asof || GMO.asof || '2026-12-20') + '<br>' + lang(GM.length) + '건 · 좌표 ' + nf.format(GM.filter(govHasCoord).length) + '건 · 하위 부동산 ' + nf.format(GM.reduce(function (n, r) { return n + ((r.sub_assets || []).length); }, 0)) + '건</div></div>';
+      '<p class="lead">지방이전·청사 신축으로 비워질 가능성이 있는 공공 청사·부지 목록입니다. 딜브릿지 보강판(2026-12-23) 100건을 그대로 옮겼고, 물건 DB와 섞지 않고 이 탭에서만 봅니다. 16개 기관 53건은 하위 보유·개발 부동산을 함께 보여 주고(공제회·공공기관 최근 인수·개발 8건 병합 포함), 나머지 기관은 ‘공개자료 미확인’으로 둡니다. 아래에 공제회·공공기관 최근(2023~2026) 인수·개발 자산 48건을 별도 섹션으로 함께 두었습니다. 공개 자료 기준 · 미확인은 ‘미확인’.</p></div>' +
+      '<span class="sp"></span><div class="asof">기준 ' + esc(GMM.asof || GMO.asof || '2026-12-20') + '<br>' + lang(GM.length) + '건 · 좌표 ' + nf.format(GM.filter(govHasCoord).length) + '건 · 하위 부동산 ' + nf.format(GM.reduce(function (n, r) { return n + ((r.sub_assets || []).length); }, 0)) + '건 · 최근 인수·개발 ' + nf.format(GMRITEMS.length) + '건</div></div>';
     h += '<div class="tools"><div class="chips">' +
       [{ v: '', label: '전체' }].concat(regs.map(function (x) { return { v: x, label: x }; })).map(function (c) {
         return '<button type="button" class="chip' + ((f.region || '') === c.v ? ' on' : '') + '" data-gmf="region|' + esc(c.v) + '">' + esc(c.label) + '</button>';
@@ -4545,7 +4675,8 @@
     });
     if (!list.length) h += '<tr><td colspan="9" class="empty">조건에 맞는 종전부동산이 없습니다.</td></tr>';
     h += '</tbody></table></div>';
-    h += '<p class="footnote">원본: 딜브릿지 gov_move_data.js 보강판 (2026-12-23) — 공개 자료(정부 보도자료·지자체·기관 누리집·언론)만 인용, 확인 못한 값은 ‘미확인’. 하위 보유·개발 부동산은 공개 자료로 확인된 15개 기관 46건(좌표 42건)이고, 나머지 기관은 공개자료 미확인입니다.</p>';
+    h += govRecentSectionHTML();
+    h += '<p class="footnote">원본: 딜브릿지 gov_move_data.js 보강판 (2026-12-23) — 공개 자료(정부 보도자료·지자체·기관 누리집·언론)만 인용, 확인 못한 값은 ‘미확인’. 하위 보유·개발 부동산은 공개 자료로 확인된 16개 기관 53건(좌표 48건, 최근 인수·개발 매칭 8건 병합 포함)이고, 나머지 기관은 공개자료 미확인입니다. 최근 인수·개발 48건은 public_recent_data.js(2026-12-23 조사) — 추정 없이 원문에 적힌 값만 기재했습니다.</p>';
     view.innerHTML = h;
     document.querySelectorAll('[data-gmf]').forEach(function (b) {
       b.addEventListener('click', function () {
@@ -4560,6 +4691,24 @@
         e.stopPropagation();
         var id = b.getAttribute('data-gmopen');
         ST.govOpen = (ST.govOpen === id) ? '' : id; save(); govView();
+      });
+    });
+    document.querySelectorAll('[data-grf]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var v = String(b.getAttribute('data-grf')).split('|');
+        if (v[0] === 'reset') { rf.badge = ''; rf.q = ''; }
+        else { rf[v[0]] = v[1] || ''; }
+        ST.govROpen = ''; save(); govView();
+      });
+    });
+    var rqEl = $('#grq');
+    if (rqEl) rqEl.addEventListener('keydown', function (e) { if (e.key === 'Enter') { rf.q = rqEl.value.trim(); ST.govROpen = ''; save(); govView(); } });
+    document.querySelectorAll('[data-gropen]').forEach(function (b) {
+      b.addEventListener('click', function (e) {
+        e.stopPropagation();
+        var id = b.getAttribute('data-gropen');
+        ST.govROpen = (ST.govROpen === id) ? '' : id; save(); govView();
+        if (ST.govROpen) { var el = document.querySelector('[data-gr-id="' + id + '"]'); if (el && el.scrollIntoView) { try { el.scrollIntoView({ block: 'nearest' }); } catch (e2) { /* noop */ } } }
       });
     });
   }

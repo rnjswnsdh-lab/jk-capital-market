@@ -365,10 +365,11 @@ window.JKMap = (function () {
     groups.forEach(function (g) {
       var r = g[0];
       var el = document.createElement('div');
-      el.className = 'gmv-pin g-' + (window.JKCM_GOV.gradeCls ? window.JKCM_GOV.gradeCls(r.grade) : 'unknown') + (g.length > 1 ? ' is-multi' : '');
+      var pinCls = window.JKCM_GOV.pinCls ? window.JKCM_GOV.pinCls(r) : ('g-' + (window.JKCM_GOV.gradeCls ? window.JKCM_GOV.gradeCls(r.grade) : 'unknown'));
+      el.className = 'gmv-pin ' + pinCls + (g.length > 1 ? ' is-multi' : '');
       el.setAttribute('data-gov-pin', r.id);
-      el.title = r.org + (g.length > 1 ? ' 외 ' + (g.length - 1) + '건' : '') + ' · ' + (r.grade || '');
-      el.innerHTML = '<span class="gmv-pin-ic">🏛</span>' + (g.length > 1 ? '<span class="gmv-pin-n">' + g.length + '</span>' : '');
+      el.title = r.org + (g.length > 1 ? ' 외 ' + (g.length - 1) + '건' : '') + ' · ' + (r.kind === 'recent' ? (r.badge_label || '최근 인수·개발') : (r.grade || ''));
+      el.innerHTML = '<span class="gmv-pin-ic">' + (r.kind === 'recent' ? '🏢' : '🏛') + '</span>' + (g.length > 1 ? '<span class="gmv-pin-n">' + g.length + '</span>' : '');
       el.addEventListener('click', function (ev) {
         if (ev && ev.stopPropagation) ev.stopPropagation();
         st.govJustClick = Date.now();
