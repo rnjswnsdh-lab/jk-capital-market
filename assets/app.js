@@ -4363,6 +4363,7 @@
 
   /* ── 라우팅 ── */
   function route() {
+    if (memLoginPending()) { memLoginView(); return; }
     var h = (location.hash || '#/').replace(/^#\/?/, '').split('?')[0];
     var parts = h.split('/');
     var cur = { '': 'home', 'assets': 'assets', 'log': 'assets', 'hotel': 'assets', 'market': 'market', 'owners': 'customers', 'si': 'customers', 'customers': 'customers', 'dc': 'assets', 'plan': 'plan', 'meeting': 'meeting', 'co': 'customers', 'asset': 'assets', 'advisors': 'advisors', 'map': 'map', 'gn18': 'gn18', 'gov': 'gov' }[parts[0]] || 'home';
