@@ -63,9 +63,10 @@
 - 옮기는 코드는 구간 그대로입니다. 원본에서 그 구간을 고치면 이 화면도 같은 화면이 됩니다.
 - 브랜드 표기는 생성 단계에서 중립 표기로 바꿉니다(`scripts/sync_market.py` 의 `BRAND_REPL`). 화면·파일·주석 어디에도 원본 서비스 이름을 남기지 않습니다.
 - 옮긴 코드가 `esc()`·`pageHead()` 말고 다른 내부 함수를 쓰기 시작하면 **실패로 멈춥니다**(모듈 어댑터를 같이 고쳐야 한다는 뜻).
-- 데이터 검사: 거래사례 컴프에 허용 키(`name·addr·py·sqm·price·ppp·date·status·src·grade…`) 밖의 항목이
-  하나라도 있으면 실패합니다. 매도인·매수인 실명, Cap rate 개별값, 평당 임대료, NOC, 렌트프리, 대출금리는
-  **공개 파일에 넣지 않는 것**이 원칙이고, 권한자에게는 서버 경유로만 내려갑니다.
+- 데이터 검사: 거래사례 컴프에 허용된 키(`name·addr·py·sqm·price·ppp·date·status·src·grade` +
+  `seller·buyer·buyerType·structure·cap·capStab·loanRate·tenant·rent·opex·noc·deposit·rentFree·note`) 밖의 항목이
+  하나라도 있으면 실패합니다. 2026-12-22 지시로 매도인·매수인·Cap rate·임대료·NOC·렌트프리·대출금리를
+  **사내 원본 시트·공개 보도에서 확인된 값 그대로 공개**합니다(값이 없는 칸은 `미공개`, 추정으로 채우지 않음).
 - 공개 파일에 사내 식별 표기가 남아 있으면 실패합니다.
 
 ## 물건 분석 (`assets/dev/`) — 개략설계 · 사업수지 · 밸류에이션

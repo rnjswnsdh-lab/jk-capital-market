@@ -1,12 +1,12 @@
 {
   "module": "market-analytics",
-  "moduleVersion": "1.0.0",
+  "moduleVersion": "1.1.0",
   "schema": "mk-dash@1",
   "source": {
     "repo": "rnjswnsdh-lab/Jk-asset--map",
     "ref": "main",
-    "commit": "b6bc51d921805bbf17fbe5989771a594281f2901",
-    "mode": "github:rnjswnsdh-lab/Jk-asset--map@main",
+    "commit": "d6988eaa34726e212fee2f57bbb85fb57ff7c714",
+    "mode": "local:/workspace/work_kic_jkmap_repo",
     "files": [
       "shell.js#MK-MODULE:BEGIN",
       "shell.css#MK-CSS:BEGIN",
@@ -14,33 +14,33 @@
       "market_report_2026q3.js"
     ]
   },
-  "generatedAt": "2026-12-15 08:05:41 +0900",
+  "generatedAt": "2026-12-22 22:36:30 +0900",
   "data": {
     "sectors": 6,
     "series": 12,
     "comps": 286,
-    "asOf": "2026-12-08"
+    "asOf": "2026-12-22"
   },
   "files": {
     "market-analytics.js": {
-      "sha256": "bfc7e14094072c6054c4080060803bf96244359a205ffc045a7a53c919ec765b",
-      "bytes": 17800
+      "sha256": "675924fc44c1934dae676c8e4e05e976b12285abe286ea6fdf1e781d8547f604",
+      "bytes": 20850
     },
     "market-analytics.css": {
-      "sha256": "b1ef392f73864974fa559ec9db03f555f8235d9851abaa85201dd8c47b9d57ad",
-      "bytes": 8502
+      "sha256": "489e9d106e07ad4db68832325d291db1e3ef185d74dd9becc17c58efd161ef02",
+      "bytes": 8833
     },
     "market_dash_2026q3.js": {
-      "sha256": "ada21f5584a285faf4a0ba5c1487757b64688c291e3d077d51fdc75ee7c5d6e5",
-      "bytes": 100263
+      "sha256": "c518b64f664edd8737a4affea0edacdba7f41858de48e03b4641b80f4e42a5cb",
+      "bytes": 138428
     },
     "market_report_2026q3.js": {
-      "sha256": "9af67de627913cd91090555989d779123413980114fb57f894d91cac071fa5ec",
-      "bytes": 87720
+      "sha256": "0e391322984cacc50ad4c95b20b2db8bd8ca4527f1cb43706431edd5c53e126f",
+      "bytes": 87702
     }
   },
   "checks": {
-    "restrictedCompKeys": "pass (화이트리스트: addr,built,date,extra,grade,name,ppp,price,py,region,sector,sqm,src,status,sub,url)",
+    "compKeys": "pass (화이트리스트: addr,built,buyer,buyerType,cap,capStab,date,deposit,extra,grade,loanRate,name,noc,note,opex,ppp,price,py,region,rent,rentFree,sector,seller,sqm,src,status,structure,sub,tenant,url)",
     "forbiddenTerms": "pass (NAI Korea,NAI 내부,NAI 3Q,NAIKOREA,naikorea)",
     "externalCalls": [
       "esc",

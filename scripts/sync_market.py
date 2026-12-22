@@ -10,8 +10,10 @@ market_dash_2026q3.js(공개 데이터)를 그대로 가져와 CM의 assets/mark
 
 원칙
  - 옮기는 코드는 손대지 않는다(구간 그대로). 그래서 원본이 바뀌면 이 스크립트만 돌리면 CM도 같아진다.
- - 공개 파일에 들어가면 안 되는 값(매도인·매수인 실명, Cap 개별값, 임대료, NOC, 렌트프리, 대출금리)이
-   섞이면 실패로 멈춘다(데이터 컴프 키 화이트리스트 검사 + 금지 표기 검사).
+ - 거래사례(comps)에 들어갈 수 있는 키는 화이트리스트로 검사한다. 2026-12-22 지시로 매도인·매수인·
+   매수자 유형·매각 구조·Cap rate·대출금리·임차인·임대료·관리비·NOC·보증금·렌트프리·비고를 공개한다
+   (사내 원본 시트·공개 보도에서 확인된 값만; 없는 값은 미공개로 둔다). 화이트리스트 밖의 키가
+   생기면 실패로 멈춘다. 사내 식별 표기 검사는 그대로 유지한다.
  - 결과는 assets/market/{market-analytics.js,market-analytics.css,market_dash_2026q3.js,market_report_2026q3.js,VERSION.json}
 """
 import argparse, hashlib, json, os, re, subprocess, sys, urllib.request
@@ -22,15 +24,18 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 OUTDIR = os.path.join(ROOT, 'assets', 'market')
 
-MODULE_VERSION = '1.0.0'
+MODULE_VERSION = '1.1.0'
 SCHEMA = 'mk-dash@1'
 
 JS_BEGIN, JS_END = 'MK-MODULE:BEGIN', 'MK-MODULE:END'
 CSS_BEGIN, CSS_END = 'MK-CSS:BEGIN', 'MK-CSS:END'
 
-# 시장분석 데이터(공개)에 들어갈 수 있는 컴프 필드 — 이 밖의 키가 하나라도 있으면 실패.
+# 시장분석 데이터에 들어갈 수 있는 컴프 필드 — 이 밖의 키가 하나라도 있으면 실패.
+# 2026-12-22 개정: 매도인·매수인·Cap·임대료·NOC·렌트프리·대출금리를 확인된 값 그대로 공개(지시).
 COMP_ALLOWED = {'sector', 'name', 'region', 'sub', 'addr', 'py', 'sqm', 'price', 'ppp',
-                'date', 'status', 'src', 'grade', 'url', 'built', 'extra'}
+                'date', 'status', 'src', 'grade', 'url', 'built', 'extra',
+                'seller', 'buyer', 'buyerType', 'structure', 'cap', 'capStab', 'loanRate',
+                'tenant', 'rent', 'opex', 'noc', 'deposit', 'rentFree', 'note'}
 # 공개 파일에 남으면 안 되는 표기(공개 페이지 NAI 이름·사내 식별 금지)
 FORBIDDEN_TERMS = ['NAI Korea', 'NAI 내부', 'NAI 3Q', 'NAIKOREA', 'naikorea']
 
@@ -375,7 +380,7 @@ def main():
         'files': {n: {'sha256': sha(os.path.join(OUTDIR, n)),
                       'bytes': os.path.getsize(os.path.join(OUTDIR, n))} for n in paths},
         'checks': {
-            'restrictedCompKeys': 'pass (화이트리스트: ' + ','.join(sorted(COMP_ALLOWED)) + ')',
+            'compKeys': 'pass (화이트리스트: ' + ','.join(sorted(COMP_ALLOWED)) + ')',
             'forbiddenTerms': 'pass (' + ','.join(FORBIDDEN_TERMS) + ')',
             'externalCalls': external,
         },
