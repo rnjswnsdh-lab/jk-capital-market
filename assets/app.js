@@ -1473,6 +1473,8 @@
       ' · 면적 미기재 ' + nf.format(list.filter(function (p) { return p.area == null; }).length) + '건</span></div>';
 
     h += pinBoxHTML(pins, '우선 탭핑 대상');
+    /* 전체 물건에 같은 잣대 — 매입가 기준 수익성 · 밸류애드 순위 (cm-score.js) */
+    if (st.sec === 'ALL' && window.JKCM_SCORE) { try { h += window.JKCM_SCORE.rankBlockHTML(PROPS); } catch (e) { /* noop */ } }
     h += '<div class="lsttools">' + propSortSel(st, null) + '<span class="note">행을 누르면 그 자리에서 상세가 펼쳐집니다.</span></div>';
     h += propListHTML(list);
     h += '<p class="hint">' + esc(MAT_LEGEND) + '</p>';
@@ -1816,6 +1818,8 @@
           '<div class="c-pin">' + pinBtn(p.id) + '</div></div>';
       }).join('') + '</div>';
       h += '<p class="kv-note">자문사는 <b>물건별</b> 값입니다(운용사 대표값 아님). 물건을 누르면 그 물건 상세가 열립니다.</p>';
+      /* 2026-12-23 — 매입가 기준 수익성 · 밸류애드 가능성 순위 (잣대 v1 · 모든 운용사 공통, cm-score.js) */
+      if (window.JKCM_SCORE) { try { h += window.JKCM_SCORE.ownerBlockHTML(o.n); } catch (e) { /* noop */ } }
     }
     h += '</div>';
 
@@ -3685,6 +3689,9 @@
       '<div><b>' + (p.value ? num(p.value) : '미확보') + '</b>금액(억)</div>' +
       '<div><b>' + esc(p.status || '미기재') + '</b>상태</div>' +
       '<div><b>' + esc(pmetaGrade(p)) + '</b>자본구조 등급</div></div>';
+
+    /* 매입가 기준 수익성 · 밸류애드 가능성 카드 (잣대 v1 · cm-score.js) */
+    if (window.JKCM_SCORE) { try { h += window.JKCM_SCORE.assetCardHTML(p); } catch (e) { /* noop */ } }
 
     h += anaHTML(p);
 

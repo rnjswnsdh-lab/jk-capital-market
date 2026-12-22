@@ -168,3 +168,36 @@ table.anat td.srcq,table.anat .srcq{color:var(--muted);font-size:11.5px;line-hei
 .anacard .val-inputs input,.anacard .val-inputs select,.anacard .val-inputs textarea{max-width:100% !important;box-sizing:border-box}
 .anacard .vs-row,.anacard .val-save{flex-wrap:wrap}
 .anacard .val-top{gap:8px}
+
+/* ── 매입가 기준 수익성 · 밸류애드 순위 (cm-score.js · 2026-12-23) ── */
+.scorebox{margin-top:12px;border-top:1px dashed var(--line2);padding-top:10px}
+.scorebox h4{margin:0 0 6px;font-size:12.5px;font-weight:700;color:var(--ink)}
+.scorebox h4 span{font-weight:400;color:var(--muted);font-size:11px;margin-left:6px}
+.scorewrap{overflow-x:auto;border:1px solid var(--line2);border-radius:3px;background:#fff}
+table.scoret{font-size:11.8px}
+table.scoret th,table.scoret td{vertical-align:top}
+table.scoret thead th{white-space:nowrap}
+table.scoret td.num{text-align:right;white-space:nowrap}
+table.scoret td b{display:block}
+.scoremut{display:block;color:var(--muted);font-size:10.6px;line-height:1.35;white-space:normal}
+.scorename b,.scorename .lnk{font-weight:700}
+.scoreverdict{min-width:150px;color:var(--ink2);line-height:1.4}
+.scoregood{color:#22603f;font-weight:700}
+.scorebad{color:#b3262c;font-weight:700}
+.scorecard{margin:10px 0 0;border:1px solid var(--line2);border-radius:3px;padding:10px 12px;background:#fcfbf8}
+.scorecard h3{margin:0 0 8px;font-size:13px}
+.scorecard h3 .sub2{font-weight:400;color:var(--muted);font-size:11.5px;margin-left:6px}
+.scorekpis{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px}
+.scorekpis>div{border:1px solid var(--line2);border-radius:3px;padding:6px 8px;background:#fff}
+.scorekpis span{display:block;font-size:10.5px;color:var(--muted)}
+.scorekpis b{display:block;font-size:15px;color:var(--ink);margin-top:2px;font-variant-numeric:tabular-nums}
+.scorekpis i{display:block;font-style:normal;font-size:10.5px;color:var(--muted);margin-top:1px}
+.scorerank .scorewrap{margin:6px 0}
+.scorerank h2 span{font-weight:400;color:var(--muted);font-size:11.5px;margin-left:6px}
+.scoreall{margin-top:8px}
+.scoreall>summary{cursor:pointer;font-size:12px;font-weight:700;color:var(--ink2);padding:4px 0}
+.unreg{margin-top:10px}
+.unreg h5{margin:0 0 5px;font-size:12px;font-weight:700;color:var(--ink)}
+.unreg h5 span{font-weight:400;color:var(--muted);font-size:11px;margin-left:6px}
+@media(max-width:1180px){.scorekpis{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:640px){.scorekpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
