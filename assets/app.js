@@ -3688,9 +3688,10 @@
 
     h += anaHTML(p);
 
-    /* 예상매물 사전검토 후보 — 2027 사업계획(오피스·물류·호텔·지방 DC 항목)과 연동 */
+    /* 예상매물 사전검토 후보 — 2026-12-23 지시로 ② 판단 안으로 이동(개략설계 탭 바로 아래 붙어 흐름이 끊겼음) */
     var pcCur = (ST.precheck || {})[p.id] || '';
-    h += '<div class="dsec" id="precheck-' + esc(p.id) + '"><h3>예상매물 사전검토 후보 <span class="sub2">2027 사업계획의 섹터 사전검토·지방 DC 수임 항목으로 올라갑니다</span></h3><div class="chips">' +
+    var pcBlock = '<div id="precheck-' + esc(p.id) + '" style="margin-top:10px;padding-top:10px;border-top:1px dashed var(--line2)">' +
+      '<h4 style="margin:0 0 6px;font-size:12.5px;font-weight:700;color:var(--ink)">예상매물 사전검토 후보 <span class="sub2" style="font-weight:400">2027 사업계획의 섹터 사전검토·지방 DC 수임 항목으로 올라갑니다</span></h4><div class="chips">' +
       [['오피스', '오피스'], ['물류', '물류'], ['호텔', '호텔'], ['DC', '지방 DC']].map(function (c) {
         return '<button type="button" class="chip' + (pcCur === c[0] ? ' on' : '') + '" data-precheck="' + esc(p.id) + '|' + esc(c[0]) + '">' + esc(c[1]) + '</button>';
       }).join('') +
@@ -3720,7 +3721,7 @@
         return '<button type="button" class="chip' + (on ? ' on' : '') + '" data-judge="' + esc(p.id) + '|' + s[0] + '">' + esc(s[1]) + '</button>';
       }).join('') + '</div>' +
       '<p class="kv-note">상태를 정하고 아래 기록에 근거를 남기면 회의 탭·운용사 카드에 함께 뜹니다. 딜브릿지가 시트에 남긴 값(CM·상태·CM·메모)이 있으면 여기에 표시합니다' +
-      ((a.cm && a.cm['상태']) ? ' — 현재 <b>' + esc(a.cm['상태']) + '</b>' : ' — 아직 시트에 저장된 판단 없음') + '.</p></div>';
+      ((a.cm && a.cm['상태']) ? ' — 현재 <b>' + esc(a.cm['상태']) + '</b>' : ' — 아직 시트에 저장된 판단 없음') + '.</p>' + pcBlock + '</div>';
 
     h += '<div class="dsec"><h3>③ 자본구조</h3>' + capHTML(p) + '</div>';
     h += '<div class="dsec"><h3>④ 판단 근거</h3>' + analysisHTML(p, a) + '</div>';
