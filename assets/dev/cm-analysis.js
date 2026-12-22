@@ -258,6 +258,18 @@
     return null;
   }
 
+  /* ── 물건별 조사본 (window.JKCM_FAR, assets/dev/cm-far.js · 2026-12-23) ──
+     토지이음 용도지역·조례 용적률·지구단위/정비구역·건축물대장(대지면적·용적률)을 물건 id로 보관합니다.
+     화면에서 직접 입력(OVER)한 값이 있으면 그 값이 조사본보다 우선합니다. */
+  function farOf(p) {
+    var F = (window.JKCM_FAR && window.JKCM_FAR.items) || {};
+    return (p && F[p.id]) || null;
+  }
+  function farUnresolvedOf(p) {
+    var U = (window.JKCM_FAR && window.JKCM_FAR.unresolved) || {};
+    return (p && U[p.id]) || null;
+  }
+
   /* 대지면적 — 물건 시트에 있는 값만 씁니다.
      ① 준오님이 직접 확인해 준 면적(areaSrc)이 있으면 그 값이 최신 정본
      ② 없으면 facts 의 '대지면적'
@@ -294,6 +306,12 @@
       }
       return out;
     }
+    var fdS = farOf(p);
+    if (fdS && fdS.bld && fdS.bld.siteM2 > 0) {
+      out.m2 = Math.round(Number(fdS.bld.siteM2) * 100) / 100; out.py = out.m2 / PY;
+      out.src = '건축물대장 대지면적(공개자료 2026-10) · 토지이음 2026-12-23'; out.grade = '확정';
+      return out;
+    }
     return out;
   }
 
@@ -308,6 +326,15 @@
       }
       var zp = zonePreset(ov.zone);
       if (zp) return { far: zp.far, bcr: zp.bcr, zone: zp.k, zoneName: zp.n, src: '직접 선택(이 화면) · 법정 상한 ' + zp.far + '%/' + zp.bcr + '%', grade: '직접 입력', asOf: '' };
+    }
+    var fdL = farOf(p);
+    if (fdL && fdL.zone) {
+      var fzk = zoneKey(fdL.zone);
+      if (fzk) {
+        var fz = zonePreset(fzk);
+        if (fz) return { far: fz.far, bcr: fz.bcr, zone: fzk, zoneName: fdL.zone + ' (토지이음 2026-12-23)', src: '국토계획법 시행령 §85 법정 상한 — ' + fdL.zone + (fdL.core ? ' · 서울도심' : ''), grade: '확정', asOf: '2026' };
+      }
+      if (fdL.ordFar > 0) return { far: Number(fdL.ordFar), bcr: Number(fdL.bcr) || 0, zone: 'custom', zoneName: fdL.zone + ' (토지이음 2026-12-23)', src: '조례 용적률 — ' + (fdL.law || ''), grade: '확정', asOf: '2026' };
     }
     var zt = [f['용도지역'], p && p.form, p && p.name, p && p.size].filter(Boolean).join(' ');
     var zk = zoneKey(f['용도지역'] || zt);
@@ -346,11 +373,17 @@
     var lim = limitOf(p, a, site);
     var use = useOf(p);
     var u = (window.NAI_MASS && window.NAI_MASS.uses && window.NAI_MASS.uses[use]) || { eff: 65, fh: 4, tr: 0.62 };
+    /* 매스는 '법정 상한'이 아니라 이 땅에서 실제로 받을 수 있는 허용 용적률(조례·지구단위→화면 직접 입력)로
+       시작합니다. 조사본이 없으면 종전처럼 법정 상한을 씁니다. */
+    var ovS = (p && OVER[p.id]) || {}, fdS2 = farOf(p);
+    var af = Number(ovS.farAllowed) > 0 ? Number(ovS.farAllowed)
+      : ((!ovS.zone && fdS2 && fdS2.officeFar > 0) ? Number(fdS2.officeFar) : 0);
+    var ab = (!ovS.zone && fdS2 && fdS2.bcr > 0) ? Number(fdS2.bcr) : 0;
     var inp = {
       use: use, unit: 'py',
       siteM2: site.m2 > 0 ? site.m2 : 0,
       zone: lim.zone || 'custom',
-      far: lim.far || 0, bcr: lim.bcr || 0,
+      far: af > 0 ? af : (lim.far || 0), bcr: ab > 0 ? ab : (lim.bcr || 0),
       basement: 0,                 /* 지하층수는 물건 시트에 없습니다 — 미입력(0) */
       donation: 0,
       eff: u.eff, fh: u.fh, tr: u.tr,
@@ -605,39 +638,89 @@
     if (/부산/.test(addr)) return { law: '부산광역시 도시계획조례', key: '부산' };
     return { law: '해당 지자체 도시계획조례(주소 확인 필요)', key: '' };
   }
+  var HOTEL_RULE = '서울특별시 도시계획조례 §51②1호 다목 — 관광호텔업 등 관광숙박시설은 해당 용도지역 용적률의 120% 이하(지구단위계획 고시 또는 시도시계획위원회 심의)';
+  var HOTEL_MAX_RULE = '같은 조 §51②1호 사목 — 서울도심 외 용적률의 130% 이하(한시, 2029-01-04까지 건축허가 신청)';
+
   function farCompareHTML(p, a) {
     var f = factsOf(a), ov = (p && OVER[p.id]) || {};
+    var fd = farOf(p), un = farUnresolvedOf(p);
     var seed = seedOf(p, a), lim = seed.limit || {};
     var site = seed.site || {};
-    /* 현재(현황) 용적률 — 시트에 직접 적힌 값(예: '629%') 우선, 없으면 연면적 ÷ 대지면적 */
+    /* 현재(현황) 용적률 — 건축물대장(조사본) → 시트 facts → 연면적 ÷ 대지면적 산출 */
     var curFar = 0, curSrc = '';
-    var ft = String(f['현적용용적률'] || f['현황용적률'] || '');
-    var m = ft.match(/([\d\.]+)\s*%/);
-    if (m) { curFar = Number(m[1]); curSrc = '시트 facts'; }
+    if (fd && fd.bld && fd.bld.far > 0) { curFar = Number(fd.bld.far); curSrc = '건축물대장 용적률(표제부 2026-10)'; }
+    if (!curFar) {
+      var ft = String(f['현적용용적률'] || f['현황용적률'] || '');
+      var m = ft.match(/([\d\.]+)\s*%/);
+      if (m) { curFar = Number(m[1]); curSrc = '시트 facts'; }
+    }
     if (!curFar) {
       var gfa = m2Of(f['연면적']) || m2Of(p && p.size);
       if (gfa > 0 && site.m2 > 0) { curFar = Math.round(gfa / site.m2 * 1000) / 10; curSrc = '산출 — 연면적 ÷ 대지면적'; }
     }
     var law = regionLawOf(p);
+    var lawName = (fd && fd.law) || law.law;
+    var offLabel = (fd && fd.useLabel) || '오피스(업무시설) 기준';
     var allowedOv = Number(ov.farAllowed) || 0;
-    var allowedSrc = ov.farAllowedSrc || '';
-    var h = '<div class="anacard anafar" id="anaFarCmp-' + esc(p.id) + '"><h4>전환·증축 검토 — 용적률 <span>현재 vs 기준(법정) vs 허용(조례·지구단위계획)</span></h4>';
+    var offFar = allowedOv > 0 ? allowedOv : ((fd && fd.officeFar > 0) ? Number(fd.officeFar) : 0);
+    var offSrc, offGrade;
+    if (allowedOv > 0) {
+      offSrc = '직접 입력' + (ov.farAllowedSrc ? ' — ' + ov.farAllowedSrc : '');
+      offGrade = '직접 입력';
+    } else if (fd && fd.officeFar > 0) {
+      offSrc = String(fd.officeBasis || (lawName + ' 조례 용적률')) + (fd.districtNote ? ' · ' + fd.districtNote : '');
+      offGrade = fd.officeGrade || '확정';
+    } else {
+      offSrc = lawName + ' — 조례·지구단위계획 허용 용적률 미확인' + (un ? ' (' + un.note + ')' : '');
+      offGrade = '미입력';
+    }
+    var hotelFar = (fd && fd.hotelFar > 0) ? Number(fd.hotelFar) : 0;
+    var hotelMax = (fd && fd.hotelMax > 0) ? Number(fd.hotelMax) : 0;
+    var hotelVal, hotelSrc, hotelGrade;
+    if (hotelFar > 0) {
+      hotelVal = n1(hotelFar) + '%' + (hotelMax > 0 ? ' <span class="mut">(한시 최대 ' + n1(hotelMax) + '%)</span>' : '');
+      hotelSrc = (fd.hotelBasis || HOTEL_RULE) + (hotelMax > 0 ? ' · 한시 상한: ' + HOTEL_MAX_RULE : '');
+      hotelGrade = '확정(조례)';
+    } else if (fd && fd.hotelNote && /변동 없음/.test(fd.hotelNote)) {
+      hotelVal = (offFar > 0 ? n1(offFar) + '%' : '—') + ' <span class="mut">(변동 없음)</span>';
+      hotelSrc = fd.hotelNote;
+      hotelGrade = '확정';
+    } else if (fd && fd.hotelNote) {
+      hotelVal = '확인 필요';
+      hotelSrc = fd.hotelNote;
+      hotelGrade = '확인 필요';
+    } else {
+      hotelVal = '확인 필요';
+      hotelSrc = '조례·지구단위계획 확인 전' + (un ? ' (' + un.note + ')' : '');
+      hotelGrade = '미입력';
+    }
+    var h = '<div class="anacard anafar" id="anaFarCmp-' + esc(p.id) + '"><h4>전환·증축 검토 — 용적률 <span>오피스 기준 vs 호텔 전환 시 — 조례·지구단위계획 반영</span></h4>';
     h += '<table class="anat"><thead><tr><th>구분</th><th class="num">용적률</th><th>근거</th><th>등급</th></tr></thead><tbody>' +
       '<tr><th>현재(현황)</th><td class="num">' + (curFar > 0 ? n1(curFar) + '%' : '—') + '</td><td class="srcq">' + esc(curSrc || '용도지역·연면적 없음') + '</td><td>' + gbadge(curFar > 0 ? (/산출/.test(curSrc) ? '산출' : '확정') : '미입력') + '</td></tr>' +
       '<tr><th>기준(법정 상한)</th><td class="num">' + (lim.far > 0 ? n1(lim.far) + '%' : '—') + '</td><td class="srcq">' + esc(lim.zoneName || '용도지역 미입력') + ' · ' + esc(lim.src || '') + '</td><td>' + gbadge(lim.grade || '미입력') + '</td></tr>' +
-      '<tr><th>허용(조례·지구단위)</th><td class="num">' + (allowedOv > 0 ? n1(allowedOv) + '%' : '미입력') + '</td><td class="srcq">' + esc(law.law) + (allowedSrc ? ' · ' + allowedSrc : '') + ' — 조례·지구단위계획 허용 용적률(확인 후 입력)</td><td>' + gbadge(allowedOv > 0 ? '직접 입력' : '미입력') + '</td></tr>' +
+      '<tr><th>' + esc(offLabel) + ' 허용(조례·지구단위)</th><td class="num">' + (offFar > 0 ? n1(offFar) + '%' : '미입력') + '</td><td class="srcq">' + esc(offSrc) + '</td><td>' + gbadge(offGrade) + '</td></tr>' +
+      '<tr><th>호텔 전환 시 (관광숙박)</th><td class="num">' + hotelVal + '</td><td class="srcq">' + esc(hotelSrc) + '</td><td>' + gbadge(hotelGrade) + '</td></tr>' +
       '</tbody></table>';
-    if (curFar > 0 && lim.far > 0) {
-      h += '<p class="ananote">법정 상한 대비 여유 ' + n1(lim.far - curFar) + '%p' + (allowedOv > 0 ? ' · 허용(조례·지구단위) 대비 여유 ' + n1(allowedOv - curFar) + '%p' : ' · 조례·지구단위계획 허용 용적률을 입력하면 그 기준 여유도 계산합니다') + '.</p>';
+    var bits = [];
+    if (curFar > 0 && lim.far > 0) bits.push('법정 상한 대비 ' + n1(lim.far - curFar) + '%p');
+    if (curFar > 0 && offFar > 0) bits.push(esc(offLabel) + ' 대비 ' + n1(offFar - curFar) + '%p');
+    if (curFar > 0 && hotelFar > 0) bits.push('호텔 전환 기준 대비 ' + n1(hotelFar - curFar) + '%p');
+    if (bits.length) h += '<p class="ananote">' + bits.join(' · ') + '.</p>';
+    if (fd && fd.districts && fd.districts.length) {
+      h += '<p class="ananote"><b>용도지역·지구</b> ' + esc(fd.districts.join(' · ')) +
+        (fd.mixedNote ? ' — ' + esc(fd.mixedNote) : '') +
+        (fd.note ? ' · ' + esc(fd.note) : '') + '</p>';
     }
+    if (fd) h += '<p class="ananote">출처: ' + esc(fd.src || '') + ' · 기준 2026-12-23 · 건축물대장 공개자료(건축HUB 2026-10)</p>';
+    else if (un) h += '<p class="anawarn">' + esc(un.note) + '</p>';
     h += '<div class="salegrid">' +
-      '<label class="fld"><span>허용 용적률(%) — 조례·지구단위</span><input type="text" id="anaFarAllow-' + esc(p.id) + '" value="' + esc(ov.farAllowed || '') + '" placeholder="예: 880"></label>' +
-      '<label class="fld"><span>근거 (조례·지구단위계획·고시)</span><input type="text" id="anaFarAllowSrc-' + esc(p.id) + '" value="' + esc(ov.farAllowedSrc || '') + '" placeholder="예: 서초로 지구단위계획 허용 880%"></label>' +
-      '<label class="fld"><span>호텔 전환 시 용적률 변동</span><select id="anaFarHotel-' + esc(p.id) + '">' + ['확인 필요', '변동 없음(용도지역·특례 미적용)', '완화 적용(관광호텔 특례 — 확인)'].map(function (o) {
+      '<label class="fld"><span>허용 용적률(%) — 조례·지구단위 (직접 입력 시 덮어씀)</span><input type="text" id="anaFarAllow-' + esc(p.id) + '" value="' + esc(ov.farAllowed || '') + '" placeholder="' + esc(offFar > 0 ? '조사값 ' + n1(offFar) : '예: 880') + '"></label>' +
+      '<label class="fld"><span>근거 (조례·지구단위계획·고시)</span><input type="text" id="anaFarAllowSrc-' + esc(p.id) + '" value="' + esc(ov.farAllowedSrc || '') + '" placeholder="예: 테헤란로 지구단위계획 허용 880%"></label>' +
+      '<label class="fld"><span>호텔 전환 시 용적률 변동 (메모)</span><select id="anaFarHotel-' + esc(p.id) + '">' + ['확인 필요', '변동 없음(용도지역·특례 미적용)', '완화 적용(관광호텔 특례 — 확인)'].map(function (o) {
         return '<option' + ((ov.farHotel || '확인 필요') === o ? ' selected' : '') + '>' + o + '</option>';
       }).join('') + '</select></label>' +
       '</div><button class="btn sm" type="button" data-anaact="farsave">용적률 저장</button>' +
-      '<p class="ananote">기준은 서울특별시 도시계획조례·경기도 도시계획조례 등 지자체 조례와 <b>지구단위계획</b>에서 정한 용적률을 말합니다(법정 상한은 시행령 §84·§85). 용도지역이 그대로인 호텔 전환은 원칙적으로 용적률 상한이 같고, 관광호텔 완화 특례 적용 여부는 해당 조례·지구단위계획 확인이 필요합니다 — 확인 전에는 ‘확인 필요’로 둡니다.</p>' +
+      '<p class="ananote">기준은 지자체 도시계획조례(서울특별시 조례 시행 2026-07-13)의 용도지역별 용적률과 <b>지구단위계획·정비계획</b> 허용 용적률입니다(법정 상한은 국토계획법 시행령 §84·§85). 호텔 전환은 용도지역이 그대로면 조례 용적률이 같고, 서울의 준주거·상업지역에서 관광호텔업 등 관광숙박시설을 지으면 <b>조례 §51②1호 다목</b>으로 조례 용적률의 120% 이하까지 완화(지구단위계획 고시·시도시계획위 심의), 2029-01-04까지 허가 신청 시 <b>같은 호 사목</b>으로 서울도심 외 용적률의 130% 이하까지 한시 완화됩니다. 지구단위계획구역·정비구역의 개별 허용 용적률은 계획 고시 확인이 필요한 항목이 섞여 있습니다(근거 열에 표시).</p>' +
       '<a class="btn sm" href="#/assets">물건 목록으로</a></div>';
     return h;
   }
