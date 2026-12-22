@@ -1,5 +1,5 @@
 /*! 시장분석 공통 모듈 — 자동 생성 파일입니다. 직접 고치지 마세요.
- *  원본  rnjswnsdh-lab/Jk-asset--map main @ d6988ea  (shell.js MK-MODULE:BEGIN 구간)
+ *  원본  rnjswnsdh-lab/Jk-asset--map main @ 43290c1  (shell.js MK-MODULE:BEGIN 구간)
  *  생성  scripts/sync_market.sh  ·  모듈 1.1.0  ·  스키마 mk-dash@1
  *  같은 원본이면 몇 번을 돌려도 같은 바이트가 나옵니다(생성 시각은 VERSION.json 에만 기록).
  */
@@ -38,6 +38,10 @@
   }
   function mkPct(v, empty) {
     return (v === null || v === undefined || v === '') ? mkEmpty(empty || '미공개') : mkNum(v, 2) + '%';
+  }
+  function mkBuyer(c) {
+    if (c.buyer) return mkEsc(c.buyer);
+    return (c.status && c.status !== '거래종결') ? '<span class="mk-na">진행·예정(미정)</span>' : mkEmpty('미공개');
   }
 
   function mkLatest(list) {
@@ -130,7 +134,7 @@
       '<div class="mk-dl"><b>평당가</b><span>' + (c.ppp ? mkNum(c.ppp, 0) + '만원/평' : '계산 불가(면적·가격 중 미공개)') + '</span></div>' +
       '<div class="mk-dl"><b>계약·잔금</b><span>' + mkEsc(c.date || '미확인') + '</span></div>' +
       '<div class="mk-dl"><b>매도인</b><span>' + mkVal(c.seller) + '</span></div>' +
-      '<div class="mk-dl"><b>매수인</b><span>' + mkVal(c.buyer) + '</span></div>' +
+      '<div class="mk-dl"><b>매수인</b><span>' + mkBuyer(c) + '</span></div>' +
       '<div class="mk-dl"><b>매수자 유형</b><span>' + mkVal(c.buyerType) + '</span></div>' +
       '<div class="mk-dl"><b>매각 구조</b><span>' + mkVal(c.structure) + '</span></div>' +
       '<div class="mk-dl"><b>임차인</b><span>' + mkVal(c.tenant) + '</span></div>' +
@@ -157,7 +161,7 @@
       '<span>' + mkEsc(c.date || '미확인') + '</span>' +
       '<span class="mk-st">' + mkEsc(c.status) + '</span>' +
       '<span title="' + mkEsc(c.seller || '') + '">' + mkVal(c.seller) + '</span>' +
-      '<span title="' + mkEsc(c.buyer || '') + '">' + mkVal(c.buyer) + '</span>' +
+      '<span title="' + mkEsc(c.buyer || '') + '">' + mkBuyer(c) + '</span>' +
       '<span title="' + mkEsc(c.noc || '') + '">' + mkVal(c.noc) + '</span>' +
       '<span>' + mkPct(c.cap) + '</span>' +
       (skipGrade ? '' : '<span class="mk-gd">' + mkEsc(c.grade || '-') + '</span>');
@@ -338,7 +342,7 @@
   }
   var api = {
     version: '1.1.0', schema: 'mk-dash@1',
-    source: { repo: 'rnjswnsdh-lab/Jk-asset--map', ref: 'main', commit: 'd6988eaa34726e212fee2f57bbb85fb57ff7c714' },
+    source: { repo: 'rnjswnsdh-lab/Jk-asset--map', ref: 'main', commit: '43290c1b93076f82432205417156f3d8f1c5c575' },
     meta: function () { return mkData().meta || {}; },
     sectors: function () { return MK_SECTOR_ORDER.slice(); },
     summaries: summaries,
