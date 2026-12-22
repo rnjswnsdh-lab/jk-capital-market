@@ -395,7 +395,7 @@ tr.sel{background:#fbf7f2}
 .kmapbar .lg{display:flex;gap:12px;flex-wrap:wrap}
 .kmapbar .lg span{display:inline-flex;align-items:center;gap:5px}
 .kmapbar .lg i{width:9px;height:9px;border-radius:50%;display:inline-block}
-/* 강남 17블록 3D 지도 (2026-12-23) — MapLibre 컨테이너·로딩 안내·2D/3D 토글 */
+/* Project GD(강남 18블록) 3D 지도 (2026-12-23) — MapLibre 컨테이너·로딩 안내·2D/3D 토글 */
 .kmap.kmap-3d{background:#dfe8f1;overflow:hidden}
 .kmap .kmap3d-load{position:absolute;inset:0;z-index:5;display:flex;align-items:center;justify-content:center;background:rgba(238,241,244,.88);color:#5a6b7d;font-size:13px;pointer-events:none;padding:0 16px;text-align:center}
 .kmap .maplibregl-map{position:absolute;inset:0}
@@ -928,7 +928,7 @@ table.pj td.st .zsub{margin-top:2px}
   table.pj td.st{max-width:200px}
 }
 
-/* ── 강남 17블록 지도 (2026-12-18) ── */
+/* ── Project GD(강남 18블록) 지도 (2026-12-18) ── */
 table.gn18 td:first-child{color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
 table.gn18 td.num{white-space:nowrap}
 
@@ -988,4 +988,46 @@ body.jrv-open{overflow:hidden}
   .jrv-sub{max-width:52vw}
   .jrv-x{min-width:44px;min-height:44px;font-size:26px}
   .jrv-foot{font-size:9.5px;padding:5px 10px}
+}
+
+/* ── 3D 지도 물건 내용 플로팅 카드 (2026-12-23) — 물건 지도 [🧊 3D] · Project GD 3D 공통 ── */
+.p3card{position:absolute;left:12px;top:12px;z-index:30;display:none;width:min(320px,calc(100vw - 24px));
+  background:#fff;color:#0f1b2a;border-radius:12px;box-shadow:0 14px 34px rgba(5,15,30,.42);
+  padding:12px 14px 12px;font-size:12.5px;line-height:1.45}
+.p3card.on{display:block}
+.p3c-x{position:absolute;right:8px;top:8px;border:0;background:transparent;color:#6b7c91;font-size:16px;line-height:1;padding:4px 6px;cursor:pointer;border-radius:8px}
+.p3c-x:hover{background:#f1f5fa;color:#16202e}
+.p3c-top{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0 24px 6px 0}
+.p3c-sec{display:inline-block;color:#fff;font-size:11px;font-weight:800;border-radius:20px;padding:1px 8px}
+.p3c-st{font-size:11px;color:#5b6c80;border:1px solid #d7e0eb;border-radius:20px;padding:0 7px}
+.p3c-nm{display:block;font-size:15px;line-height:1.3;letter-spacing:-.2px;margin:0 0 6px;color:#0f1b2a}
+.p3c-row{display:grid;grid-template-columns:62px 1fr;gap:6px;padding:4px 0;border-top:1px solid #eef2f7;font-size:12px}
+.p3c-row>span{color:#6b7c91;font-size:11px;padding-top:1px}
+.p3c-row>b{font-weight:600;color:#0f1b2a;word-break:keep-all}
+.p3c-go{width:100%;margin-top:8px;border:0;border-radius:8px;background:#1d4ed8;color:#fff;font-weight:800;font-size:12.5px;padding:8px 10px;cursor:pointer;font-family:inherit}
+.p3c-go:hover{background:#1a43bd}
+.gm3d-card{position:absolute;left:10px;top:10px;z-index:20;display:none;width:min(310px,calc(100% - 20px));
+  background:#fff;color:#0f1b2a;border-radius:12px;box-shadow:0 12px 30px rgba(5,15,30,.3);
+  padding:11px 12px 10px;font-size:12px;line-height:1.45}
+.gm3d-card.on{display:block}
+.gm3d-x{position:absolute;right:6px;top:6px;border:0;background:transparent;color:#6b7c91;font-size:15px;line-height:1;padding:4px 6px;cursor:pointer;border-radius:8px}
+.gm3d-x:hover{background:#f1f5fa;color:#16202e}
+.gm3d-top{display:flex;align-items:center;gap:6px;margin:0 22px 2px 0}
+.gm3d-no{flex:none;display:inline-flex;align-items:center;justify-content:center;min-width:24px;height:22px;padding:0 5px;
+  border-radius:20px;background:#0e7490;color:#fff;font-size:11.5px;font-weight:800}
+.gm3d-nm{font-size:14px;line-height:1.3;letter-spacing:-.2px;color:#0f1b2a}
+.gm3d-sub{font-size:11px;color:#6b7c91;margin:0 0 4px}
+.gm3d-row{display:grid;grid-template-columns:58px 1fr;gap:6px;padding:4px 0;border-top:1px solid #eef2f7;font-size:11.5px}
+.gm3d-row>span{color:#6b7c91;font-size:10.5px;padding-top:1px}
+.gm3d-row>b{font-weight:600;color:#0f1b2a;word-break:keep-all}
+.gm3d-foot{margin-top:6px;font-size:10px;line-height:1.45;color:#7a8a9c}
+.gm3d-act{display:flex;gap:6px;margin-top:8px}
+.gm3d-btn{flex:1;border:0;border-radius:8px;background:#0e7490;color:#fff;font-weight:800;font-size:12px;padding:8px 8px;cursor:pointer;font-family:inherit}
+.gm3d-btn:hover{background:#0c637c}
+.gm3d-btn.line{flex:none;background:#fff;border:1px solid #cfd9e4;color:#33465b}
+.gm3d-btn.line:hover{background:#f1f5fa}
+@media(max-width:520px){
+  .gm3d-card{left:6px;top:6px;width:calc(100% - 12px);padding:9px 10px 8px;font-size:11.5px}
+  .gm3d-row{grid-template-columns:52px 1fr;font-size:11px}
+  .p3card{left:8px;top:8px;width:calc(100vw - 16px)}
 }

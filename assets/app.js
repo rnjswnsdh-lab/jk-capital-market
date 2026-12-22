@@ -14,7 +14,9 @@
 
   /* 물건 좌표 — 자산 DB에 등록된 위경도(assets/coords.js). 없는 물건은 미확보로 둡니다. */
   var CO = window.JKCM_COORDS || { rows: {} }, COMETA = CO.meta || {}, COR = CO.rows || {};
-  /* 강남 17블록(43필지) 지도 — assets/gn18.js (2026-12-18). 외부 공개용이므로 매도인·가격·권리관계 상세는 넣지 않습니다. */
+  /* Project GD — 강남 18블록(44필지) 지도 — assets/gn18.js (2026-12-18 · 2026-12-23 삼성동 143-5 포함).
+     화면에 보이는 이름은 Project GD 로 통일합니다(해시 #/gn18·변수 gn18 은 링크 호환용으로 유지).
+     외부 공개용이므로 매도인 실명·가격·권리관계 상세는 넣지 않습니다. */
   var GN = window.JKCM_GN18 || { blocks: [] }, GNB = GN.blocks || [], GNM = GN.meta || {};
   /* 종전부동산 100건 — 딜브릿지(gov_move_data.js 2026-12-20)에서 온 목록. 물건 DB와 섞지 않고 별도 탭에서 봅니다. */
   var GM = window.JKCM_GOVMOVE || [], GMO = window.JKCM_GOVMOVE_OVERVIEW || {};
@@ -464,7 +466,7 @@
       link('market', '시장분석', (window.MarketAnalytics ? window.MarketAnalytics.counts().comps : 0)) +
       link('advisors', '자문사', ADV.length) +
       link('map', '지도', coordN()) +
-      link('gn18', '강남 17블록', GNB.length) +
+      link('gn18', 'Project GD', GNB.length) +
       link('gov', '종전부동산', GM.length) +
       link('meeting', '회의', AG.length) +
       link('plan', '2027 사업계획', PLAN.length);
@@ -4072,7 +4074,14 @@
     var b3 = $('#map3d');
     if (b3) b3.addEventListener('click', function () {
       if (!window.JKCM_3D) { window.alert('3D 지도 모듈을 불러오지 못했습니다 — 새로 고침해 주세요.'); return; }
-      window.JKCM_3D.open(list, function (id) { location.hash = '#/asset/' + id; });
+      /* 3D 화면 위 플로팅 카드에 2D 카드와 같은 금액 문구(cm-data assets 의 price)를 넘깁니다. */
+      var items3d = list.map(function (p) {
+        var a = assetX(p.id) || {}; var o = {};
+        for (var k in p) o[k] = p[k];
+        if (a.price) o.priceTxt = a.price;
+        return o;
+      });
+      window.JKCM_3D.open(items3d, function (id) { location.hash = '#/asset/' + id; });
     });
     var mzo = $('#mapZoomOut');
     if (mzo) mzo.addEventListener('click', function () { if (window.JKMap && JKMap.zoomOut) JKMap.zoomOut(); });
@@ -4112,10 +4121,10 @@
     if (mrv) mrv.addEventListener('click', function () { if (window.JKMap) window.JKMap.toggleRoadview(); });
     if (window.JKMap && window.JKMap.isRoadviewOpen && window.JKMap.isRoadviewOpen()) { try { mrv && mrv.classList.add('on'); } catch (e0) {} }
   }
-  /* ── 강남 17블록 지도 (43필지) ──────────────────────────────────────────
+  /* ── Project GD — 강남 18블록(44필지) 지도 ──────────────────────────────
      · 위치·필지 경계: 통합 자산 DB 좌표 + 브이월드 연속지적도(강남구).
      · 외부 공개용이므로 매도인 실명·가격·권리관계 상세·트랙은 넣지 않습니다.
-     · 외부 노출 대상이 아닌 블록 1개는 지도·목록 모두 제외했습니다. */
+     · 삼성동 143-5(18번)는 2026-12-23 지시로 포함 — 현황은 중립 표기만 둡니다. */
   var GNST = { cluster: 'ALL', sel: '', mode: (function () { try { return localStorage.getItem('jkcm:gn18mode') === '2d' ? '2d' : '3d'; } catch (e) { return '3d'; } })() };
 
   function gn18SideHTML(b) {
@@ -4127,6 +4136,9 @@
     h += row('지번', esc(b.address));
     h += row('대지면적', esc(b.area) + (b.areaM2 ? ' (' + esc(b.areaM2) + ')' : ''));
     h += row('용도지역', esc(b.zone));
+    /* 법정 상한 용적률 기준 개략 매스 (2026-12-23 지시) — 용적률 ÷ 건폐율 × 층고 4.0m, 완화·제한 미반영 */
+    var zm = window.JKCM_ZONE_MASS ? window.JKCM_ZONE_MASS(b.zone) : null;
+    if (zm) h += row('법정 상한', '기준 용적률 ' + zm.far + '% · 건폐율 ' + zm.bcr + '% → 약 ' + zm.floors + '층 · ' + zm.h + 'm' + (zm.district ? ' (지구단위계획 미반영)' : ' (개략 매스)'));
     h += row('현황', esc(b.status));
     /* 카카오 로드뷰는 2D 지도(카카오 SDK)에서만 엽니다 — 3D(MapLibre)에서는 버튼을 두지 않습니다. */
     if (GNST.mode !== '3d' && b.lat && b.lng) h += '<div class="mc-act"><button class="btn sm map-rv-btn" type="button" data-gnroadview="' + esc(b.no) + '" title="이 블록의 카카오 로드뷰를 엽니다">📷 로드뷰</button></div>';
@@ -4168,7 +4180,7 @@
 
   function gn18View(selNo) {
     if (!GNB.length) {
-      view.innerHTML = '<div class="phead"><div><h1>강남 17블록 지도</h1></div></div><div class="empty">블록 자료를 불러오지 못했습니다. 새로 고침해 주세요.</div>';
+      view.innerHTML = '<div class="phead"><div><h1>Project GD</h1></div></div><div class="empty">블록 자료를 불러오지 못했습니다. 새로 고침해 주세요.</div>';
       return;
     }
     var gst = GNST;
@@ -4180,8 +4192,8 @@
     var totalPy = sumPy(GNB), totalParcels = GNB.reduce(function (s, b) { return s + Number(b.parcels || 0); }, 0);
     var sel = GNB.filter(function (b) { return b.no === gst.sel; })[0] || null;
 
-    var h = '<div class="phead"><div><h1>강남 17블록 지도</h1>' +
-      '<p class="lead">강남 대치동·삼성동 17개 블록(43필지)의 위치와 필지 경계를 3D 지도에서 봅니다. 왼쪽 목록이나 필지·번호를 누르면 그 블록으로 이동합니다. 2D 지적도는 [2D] 버튼으로 볼 수 있습니다.</p></div>' +
+    var h = '<div class="phead"><div><h1>Project GD</h1>' +
+      '<p class="lead">강남 대치동·삼성동 ' + GNB.length + '개 블록(' + nf.format(totalParcels) + '필지)의 위치와 필지 경계를 3D 지도에서 봅니다. 왼쪽 목록이나 필지·번호를 누르면 그 블록으로 이동합니다. 2D 지적도는 [2D] 버튼으로 볼 수 있습니다.</p></div>' +
       '<span class="sp"></span><div class="asof">기준 ' + esc(GNM.asOf || META.asof || '-') + '<br>' + GNB.length + '블록 · ' + nf.format(totalParcels) + '필지 · 대지 ' + nf.format(totalPy) + '평</div></div>';
     h += '<div class="tools"><div class="chips">' +
       [{ v: 'ALL', label: '전체' }].concat(clusters.map(function (c) { return { v: c, label: c }; })).map(function (c) {
@@ -4198,13 +4210,13 @@
         '<span class="cg">' + esc(b.parcels) + '필지</span></button>';
     }).join('') + '</div><div class="mapbox">' +
       '<div class="kmap' + (is3d ? ' kmap-3d' : '') + '" id="kmap"><div class="kmap-load">지도를 불러오는 중입니다…</div></div>' +
-      '<div class="kmapbar"><div class="lg"><span><i style="background:' + ((window.JKMap && JKMap.colors['토지']) || '#0e7490') + '"></i>강남 17블록</span><span>필지 경계 ' + nf.format(totalParcels) + '필지</span></div><span class="kmap-cap"></span>' +
+      '<div class="kmapbar"><div class="lg"><span><i style="background:' + ((window.JKMap && JKMap.colors['토지']) || '#0e7490') + '"></i>Project GD</span><span>필지 경계 ' + nf.format(totalParcels) + '필지</span></div><span class="kmap-cap"></span>' +
       '<span class="kmap-cap"></span><span class="kbtns"><button class="btn sm kz" type="button" id="gnZoomOut" aria-label="지도 축소" title="지도 축소">−</button><button class="btn sm kz" type="button" id="gnZoomIn" aria-label="지도 확대" title="지도 확대">+</button>' +
       '<span class="gnmode" role="group" aria-label="지도 모드"><button type="button" class="btn sm' + (!is3d ? ' on' : '') + '" data-gnmode="2d" title="카카오 2D 지적도로 봅니다">2D</button><button type="button" class="btn sm' + (is3d ? ' on' : '') + '" data-gnmode="3d" title="입체 3D 지도로 봅니다">3D</button></span>' +
       (is3d ? '' : '<button class="btn sm" type="button" id="gnType">' + ((window.JKMap && JKMap.type && JKMap.type() === 'HYBRID') ? '일반지도' : '위성지도') + '</button><button class="btn sm map-rv-btn" type="button" id="gnRoadview" aria-pressed="false" title="지도 클릭 위치 · 선택한 블록 · 지도 중심의 카카오 로드뷰를 열고 로드뷰 도로(파란 선)를 표시합니다">📷 로드뷰</button>') +
       '<button class="btn sm" type="button" id="gnFit">전체 보기</button></span></div>' +
       (is3d
-        ? '<p class="kv-note">3D 지도입니다. 선으로 그린 지적도 필지 경계(브이월드 연속지적도 강남구, 2026-11 기준)를 그대로 돌출한 것이고, 돌출 높이는 건물 실제 높이가 아니라 블록 대지면적을 규모별로 구분하기 위한 시각적 표시입니다. 배경은 OpenFreeMap 벡터 타일(딜브릿지 3D와 같은 구성)입니다. 드래그=이동, 오른쪽 드래그=회전·기울기, 휠=확대. 필지 또는 번호를 누르면 해당 블록이 선택됩니다.</p>'
+        ? '<p class="kv-note">3D 지도입니다. 선으로 그린 지적도 필지 경계(브이월드 연속지적도 강남구, 2026-11 기준)를 그대로 돌출했습니다. 돌출 높이는 용도지역 법정 상한 용적률 기준 개략 매스(용적률 ÷ 건폐율 × 층고 4.0m — 지구단위계획·일조권·사선제한·공개공지 완화 미반영)로, 실제 건물 높이나 확정 계획이 아닙니다. 배경은 OpenFreeMap 벡터 타일(딜브릿지 3D와 같은 구성)입니다. 드래그=이동, 오른쪽 드래그=회전·기울기, 휠=확대. 필지 또는 번호를 누르면 3D 지도 위에 요약 카드가 뜨고 오른쪽/아래 상세 패널이 열립니다.</p>'
         : '<p class="kv-note">마커는 통합 자산 DB에 등록된 블록 좌표이고, 선으로 그린 필지 경계는 브이월드 연속지적도(강남구, 2026-11 기준)입니다. 경계 또는 마커를 누르면 해당 블록이 선택됩니다.</p>') +
       '</div><div class="mapside" id="gnside"></div></div>';
     h += '<div class="block"><h2>블록 목록</h2><p class="hint">' + GNB.length + '개 블록 · ' + nf.format(totalParcels) + '필지 · 대지 ' + nf.format(totalPy) + '평. 지번·면적·용도지역·현황은 블록별 정리자료 기준이며, 가격·소유자 정보는 싣지 않았습니다.</p>' +
@@ -4232,6 +4244,14 @@
         items: list,
         selectedId: sel ? sel.no : '',
         onSelect: function (id) { gn18Select(id); },
+        onClear: function () { gn18ClearSide(); },
+        onDetail: function (id) {
+          /* 3D 지도 위 요약 카드의 [전체 상세 보기] — 상세 패널(데스크톱: 오른쪽 / 모바일: 하단 시트)으로 시선을 옮깁니다. */
+          var side = $('#gnside');
+          if (!side) return;
+          try { side.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } catch (eD1) { /* noop */ }
+          try { if (side.focus) side.focus({ preventScroll: true }); } catch (eD2) { /* noop */ }
+        },
         onFail: function () {
           /* 3D 엔진·WebGL 을 쓸 수 없으면 2D(카카오 지적도)로 내려서 다시 그립니다. */
           GNST.mode = '2d';
@@ -4445,7 +4465,7 @@
       if (parts[1] === 'own' && parts[2]) mapView('', decodeURIComponent(parts[2]));
       else mapView(parts[1]);
     }
-    else if (cur === 'gn18') { document.title = '강남 17블록 · JK 캐피탈마켓'; gn18View(parts[1] ? decodeURIComponent(parts[1]) : ''); }
+    else if (cur === 'gn18') { document.title = 'Project GD · JK 캐피탈마켓'; gn18View(parts[1] ? decodeURIComponent(parts[1]) : ''); }
     else if (cur === 'gov') { document.title = '종전부동산 · JK 캐피탈마켓'; govView(); }
     else if (cur === 'hotel') { document.title = '호텔 · JK 캐피탈마켓'; hotelView(); }
     else if (cur === 'market') { document.title = '시장분석 · JK 캐피탈마켓'; marketView(); }

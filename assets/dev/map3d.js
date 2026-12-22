@@ -5,20 +5,55 @@
      vendor/maplibre-gl.js) + OpenFreeMap 벡터 타일(pilot3d/style.json, 인증키 없음)
      + 건물 fill-extrusion. 브이월드 3D 키는 딜브릿지 도메인 전용이라 쓰지 않습니다.
    · 지도 탭의 [🧊 3D] 버튼으로 전체 화면 3D 를 엽니다. 지금 2D 지도에 걸린 물건 목록을
-     그대로 옮겨 섹터 색 핀으로 찍고, 핀을 누르면 그 물건 상세로 갑니다.
-   · 강남 17블록 지도(2026-12-23): 화면 안의 지도 자체를 같은 MapLibre 3D 로 그립니다.
-     지적도 필지 경계(gn18.js rings)를 fill-extrusion 으로 돌출하고 블록 번호·이름 라벨을
-     올립니다. 2D(카카오 지적도)는 [2D] 버튼으로 전환할 수 있습니다.
+     그대로 옮겨 섹터 색 핀 + 물건명 라벨로 찍고, 핀을 누르면 3D 화면 위 플로팅 카드로
+     물건 내용(이름·지역·섹터·면적/금액·상세 열기)이 뜹니다.
+   · 강남 18블록 지도(2026-12-23): 화면 안의 지도 자체를 같은 MapLibre 3D 로 그립니다.
+     지적도 필지 경계(gn18.js rings)를 용도지역 법정 상한 용적률 기준 개략 매스로 돌출하고
+     블록 번호·이름 라벨을 올립니다. 2D(카카오 지적도)는 [2D] 버튼으로 전환할 수 있습니다.
    ========================================================================== */
 (function () {
   'use strict';
-  var S = { root: null, map: null, open: false, onPick: null, items: [] };
+  var S = { root: null, map: null, open: false, onPick: null, items: [], byId: {}, pts: [], card: null, core: null, picked: '' };
   var COLORS = { '오피스': '#12a06b', '물류': '#2f6fed', '호텔': '#e5484d', '데이터센터': '#8b5cf6', '골프': '#eab308' };
   var LIB_URL = 'vendor/maplibre-gl.js';
   var CSS_URL = 'vendor/maplibre-gl.css';
   var STYLE_URL = 'pilot3d/style.json';
 
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]; }); }
+  function fmtN(v) { try { return Number(v).toLocaleString('ko-KR'); } catch (e) { return String(v); } }
+  function secColor(sec) { return COLORS[sec] || '#0f4c81'; }
+
+  /* ── 용도지역 → 서울특별시 도시계획조례 법정 상한 기준 개략 매스 (2026-12-23 지시) ──
+     · 추정 지상 층수 = 법정 상한 용적률 ÷ 법정 건폐율, 매스 높이 = 그 층수 × 표준 층고 4.0m
+     · 지구단위계획·일조권·사선제한·공개공지 완화는 반영하지 않은 개념값입니다.
+     · 혼합 표기(예: 일반상업·제2종일반주거)는 먼저 적힌(기본) 용도지역 기준으로 계산하고 원문을 함께 남깁니다. */
+  var ZONE_MASS = [
+    { re: /일반상업/, zone: '일반상업지역', far: 800, bcr: 60 },
+    { re: /근린상업/, zone: '근린상업지역', far: 600, bcr: 60 },
+    { re: /준주거/, zone: '준주거지역', far: 400, bcr: 60 },
+    { re: /제3종일반주거|제3종주거/, zone: '제3종일반주거지역', far: 250, bcr: 50 },
+    { re: /제2종일반주거|제2종주거/, zone: '제2종일반주거지역', far: 200, bcr: 60 },
+    { re: /제1종일반주거|제1종주거/, zone: '제1종일반주거지역', far: 100, bcr: 60 }
+  ];
+  var MASS_FLOOR_M = 4.0;
+  function zoneMass(zone) {
+    var z = String(zone || '');
+    for (var i = 0; i < ZONE_MASS.length; i++) {
+      if (ZONE_MASS[i].re.test(z)) {
+        var r = ZONE_MASS[i];
+        return {
+          zone: r.zone, far: r.far, bcr: r.bcr,
+          floors: Math.round(r.far / r.bcr * 10) / 10,
+          h: Math.round(r.far / r.bcr * MASS_FLOOR_M),
+          mixed: /·|\+/.test(z.replace(/\(.*?\)/g, '')),
+          district: /지구단위|특별계획/.test(z),
+          src: z
+        };
+      }
+    }
+    return null;
+  }
+  window.JKCM_ZONE_MASS = zoneMass;
   function coordsOf(id) {
     var rows = (window.JKCM_COORDS && window.JKCM_COORDS.rows) || {};
     return rows[id] || null;
@@ -37,30 +72,99 @@
   function close() {
     if (S.root && S.root.parentNode) S.root.parentNode.removeChild(S.root);
     if (S.map) { try { S.map.remove(); } catch (e) { /* noop */ } }
-    S.root = null; S.map = null; S.open = false;
+    S.root = null; S.map = null; S.open = false; S.card = null; S.byId = {}; S.pts = []; S.core = null; S.picked = '';
     document.body.style.overflow = '';
   }
+
+  /* 처음 보여 줄 구역 — 물건이 전국에 흩어져 있어 전체 핏을 잡으면 대한민국 전체(줌 ~6)가 되어
+     핀도 라벨도 보이지 않습니다. 가장 밀집한 0.1° 격자 주변의 물건들로 먼저 핏하고,
+     [전체 보기] 버튼으로 전체를 다시 핏합니다. */
+  function coreOf(pts) {
+    if (pts.length <= 14) return { fit: pts, label: '' };
+    var CELL = 0.1, cells = {}, best = null;
+    pts.forEach(function (x) {
+      var k = Math.floor(x.lat / CELL) + ',' + Math.floor(x.lng / CELL);
+      (cells[k] = cells[k] || []).push(x);
+      if (!best || cells[k].length > best.length) best = cells[k];
+    });
+    if (!best || best.length < 6) return { fit: pts, label: '' };
+    var clat = best.reduce(function (s, x) { return s + x.lat; }, 0) / best.length;
+    var clng = best.reduce(function (s, x) { return s + x.lng; }, 0) / best.length;
+    var core = pts.filter(function (x) { return Math.abs(x.lat - clat) <= 0.10 && Math.abs(x.lng - clng) <= 0.13; });
+    if (core.length < best.length) core = best;
+    if (core.length >= pts.length) return { fit: pts, label: '' };
+    return { fit: core, label: '밀집 구역 ' + core.length + '건 먼저 표시(전체 ' + pts.length + '건)' };
+  }
+
+  function cardHTML(p) {
+    var sec = p.sec || '오피스';
+    var where = p.where || p.region || '';
+    var rows = [];
+    if (where) rows.push('<div class="p3c-row"><span>위치</span><b>' + esc(where) + '</b></div>');
+    if (p.owner) rows.push('<div class="p3c-row"><span>운용사</span><b>' + esc(p.owner) + '</b></div>');
+    var amt = p.priceTxt || (p.value ? ((p.basis && p.basis !== '미공개' ? p.basis + ' ' : '') + fmtN(p.value) + '억') : '');
+    var spec = [];
+    if (p.area) spec.push(fmtN(p.area) + '평');
+    if (amt) spec.push(amt);
+    if (spec.length) rows.push('<div class="p3c-row"><span>면적·금액</span><b>' + esc(spec.join(' · ')) + '</b></div>');
+    if (p.mat) rows.push('<div class="p3c-row"><span>만기</span><b>' + esc(p.mat) + '</b></div>');
+    return '<button type="button" class="p3c-x" data-p3x aria-label="닫기">✕</button>' +
+      '<div class="p3c-top"><span class="p3c-sec" style="background:' + secColor(sec) + '">' + esc(sec) + '</span>' +
+      (p.status ? '<span class="p3c-st">' + esc(p.status) + '</span>' : '') + '</div>' +
+      '<b class="p3c-nm">' + esc(p.name || p.id) + '</b>' +
+      rows.join('') +
+      '<button type="button" class="p3c-go" data-p3go>상세 열기 →</button>';
+  }
+
+  function hideCard() {
+    S.picked = '';
+    if (S.card) { S.card.classList.remove('on'); S.card.innerHTML = ''; }
+  }
+
+  function showCard(id) {
+    var card = S.card, p = S.byId[id];
+    if (!card || !p) return;
+    S.picked = id;
+    card.innerHTML = cardHTML(p);
+    card.classList.add('on');
+    var x = card.querySelector('[data-p3x]');
+    if (x) x.addEventListener('click', function (e) { e.stopPropagation(); hideCard(); });
+    var go = card.querySelector('[data-p3go]');
+    if (go) go.addEventListener('click', function () { var pid = id; close(); if (S.onPick) S.onPick(pid); });
+  }
+
   function open(items, onPick) {
     if (S.open) close();
     S.items = items || []; S.onPick = onPick || null;
     var root = document.createElement('div');
     root.className = 'p3wrap';
     root.style.cssText = 'position:fixed;inset:0;z-index:9990;background:#0b1420;color:#fff;display:flex;flex-direction:column';
-    var pts = [], seen = {};
+    var pts = [], seen = {}, byId = {};
     S.items.forEach(function (p) {
       var c = coordsOf(p.id) || (p.lat && p.lng ? { lat: p.lat, lng: p.lng } : null);
       if (!c || !isFinite(Number(c.lat)) || !isFinite(Number(c.lng))) return;
       if (seen[p.id]) return; seen[p.id] = 1;
+      byId[p.id] = p;
       pts.push({ p: p, lat: Number(c.lat), lng: Number(c.lng) });
     });
-    var bar = '<div style="display:flex;align-items:center;gap:10px;padding:8px 12px;background:#0e1c2c;border-bottom:1px solid #22344a;font-size:13px">' +
-      '<b>🧊 3D 지도</b><span style="color:#9fb0c4">물건 ' + pts.length + '건 · 지금 2D 지도에 걸린 목록을 그대로 옮겼습니다 · 드래그=이동, 오른쪽 드래그=회전·기울기, 휠=확대</span>' +
-      '<span style="flex:1"></span><button type="button" data-p3close style="border:1px solid #2b4159;background:#14263a;color:#fff;border-radius:8px;padding:5px 10px;cursor:pointer">2D 지도로 돌아가기</button></div>';
-    root.innerHTML = bar + '<div id="p3map" style="flex:1;min-height:0"></div>' +
+    S.pts = pts; S.byId = byId;
+    var core = coreOf(pts);
+    S.core = core;
+    var coreNote = core.label ? '<span style="color:#cfe1f5">' + esc(core.label) + '</span> · ' : '';
+    var bar = '<div style="display:flex;align-items:center;gap:10px;padding:8px 12px;background:#0e1c2c;border-bottom:1px solid #22344a;font-size:13px;flex-wrap:wrap">' +
+      '<b>🧊 3D 지도</b><span style="color:#9fb0c4">물건 ' + pts.length + '건 · ' + coreNote + '핀을 누르면 물건 내용이 뜹니다 · 드래그=이동, 오른쪽 드래그=회전·기울기, 휠=확대</span>' +
+      '<span style="flex:1"></span>' +
+      (core.label ? '<button type="button" data-p3all style="border:1px solid #2b4159;background:#14263a;color:#fff;border-radius:8px;padding:5px 10px;cursor:pointer">전체 보기</button>' : '') +
+      '<button type="button" data-p3close style="border:1px solid #2b4159;background:#14263a;color:#fff;border-radius:8px;padding:5px 10px;cursor:pointer">2D 지도로 돌아가기</button></div>';
+    root.innerHTML = bar +
+      '<div id="p3stage" style="position:relative;flex:1;min-height:0">' +
+        '<div id="p3map" style="position:absolute;inset:0"></div>' +
+        '<div id="p3card" class="p3card" role="dialog" aria-label="물건 요약"></div>' +
+      '</div>' +
       '<div id="p3note" style="padding:6px 12px;background:#0e1c2c;border-top:1px solid #22344a;font-size:11.5px;color:#9fb0c4"></div>';
     document.body.appendChild(root);
     document.body.style.overflow = 'hidden';
-    S.root = root; S.open = true;
+    S.root = root; S.open = true; S.card = root.querySelector('#p3card');
     root.querySelector('[data-p3close]').addEventListener('click', close);
 
     loadLib(function (err) {
@@ -74,79 +178,114 @@
         zoom = pts.length === 1 ? 15 : 12.2;
       }
       var geo = { type: 'FeatureCollection', features: pts.map(function (x) {
+        var p = x.p;
         return { type: 'Feature', geometry: { type: 'Point', coordinates: [x.lng, x.lat] }, properties: {
-          id: x.p.id, name: x.p.name || x.p.id, sec: x.p.sec || '오피스', owner: x.p.owner || '', where: x.p.where || x.p.region || '' } };
+          id: p.id, name: p.name || p.id, sec: p.sec || '오피스', owner: p.owner || '',
+          where: p.where || p.region || '', area: Number(p.area) || 0, value: Number(p.value) || 0,
+          sk: -(Number(p.area) || 0) } };
       }) };
       var map = new maplibregl.Map({
         container: root.querySelector('#p3map'), style: STYLE_URL, center: center, zoom: zoom, pitch: 55, bearing: -18, attributionControl: true
       });
       S.map = map;
       map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'top-right');
+      var pad = window.innerWidth < 600 ? 30 : 70;
+      function fitTo(list, maxZoom) {
+        if (!list || !list.length) return;
+        if (list.length === 1) { try { map.jumpTo({ center: [list[0].lng, list[0].lat], zoom: Math.min(maxZoom || 15, 15), pitch: 55, bearing: -18 }); } catch (e0) { /* noop */ } return; }
+        var b = new maplibregl.LngLatBounds();
+        list.forEach(function (x) { b.extend([x.lng, x.lat]); });
+        try { map.fitBounds(b, { padding: pad, maxZoom: maxZoom || 14.6, pitch: 55, bearing: -18 }); } catch (e) { /* noop */ }
+      }
+      var allBtn = root.querySelector('[data-p3all]');
+      if (allBtn) allBtn.addEventListener('click', function () { hideCard(); fitTo(pts, 14.6); });
       map.on('load', function () {
         map.addSource('jk-assets', { type: 'geojson', data: geo });
+        map.addLayer({ id: 'jk-assets-hit', type: 'circle', source: 'jk-assets', paint: {
+          /* 손가락으로 누르기 쉽게 보이지 않는 넓은 클릭 영역 */
+          'circle-radius': 18, 'circle-color': '#000000', 'circle-opacity': 0.01, 'circle-stroke-width': 0
+        } });
         map.addLayer({ id: 'jk-assets-circle', type: 'circle', source: 'jk-assets', paint: {
-          'circle-radius': 7,
+          'circle-radius': ['interpolate', ['linear'], ['zoom'], 9, 6, 14, 9],
           'circle-color': ['match', ['get', 'sec'], '오피스', COLORS['오피스'], '물류', COLORS['물류'], '호텔', COLORS['호텔'], '데이터센터', COLORS['데이터센터'], '골프', COLORS['골프'], '#0f4c81'],
           'circle-stroke-width': 2, 'circle-stroke-color': '#ffffff'
         } });
         map.addLayer({ id: 'jk-assets-label', type: 'symbol', source: 'jk-assets', layout: {
-          'text-field': ['get', 'name'], 'text-size': 11, 'text-offset': [0, 1.3], 'text-anchor': 'top', 'text-allow-overlap': false
-        }, paint: { 'text-color': '#0f1b2a', 'text-halo-color': '#ffffff', 'text-halo-width': 1.4 } });
-        map.on('click', 'jk-assets-circle', function (e) {
-          var f = e.features && e.features[0]; if (!f) return;
-          var pr = f.properties || {};
-          var el = root.querySelector('#p3note');
-          el.innerHTML = '<b>' + esc(pr.name) + '</b> · ' + esc(pr.sec) + ' · ' + esc(pr.owner) + ' · ' + esc(pr.where) +
-            ' <button type="button" data-p3go style="margin-left:8px;border:1px solid #2b4159;background:#14263a;color:#fff;border-radius:6px;padding:2px 8px;cursor:pointer">상세 열기</button>';
-          var go = el.querySelector('[data-p3go]');
-          if (go) go.addEventListener('click', function () { var id = pr.id; close(); if (S.onPick) S.onPick(id); });
+          /* OpenFreeMap 글리프에 있는 폰트만 씁니다 — 기본값(Open Sans)은 404 라서 라벨이 통째로 사라집니다 */
+          'text-field': ['get', 'name'], 'text-font': ['Noto Sans Bold'],
+          'text-size': ['interpolate', ['linear'], ['zoom'], 10.5, 10, 14, 12.5],
+          'text-variable-anchor': ['top', 'bottom', 'left', 'right'], 'text-radial-offset': 0.9,
+          'text-max-width': 8, 'text-padding': 2, 'text-allow-overlap': false,
+          'symbol-sort-key': ['get', 'sk']
+        }, paint: { 'text-color': '#0f1b2a', 'text-halo-color': '#ffffff', 'text-halo-width': 1.6 } });
+        /* 한 핸들러에서 가장 가까운 핀을 고릅니다 — 핀이 겹친 자리에서 엉뚱한 물건이 열리지 않도록. */
+        var pickAt = function (pt) {
+          var fs = map.queryRenderedFeatures(pt, { layers: ['jk-assets-hit', 'jk-assets-circle', 'jk-assets-label'] });
+          if (!fs || !fs.length) return '';
+          var best = '', bd = Infinity;
+          fs.forEach(function (f) {
+            var id = f.properties && f.properties.id; if (!id) return;
+            var g = f.geometry && f.geometry.type === 'Point' ? map.project(f.geometry.coordinates) : pt;
+            var d = (g.x - pt.x) * (g.x - pt.x) + (g.y - pt.y) * (g.y - pt.y);
+            if (d < bd) { bd = d; best = id; }
+          });
+          return best;
+        };
+        map.on('click', function (e) {
+          var id = pickAt(e.point);
+          if (id) showCard(id); else hideCard();
         });
-        map.on('mouseenter', 'jk-assets-circle', function () { map.getCanvas().style.cursor = 'pointer'; });
-        map.on('mouseleave', 'jk-assets-circle', function () { map.getCanvas().style.cursor = ''; });
-        if (pts.length > 1) {
-          var b = new maplibregl.LngLatBounds();
-          pts.forEach(function (x) { b.extend([x.lng, x.lat]); });
-          try { map.fitBounds(b, { padding: 70, maxZoom: 14.5, pitch: 55, bearing: -18 }); } catch (e) { /* noop */ }
-        }
+        ['jk-assets-hit', 'jk-assets-circle', 'jk-assets-label'].forEach(function (id) {
+          map.on('mouseenter', id, function () { map.getCanvas().style.cursor = 'pointer'; });
+          map.on('mouseleave', id, function () { map.getCanvas().style.cursor = ''; });
+        });
+        /* 첫 화면: 밀집 구역(있으면)부터 보여 주고, 물건이 적으면 전체를 핏합니다. */
+        fitTo(core.fit && core.fit.length ? core.fit : pts, 13.6);
         root.querySelector('#p3note').textContent = '배경: OpenFreeMap 벡터 타일·건물 입체(딜브릿지 3D와 같은 구성) · 브이월드 3D 키는 딜브릿지 도메인 전용이라 이 화면에서는 쓰지 않습니다.';
       });
       map.on('error', function (e) { try { root.querySelector('#p3note').textContent = '3D 타일 오류 — ' + (e && e.error && e.error.message ? e.error.message : '네트워크 확인'); } catch (x) { /* noop */ } });
     });
   }
-  window.JKCM_3D = { open: open, close: close, isOpen: function () { return S.open; } };
+  window.JKCM_3D = { open: open, close: close, isOpen: function () { return S.open; }, getMap: function () { return S.map; } };
 
   /* ═══════════════════════════════════════════════════════════════════════
-     강남 17블록 3D 지도 (2026-12-23)
+     Project GD (강남 18블록) 3D 지도 (2026-12-23)
      -----------------------------------------------------------------------
      · 화면 안 지도(.kmap 자리)에 MapLibre GL 로 바로 그립니다(전체 화면 아님).
      · 필지 경계(gn18.js rings, [lat,lng])를 그대로 GeoJSON Polygon 으로 옮겨
-       fill-extrusion 으로 돌출합니다. 돌출 높이는 건물 실제 높이가 아니라
-       블록 규모(대지면적)를 구분하기 위한 시각적 표시입니다.
-     · 블록 번호 핀(클릭 가능)·번호 라벨·이름 라벨(확대 시). 필지/핀을 누르면
-       opts.onSelect(블록 no) → 기존 블록 상세 패널(gn18Select).
+       fill-extrusion 으로 돌출합니다. 돌출 높이는 용도지역 법정 상한 용적률 기준
+       개략 매스(용적률 ÷ 건폐율 × 층고 4.0m)이고, 실제 건물 높이나 확정 계획이 아닙니다.
+     · 블록 번호 핀(클릭 가능)·번호 라벨·이름 라벨(초기 화면부터 표시). 필지/핀을 누르면
+       3D 지도 위 플로팅 요약 카드 + opts.onSelect(블록 no) → 기존 블록 상세 패널(gn18Select).
      · 배경: pilot3d/style.json (OpenFreeMap 벡터 타일 + 건물 입체).
        브이월드 3D 키는 딜브릿지 도메인 전용이라 쓰지 않습니다.
      · 실패(엔진 로드·WebGL)하면 opts.onFail() → 호출한 쪽이 2D 로 되돌립니다.
      ═══════════════════════════════════════════════════════════════════════ */
-  var B = { host: null, map: null, items: [], sel: '', onSelect: null, ro: null, note: null, timer: 0 };
+  var B = { host: null, map: null, items: [], sel: '', onSelect: null, onClear: null, onDetail: null, ro: null, note: null, timer: 0, card: null };
   var B_PITCH = 55, B_BEARING = -18;
   var B_COLOR = '#0e7490', B_SEL = '#f59e0b';
 
-  function bHeight(py) {
-    var v = Number(py) || 0;
-    return Math.max(26, Math.min(150, Math.round(20 + Math.sqrt(Math.max(0, v)) * 2.4)));
+  /* 매스 높이 = 용도지역 법정 상한 용적률 기준 개략 매스 (대지면적 기반 단순 높이 대신, 2026-12-23 지시) */
+  function bMass(b) { return zoneMass(b && b.zone); }
+  function bHeight(b) {
+    var m = bMass(b);
+    return m ? m.h : 20;
   }
   function bColorExpr() { return ['case', ['==', ['get', 'no'], B.sel || '__none__'], B_SEL, B_COLOR]; }
   /* 지도가 멀리서 보이면(줌 14 부근) 대치동 블록들이 붙어 보이므로 번호 핀·라벨을 줌에 따라 작게
      (줌 식은 최상위 보간식으로만 나둡니다 — case 안의 zoom 중첩은 스타일 검증에 걸립니다) */
-  function bDotRadiusExpr() { return ['interpolate', ['linear'], ['zoom'], 12, 7, 15.5, 13]; }
+  function bDotRadiusExpr() { return ['interpolate', ['linear'], ['zoom'], 12, 8, 15.5, 14]; }
   function bLabelSizeExpr() { return ['interpolate', ['linear'], ['zoom'], 12, 8.5, 15.5, 11]; }
+  function bNameSizeExpr() { return ['interpolate', ['linear'], ['zoom'], 12, 9.5, 15.5, 12]; }
 
   function buildBlockGeo(items) {
     var polys = [], pts = [];
     (items || []).forEach(function (b) {
-      var h = bHeight(b.py);
-      var props = { no: String(b.no), name: b.name || '', height: h, py: Number(b.py) || 0 };
+      var h = bHeight(b);
+      var m = bMass(b);
+      var props = { no: String(b.no), name: b.name || '', height: h, py: Number(b.py) || 0,
+        zone: b.zone || '', far: m ? m.far : 0, bcr: m ? m.bcr : 0, floors: m ? m.floors : 0,
+        mass: m ? m.h : 0, sk: -(Number(b.py) || 0) };
       (b.rings || []).forEach(function (ring) {
         if (!ring || ring.length < 3) return;
         var coords = ring.map(function (pt) { return [Number(pt[1]), Number(pt[0])]; });
@@ -155,13 +294,52 @@
         polys.push({ type: 'Feature', geometry: { type: 'Polygon', coordinates: [coords] }, properties: props });
       });
       if (isFinite(Number(b.lat)) && isFinite(Number(b.lng))) {
-        pts.push({ type: 'Feature', geometry: { type: 'Point', coordinates: [Number(b.lng), Number(b.lat)] }, properties: { no: String(b.no), name: b.name || '' } });
+        pts.push({ type: 'Feature', geometry: { type: 'Point', coordinates: [Number(b.lng), Number(b.lat)] }, properties: props });
       }
     });
     return {
       polys: { type: 'FeatureCollection', features: polys },
       pts: { type: 'FeatureCollection', features: pts }
     };
+  }
+
+  /* 3D 지도 위 플로팅 요약 카드 — 번호·블록명·대지면적·용도지역·법정 상한 매스·현황 */
+  function bCardHTML(b) {
+    if (!b) return '';
+    var m = bMass(b);
+    var h = '<button type="button" class="gm3d-x" data-gm3d-x aria-label="닫기">✕</button>' +
+      '<div class="gm3d-top"><span class="gm3d-no">' + esc(b.no) + '</span><b class="gm3d-nm">' + esc(b.name || '') + '</b></div>' +
+      '<div class="gm3d-sub">' + esc(b.cluster || '') + (b.parcels ? ' · ' + esc(b.parcels) + '필지' : '') + '</div>' +
+      '<div class="gm3d-row"><span>지번</span><b>' + esc(b.address || '-') + '</b></div>' +
+      '<div class="gm3d-row"><span>대지면적</span><b>' + esc(b.area || '-') + (b.areaM2 ? ' (' + esc(b.areaM2) + ')' : '') + '</b></div>' +
+      '<div class="gm3d-row"><span>용도지역</span><b>' + esc(b.zone || '-') + '</b></div>';
+    if (m) h += '<div class="gm3d-row"><span>법정 상한</span><b>기준 용적률 ' + m.far + '% · 건폐율 ' + m.bcr + '% → 약 ' + m.floors + '층 · ' + m.h + 'm</b></div>';
+    h += '<div class="gm3d-row"><span>현황</span><b>' + esc(b.status || '-') + '</b></div>' +
+      '<div class="gm3d-foot">개략 매스 = 법정 상한 용적률 ÷ 건폐율 × 층고 4.0m · 지구단위계획·일조권·사선제한·공개공지 완화 미반영</div>' +
+      '<div class="gm3d-act"><button type="button" class="gm3d-btn" data-gm3d-detail>전체 상세 보기 →</button>' +
+      '<button type="button" class="gm3d-btn line" data-gm3d-close>닫기</button></div>';
+    return h;
+  }
+  function bCardUpdate() {
+    var card = B.card; if (!card) return;
+    var hit = null;
+    if (B.sel) (B.items || []).forEach(function (b) { if (String(b.no) === String(B.sel)) hit = b; });
+    if (!hit) { card.classList.remove('on'); card.innerHTML = ''; return; }
+    card.innerHTML = bCardHTML(hit);
+    card.classList.add('on');
+    var closeCard = function (ev) {
+      ev.stopPropagation();
+      if (B.onClear) B.onClear(); else { B.sel = ''; blocksSel(); }
+    };
+    [card.querySelector('[data-gm3d-x]'), card.querySelector('[data-gm3d-close]')].forEach(function (el) {
+      if (el) el.addEventListener('click', closeCard);
+    });
+    var more = card.querySelector('[data-gm3d-detail]');
+    if (more) more.addEventListener('click', function (ev) {
+      ev.stopPropagation();
+      if (B.onDetail) B.onDetail(String(hit.no));
+      else { var side = document.querySelector('#gnside'); if (side && side.scrollIntoView) { try { side.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } catch (e) { /* noop */ } } }
+    });
   }
 
   function blockBounds(no) {
@@ -205,6 +383,7 @@
   }
 
   function blocksSel() {
+    bCardUpdate();
     var m = B.map;
     if (!m || !m.isStyleLoaded || !m.getLayer('gn-blocks-3d')) return;
     try {
@@ -224,19 +403,25 @@
     clearTimeout(B.timer);
     if (B.ro) { try { B.ro.disconnect(); } catch (e) { /* noop */ } B.ro = null; }
     if (B.map) { try { B.map.remove(); } catch (e0) { /* noop */ } B.map = null; }
-    B.host = null; B.note = null; B.items = []; B.sel = ''; B.onSelect = null;
+    B.host = null; B.note = null; B.items = []; B.sel = ''; B.onSelect = null; B.onClear = null; B.onDetail = null; B.card = null;
   }
 
   function renderBlocks(host, opts) {
     destroyBlocks();
     opts = opts || {};
-    B.host = host; B.items = opts.items || []; B.onSelect = opts.onSelect || null; B.sel = String(opts.selectedId || '');
+    B.host = host; B.items = opts.items || []; B.onSelect = opts.onSelect || null; B.onClear = opts.onClear || null; B.onDetail = opts.onDetail || null; B.sel = String(opts.selectedId || '');
     host.innerHTML = '';
     var note = document.createElement('div');
     note.className = 'kmap-load kmap3d-load';
     note.textContent = '3D 지도를 불러오는 중입니다…';
     host.appendChild(note);
     B.note = note;
+    var card = document.createElement('div');
+    card.className = 'gm3d-card';
+    card.setAttribute('role', 'dialog');
+    card.setAttribute('aria-label', '선택한 블록 요약');
+    host.appendChild(card);
+    B.card = card;
     if (typeof ResizeObserver !== 'undefined') {
       B.ro = new ResizeObserver(function () { try { if (B.map) B.map.resize(); } catch (e) { /* noop */ } });
       try { B.ro.observe(host); } catch (e0) { B.ro = null; }
@@ -301,19 +486,47 @@
             'text-size': bLabelSizeExpr(),
             'text-allow-overlap': true, 'text-ignore-placement': true
           }, paint: { 'text-color': '#ffffff' } });
-          map.addLayer({ id: 'gn-blocks-name', type: 'symbol', source: 'gn-block-pt', minzoom: 14.5, layout: {
-            'text-field': ['get', 'name'], 'text-font': ['Noto Sans Regular'], 'text-size': 11.5,
-            'text-offset': [0, 1.8], 'text-anchor': 'top', 'text-max-width': 11, 'text-optional': true
+          /* 블록 이름 라벨 — 예전에는 minzoom 14.5 라서 초기 화면(줌 ~13)에서 이름이 통째로 숨었습니다.
+             이제 처음부터 보이고, 붙는 자리는 text-variable-anchor 가 상·하·좌·우로 비켜 배치합니다.
+             대지면적이 큰 블록(sk 음수)을 먼저 배치합니다. */
+          map.addLayer({ id: 'gn-blocks-name', type: 'symbol', source: 'gn-block-pt', layout: {
+            'text-field': ['get', 'name'], 'text-font': ['Noto Sans Regular'], 'text-size': bNameSizeExpr(),
+            'text-variable-anchor': ['top', 'bottom', 'left', 'right'], 'text-radial-offset': 1.0,
+            'text-max-width': 9, 'text-padding': 2, 'text-optional': true, 'symbol-sort-key': ['get', 'sk']
           }, paint: { 'text-color': '#0f2740', 'text-halo-color': 'rgba(255,255,255,.95)', 'text-halo-width': 1.6 } });
 
-          var onClick = function (ev) {
-            var f = ev.features && ev.features[0];
-            var no = f && f.properties && f.properties.no;
-            if (no && B.onSelect) B.onSelect(String(no));
+          /* 클릭/터치 판정 — 예전처럼 레이어별 핸들러를 겹쳐 두면 3D 돌출면과 번호 핀이 같이 맞아
+             엉뚱한 블록이 열렸습니다. 한 핸들러에서 ① 눌린 자리에 번호·이름 라벨이 있으면 그 라벨의
+             기준점(핀)까지 가장 가까운 블록을, ② 없으면 3D 돌출면·바닥을 맞힌 블록을 고릅니다. */
+          var pickNo = function (ev) {
+            var m = B.map; if (!m || !ev || !ev.point) return '';
+            var pt = ev.point;
+            var lab = m.queryRenderedFeatures(pt, { layers: ['gn-blocks-dot', 'gn-blocks-label', 'gn-blocks-name'] });
+            if (lab && lab.length) {
+              var best = '', bd = Infinity;
+              lab.forEach(function (f) {
+                var no = f && f.properties && f.properties.no; if (!no) return;
+                var g = f.geometry && f.geometry.type === 'Point' ? m.project(f.geometry.coordinates) : pt;
+                var d = (g.x - pt.x) * (g.x - pt.x) + (g.y - pt.y) * (g.y - pt.y);
+                if (d < bd) { bd = d; best = String(no); }
+              });
+              if (best) return best;
+            }
+            var poly = m.queryRenderedFeatures(pt, { layers: ['gn-blocks-3d', 'gn-blocks-flat'] });
+            if (poly && poly.length) {
+              for (var i = 0; i < poly.length; i++) {
+                var no2 = poly[i] && poly[i].properties && poly[i].properties.no;
+                if (no2) return String(no2);
+              }
+            }
+            return '';
           };
-          map.on('click', 'gn-blocks-3d', onClick);
-          map.on('click', 'gn-blocks-dot', onClick);
-          ['gn-blocks-3d', 'gn-blocks-dot'].forEach(function (id) {
+          var onClick = function (ev) {
+            var no = pickNo(ev);
+            if (no && B.onSelect) B.onSelect(no);
+          };
+          map.on('click', onClick);
+          ['gn-blocks-3d', 'gn-blocks-dot', 'gn-blocks-name'].forEach(function (id) {
             map.on('mouseenter', id, function () { map.getCanvas().style.cursor = 'pointer'; });
             map.on('mouseleave', id, function () { map.getCanvas().style.cursor = ''; });
           });
