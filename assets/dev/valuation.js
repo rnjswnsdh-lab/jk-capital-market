@@ -854,12 +854,12 @@
       card('매입가', n0(r.price) + '억', '평당 ' + n0(r.pricePerPy / 1e4) + '만원'),
       card('총투자비', n0(r.total) + '억', '부대비용 ' + n0(r.acq) + '억 · CAPEX ' + n0(r.capex0) + '억'),
       card('에쿼티', n0(r.equity) + '억', '부채 ' + n0(r.senior + r.mezz) + '억 · LTV ' + pct1(r.ltv)),
-      card('Y1 NOI', n1(r.noi1) + '억', 'Going-in Cap ' + pct2(r.entryCap * 100)),
-      card('Levered IRR', irrPct(r.levIrr), '목표 ' + n1(target) + '% ' + (irrOk ? '▲ 초과' : '▽ 미달'), irrOk ? 'good' : 'bad'),
-      card('Unlevered IRR', irrPct(r.unlevIrr), '자산 단독'),
-      card('Equity Multiple', isFinite(r.em) ? r.em.toFixed(2) + 'x' : '-', '총회수/에쿼티'),
+      card('1년차 NOI', n1(r.noi1) + '억', 'Going-in Cap ' + pct2(r.entryCap * 100)),
+      card('레버드 IRR', irrPct(r.levIrr), '목표 ' + n1(target) + '% ' + (irrOk ? '▲ 초과' : '▽ 미달'), irrOk ? 'good' : 'bad'),
+      card('언레버드 IRR', irrPct(r.unlevIrr), '자산 단독'),
+      card('에쿼티 배수 (EM)', isFinite(r.em) ? r.em.toFixed(2) + 'x' : '-', '총회수 ÷ 에쿼티'),
       card('평균 CoC', pct2(r.avgCoc * 100), '연 NCF/에쿼티 평균'),
-      card('Exit 매각가', n0(r.exitValue) + '억', 'Exit Cap ' + pct2(num(S.inp.exit_cap_pct))),
+      card('매각가 (Exit)', n0(r.exitValue) + '억', 'Exit Cap ' + pct2(num(S.inp.exit_cap_pct))),
       card('최저 DSCR', isFinite(r.dscrMin) ? r.dscrMin.toFixed(2) + 'x' : '-', '이자 대비 NOI')
     ].join('');
   }
