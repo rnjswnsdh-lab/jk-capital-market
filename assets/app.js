@@ -231,6 +231,16 @@
     var s = sessGet();
     return !!(s && s.role === 'member');
   }
+  /* 관리자 판정 — 2026-12-23 지시: 밸류에이션 상세(개략설계·밸류에이션 탭·산출 상세)는 관리자만.
+     CM 의 현존 재원만 씁니다 — 팀 모드(?view=team 또는 세션 role==='member')는 비관리자,
+     세션 없음(접속코드 게이트) 또는 role==='admin'은 관리자. */
+  function isAdminMode() {
+    if (isTeam()) return false;
+    var s = sessGet();
+    if (s && s.role && s.role !== 'admin') return false;
+    return true;
+  }
+  var ADMIN_ONLY_TABS = { mass: 1, val: 1 };
   function emailGate() { var g = gateState(); return !!(g && g.who && String(g.who) !== 'code' && String(g.who).indexOf('@') > 0); }
   function memLoginPending() { return emailGate() && !sessGet(); }
   function statusOf(kind, id, dflt) { return ST.st[kind + ':' + id] || dflt || '진행중'; }
@@ -3654,13 +3664,20 @@
   /* ══ 물건 분석 탭 — 시장분석 → 임차인 분석 → 권리 분석 → 개략설계 → 밸류에이션 ══
      탭 본문은 assets/dev/cm-analysis.js 가 그립니다. 계산은 원본 모듈(개략설계·사업수지·
      밸류에이션)을 그대로 쓰고, 이 화면은 물건 시트 값과 근거 등급만 옮겨 줍니다. */
-  function anaTab(p) { return (ST.ana || {})[p.id] || 'market'; }
+  function anaTab(p) {
+    var t = (ST.ana || {})[p.id] || 'market';
+    if (ADMIN_ONLY_TABS[t] && !isAdminMode()) return 'market';
+    return t;
+  }
   function anaHTML(p) {
     var A = window.JKCM_ANALYSIS;
     if (!A) return '<div class="dsec"><h3>물건 분석</h3><p class="kv-note">분석 모듈을 불러오지 못했습니다 — 새로 고침해 주십시오.</p></div>';
+    var adm = isAdminMode();
+    var tabs = A.TABS.filter(function (t) { return adm || !ADMIN_ONLY_TABS[t[0]]; });
     var cur = anaTab(p);
+    if (!tabs.some(function (t) { return t[0] === cur; })) cur = 'market';
     return '<div class="ana" id="ana-' + esc(p.id) + '">' +
-      '<div class="anabar">' + A.TABS.map(function (t) {
+      '<div class="anabar">' + tabs.map(function (t) {
         return '<button type="button" data-anatab="' + esc(p.id) + '|' + t[0] + '"' + (cur === t[0] ? ' class="on"' : '') + '>' + esc(t[1]) + '</button>';
       }).join('') + '</div>' +
       '<div class="anabody" id="anabody-' + esc(p.id) + '"' + (cur === 'val' ? ' data-needval="1"' : '') + '>' +
@@ -3669,6 +3686,7 @@
   /* 탭 본문을 붙인 직후 — 버튼·값 입력과 밸류에이션 화면을 모듈에 연결합니다. */
   function mountAna(id, tab) {
     var A = window.JKCM_ANALYSIS; if (!A) return;
+    if (ADMIN_ONLY_TABS[tab] && !isAdminMode()) return;
     var p = PROPS.filter(function (x) { return x.id === id; })[0];
     if (!p) return;
     try { if (A.bind) A.bind(p, assetX(id)); } catch (e) { /* noop */ }
@@ -3695,16 +3713,19 @@
 
     h += anaHTML(p);
 
-    /* 예상매물 사전검토 후보 — 2026-12-23 지시: 분석 탭(개략설계→밸류에이션)의 결과를 보고 고르는 자리로, 탭 블록 바로 뒤에 둔다 */
+    /* 예상매물 사전검토 후보 — 2026-12-23 지시: 분석 탭(개략설계→밸류에이션)의 결과를 보고 고르는 자리로, 탭 블록 바로 뒤에 둔다.
+       밸류에이션을 보는 관리자 전용 입력 장치라 관리자 외에는 숨깁니다(2026-12-23). */
     var pcCur = (ST.precheck || {})[p.id] || '';
-    var pcBlock = '<div id="precheck-' + esc(p.id) + '" style="margin-top:8px">' +
-      '<h3 style="margin:0 0 6px;font-size:13px;font-weight:700;color:var(--ink)">예상매물 사전검토 후보 <span class="sub2" style="font-weight:400">밸류에이션 비교를 보고 정합니다 — 2027 사업계획의 섹터 사전검토·지방 DC 수임 항목으로 올라갑니다</span></h3><div class="chips">' +
-      [['오피스', '오피스'], ['물류', '물류'], ['호텔', '호텔'], ['DC', '지방 DC']].map(function (c) {
-        return '<button type="button" class="chip' + (pcCur === c[0] ? ' on' : '') + '" data-precheck="' + esc(p.id) + '|' + esc(c[0]) + '">' + esc(c[1]) + '</button>';
-      }).join('') +
-      (pcCur ? '<button type="button" class="chip x" data-precheck="' + esc(p.id) + '|">해제</button>' : '') +
-      '</div>' + (pcCur ? '<p class="kv-note">현재 <b>' + esc(pcCur === 'DC' ? '지방 DC' : pcCur) + ' 예상매물 사전검토</b> 후보로 지정돼 있습니다 — 2027 사업계획 탭 해당 항목에 표시됩니다.</p>' : '<p class="kv-note">지정하지 않았습니다. 사전검토 대상으로 볼 물건만 고르십시오.</p>') + '</div>';
-    h += '<div class="dsec pcsec">' + pcBlock + '</div>';
+    if (isAdminMode()) {
+      var pcBlock = '<div id="precheck-' + esc(p.id) + '" style="margin-top:8px">' +
+        '<h3 style="margin:0 0 6px;font-size:13px;font-weight:700;color:var(--ink)">예상매물 사전검토 후보 <span class="sub2" style="font-weight:400">밸류에이션 비교를 보고 정합니다 — 2027 사업계획의 섹터 사전검토·지방 DC 수임 항목으로 올라갑니다</span></h3><div class="chips">' +
+        [['오피스', '오피스'], ['물류', '물류'], ['호텔', '호텔'], ['DC', '지방 DC']].map(function (c) {
+          return '<button type="button" class="chip' + (pcCur === c[0] ? ' on' : '') + '" data-precheck="' + esc(p.id) + '|' + esc(c[0]) + '">' + esc(c[1]) + '</button>';
+        }).join('') +
+        (pcCur ? '<button type="button" class="chip x" data-precheck="' + esc(p.id) + '|">해제</button>' : '') +
+        '</div>' + (pcCur ? '<p class="kv-note">현재 <b>' + esc(pcCur === 'DC' ? '지방 DC' : pcCur) + ' 예상매물 사전검토</b> 후보로 지정돼 있습니다 — 2027 사업계획 탭 해당 항목에 표시됩니다.</p>' : '<p class="kv-note">지정하지 않았습니다. 사전검토 대상으로 볼 물건만 고르십시오.</p>') + '</div>';
+      h += '<div class="dsec pcsec">' + pcBlock + '</div>';
+    }
 
     h += '<div class="dcols"><div class="dcol">';
     h += '<div class="dsec"><h3>① 기본</h3><dl class="kv">' +
@@ -4862,6 +4883,7 @@
       var pk2 = e.target.closest('[data-precheck]');
       if (pk2) {
         e.preventDefault(); e.stopPropagation();
+        if (!isAdminMode()) return;
         var pv = String(pk2.getAttribute('data-precheck')).split('|');
         ST.precheck = ST.precheck || {};
         if (pv[1]) ST.precheck[pv[0]] = pv[1]; else delete ST.precheck[pv[0]];
@@ -4974,6 +4996,7 @@
         e.preventDefault(); e.stopPropagation();
         var av = String(at.getAttribute('data-anatab')).split('|');
         var aid = av[0], atab = av[1];
+        if (ADMIN_ONLY_TABS[atab] && !isAdminMode()) return;
         var ap = PROPS.filter(function (x) { return x.id === aid; })[0];
         if (!ap) return;
         ST.ana = ST.ana || {}; ST.ana[aid] = atab; save();

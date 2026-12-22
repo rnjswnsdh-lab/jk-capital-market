@@ -24,6 +24,21 @@
 
   var VER = 'v1';
 
+  /* 관리자 판정 — 2026-12-23 지시: 밸류에이션 상세(산출 가정·상수·점수 구성)는 관리자만,
+     결과(매입가·entry cap·레버리지 IRR·역산 매수가·순위·판정 한 줄)는 팀원도 봅니다.
+     CM 의 현존 재원만 씁니다 — ?view=team 또는 세션 role==='member' → 비관리자,
+     세션 없음(접속코드 게이트) 또는 role==='admin' → 관리자. 새 권한 체계는 만들지 않습니다. */
+  function isAdminMode() {
+    try {
+      if (/(\?|&)view=team/.test(String(window.location && window.location.search || ''))) return false;
+      var raw = window.localStorage ? window.localStorage.getItem('jkcm:session:v1') : null;
+      if (!raw) return true;
+      var s = JSON.parse(raw);
+      if (!s) return true;
+      return s.role === 'admin';
+    } catch (e) { return true; }
+  }
+
   /* ─────────────── 가정 상수 (화면 표시용 문자열 포함) ─────────────── */
   var ASSUME = {
     opexRatio: 0.25,          /* 관리비·운영비 = 유효임대수입의 25% (NOI = 75%) */
@@ -506,19 +521,20 @@
     if (h >= 0) return '잔여 +' + n1(h) + '%p';
     return '용적률 초과(' + n1(h) + '%p)';
   }
-  function verdictOf(c) {
+  function verdictOf(c, full) {
+    if (full === undefined) full = true;
     var parts = [];
     if (c.prog.done) parts.push('매각 완료');
     if (c.hotel) {
-      if (c.entryCap != null) parts.push('entry cap ' + n1(c.entryCap) + '%' + (c.entryCap >= c.req.core ? '(코어 ' + c.req.core + '% 이상)' : '(코어 ' + c.req.core + '% 미달)'));
+      if (c.entryCap != null) parts.push('entry cap ' + n1(c.entryCap) + '%' + (full ? (c.entryCap >= c.req.core ? '(코어 ' + c.req.core + '% 이상)' : '(코어 ' + c.req.core + '% 미달)') : ''));
       parts.push(c.reason || '계산 제외 — 호텔');
       var ht = headroomTxt(c.far);
-      if (ht && !/미확인/.test(ht)) parts.push(ht);
+      if (full && ht && !/미확인/.test(ht)) parts.push(ht);
       return parts.join(' · ');
     }
     if (c.levIrr == null || !isFinite(c.levIrr)) {
       if (c.reason) parts.push(c.reason);
-      if (c.solve7 != null && isFinite(c.solve7)) parts.push('역산(' + c.req.core + '%) ' + comma(c.solve7) + '억');
+      if (c.solve7 != null && isFinite(c.solve7)) parts.push((full ? '역산(' + c.req.core + '%) ' : '역산 ') + comma(c.solve7) + '억');
       return parts.join(' · ');
     }
     var band = c.levIrr >= c.req.opp ? '오퍼튜닉 충족'
@@ -527,9 +543,9 @@
     parts.push(band + '(' + sgn(c.levIrr, 1) + ')');
     if (c.solve7 != null && isFinite(c.solve7) && c.price && c.price.v > 0) {
       var gap = (c.price.v - c.solve7) / c.solve7 * 100;
-      parts.push('역산(' + c.req.core + '%) 대비 ' + (gap > 0 ? '+' + gap.toFixed(0) + '% 비쌈' : gap.toFixed(0) + '% 여유'));
+      parts.push((full ? '역산(' + c.req.core + '%) 대비 ' : '역산 대비 ') + (gap > 0 ? '+' + gap.toFixed(0) + '% 비쌈' : gap.toFixed(0) + '% 여유'));
     }
-    parts.push(headroomTxt(c.far));
+    if (full) parts.push(headroomTxt(c.far));
     return parts.join(' · ');
   }
 
@@ -584,19 +600,27 @@
     return '<td><span class="scorename">' + nm + '</span><span class="scoremut">' + esc((p.sec || '') + (p.region ? ' · ' + p.region : '')) + '</span></td>';
   }
 
-  function tableHead() {
+  function tableHead(adm) {
+    if (adm === false) {
+      /* 비관리자 — 결과 숫자만: 잔여 용적률(밸류에드 상세)과 요구수익률 상수는 뺍니다. */
+      return '<thead><tr><th>순위</th><th>물건</th><th class="num">매입가(원본)</th><th class="num">Entry Cap</th>' +
+        '<th class="num">Lev. IRR</th><th class="num">역산 매수가</th>' +
+        '<th>만기 · 상태</th><th>판단</th></tr></thead>';
+    }
     return '<thead><tr><th>순위</th><th>물건</th><th class="num">매입가(원본)</th><th class="num">Entry Cap</th>' +
       '<th class="num">Lev. IRR</th><th class="num">역산 매수가 @' + n1(reqProfiles().core) + '%</th>' +
       '<th>잔여 용적률</th><th>만기 · 상태</th><th>판단</th></tr></thead>';
   }
-  function rowHTML(p, rank) {
+  function rowHTML(p, rank, adm) {
+    if (adm === undefined) adm = isAdminMode();
     var c = calcOf(p), s = scoreOf(p);
     var rk = rank != null ? rank : '—';
-    var sc = s ? '<span class="scoremut">' + n1(s.total) + '점</span>' : '<span class="scoremut">미산정</span>';
+    var sc = adm ? (s ? '<span class="scoremut">' + n1(s.total) + '점</span>' : '<span class="scoremut">미산정</span>') : '';
     return '<tr class="scorerow">' +
       '<td class="num"><b>' + rk + '</b>' + sc + '</td>' +
-      nameCell(p, c) + priceCell(c) + entryCell(c) + irrCell(c) + solveCell(c) + farCell(c) + statusCell(c) +
-      '<td class="scoreverdict">' + esc(verdictOf(c)) + '</td></tr>';
+      nameCell(p, c) + priceCell(c) + entryCell(c) + irrCell(c) + solveCell(c) +
+      (adm ? farCell(c) : '') + statusCell(c) +
+      '<td class="scoreverdict">' + esc(verdictOf(c, adm)) + '</td></tr>';
   }
 
   /* ─────────────── ① 운용사 상세 — 순위 블록 ─────────────── */
@@ -620,31 +644,37 @@
 
   var HTML_CACHE = {};
   function ownerBlockHTML(owner) {
-    var ck = 'owner:' + owner;
+    var adm = isAdminMode();
+    var ck = 'owner:' + owner + '|' + (adm ? 'a' : 't');
     if (HTML_CACHE[ck]) return HTML_CACHE[ck];
     var items = ownerProps(owner);
     if (!items.length) return '';
     var arr = ranked(items);
     if (!arr.length) return '';
     var h = '<div class="scorebox" id="scorebox-owner">' +
-      '<h4>📊 매입가 기준 수익성 · 밸류애드 가능성 순위 <span>잣대 ' + esc(VER) + ' · 수익성 40 · 밸류애드 25 · 진행도 20 · 자본구조 15</span></h4>' +
-      '<div class="scorewrap"><table class="anat scoret">' + tableHead() + '<tbody>';
+      '<h4>📊 매입가 기준 수익성 · 밸류애드 가능성 순위' +
+      (adm ? ' <span>잣대 ' + esc(VER) + ' · 수익성 40 · 밸류애드 25 · 진행도 20 · 자본구조 15</span>' : '') + '</h4>' +
+      '<div class="scorewrap"><table class="anat scoret">' + tableHead(adm) + '<tbody>';
     var seen = {};
     arr.forEach(function (r, i) {
-      h += rowHTML(r.p, i + 1); seen[r.p.id] = 1;
+      h += rowHTML(r.p, i + 1, adm); seen[r.p.id] = 1;
     });
     items.forEach(function (p) {
       if (seen[p.id]) return;
-      h += rowHTML(p, null);
+      h += rowHTML(p, null, adm);
     });
     h += '</tbody></table></div>';
-    h += '<p class="ananote">가정 상수 — ' + esc(ASSUME_TXT) + ' · 요구수익률: 코어 앤 코어플러스 ' + n1(reqProfiles().core) +
-      '% / 밸류애드 ' + n1(reqProfiles().va) + '% / 오퍼튜닉 ' + n1(reqProfiles().opp) + '% (사내 기준) · ' +
-      '매입 원본가 기준으로 매수했을 때의 수익률이며 판단은 가정에 기반한 참고치입니다.</p>';
-    if (String(owner).indexOf('신한리츠운용') >= 0) {
-      h += unregHTML();
-      h += '<p class="ananote">예상매물 엑셀 10건 대조 — CM 등재 7건(그레이츠 숭례·신한L타워·그레이츠 청계·이천 단천리·GS서초타워·다동 패스트파이브타워·신라스테이 천안) · 미등재 3건(삼성화재 역삼빌딩·캠브리지빌딩·트윈시티남산) · CM에만 있는 신한리츠운용 자산 1건(나인트리 호텔 동대문 · 매각 완료). ' +
-        '엑셀 대출만기: ' + esc(SHINHAN_LOANMAT) + '.</p>';
+    if (adm) {
+      h += '<p class="ananote">가정 상수 — ' + esc(ASSUME_TXT) + ' · 요구수익률: 코어 앤 코어플러스 ' + n1(reqProfiles().core) +
+        '% / 밸류애드 ' + n1(reqProfiles().va) + '% / 오퍼튜닉 ' + n1(reqProfiles().opp) + '% (사내 기준) · ' +
+        '매입 원본가 기준으로 매수했을 때의 수익률이며 판단은 가정에 기반한 참고치입니다.</p>';
+      if (String(owner).indexOf('신한리츠운용') >= 0) {
+        h += unregHTML();
+        h += '<p class="ananote">예상매물 엑셀 10건 대조 — CM 등재 7건(그레이츠 숭례·신한L타워·그레이츠 청계·이천 단천리·GS서초타워·다동 패스트파이브타워·신라스테이 천안) · 미등재 3건(삼성화재 역삼빌딩·캠브리지빌딩·트윈시티남산) · CM에만 있는 신한리츠운용 자산 1건(나인트리 호텔 동대문 · 매각 완료). ' +
+          '엑셀 대출만기: ' + esc(SHINHAN_LOANMAT) + '.</p>';
+      }
+    } else {
+      h += '<p class="ananote">매입 원본가 기준으로 매수했을 때의 수익률이며 판단은 참고치입니다.</p>';
     }
     h += '</div>';
     HTML_CACHE[ck] = h;
@@ -653,6 +683,7 @@
 
   /* ─────────────── ② 물건 상세 — 카드 ─────────────── */
   function assetCardHTML(p) {
+    var adm = isAdminMode();
     var c = calcOf(p), s = scoreOf(p);
     if (!c) return '';
     var g = globalRank();
@@ -661,11 +692,12 @@
     var oRank = '—';
     for (var i = 0; i < oArr.length; i++) if (oArr[i].p.id === p.id) { oRank = (i + 1) + '위 / ' + oArr.length + '건'; break; }
     var h = '<div class="dsec scorecard" id="scorecard-' + esc(p.id) + '">' +
-      '<h3>📊 매입가 기준 수익성 · 밸류애드 가능성 <span class="sub2">잣대 ' + esc(VER) + ' · 전체 ' + gRank + ' · ' + esc(p.owner || '운용사 미상') + ' 내 ' + oRank + '</span></h3>';
+      '<h3>📊 매입가 기준 수익성 · 밸류애드 가능성 <span class="sub2">' + (adm ? '잣대 ' + esc(VER) + ' · ' : '') + '전체 ' + gRank + ' · ' + esc(p.owner || '운용사 미상') + ' 내 ' + oRank + '</span></h3>';
     if (!s) {
       h += '<p class="anawarn">' + esc(/^계산 제외/.test(c.reason || '') ? c.reason : ('산정 제외 — ' + (c.reason || '자료 부족'))) + '</p>';
-      if (c.solve7 != null && isFinite(c.solve7)) h += '<p class="kv-note">역산 매수가(' + n1(c.req.core) + '%): ' + comma(c.solve7) + '억</p>';
-      h += '<p class="kv-note">' + esc(ASSUME_TXT) + '</p></div>';
+      if (c.solve7 != null && isFinite(c.solve7)) h += '<p class="kv-note">' + (adm ? '역산 매수가(' + n1(c.req.core) + '%): ' : '역산 매수가: ') + comma(c.solve7) + '억</p>';
+      if (adm) h += '<p class="kv-note">' + esc(ASSUME_TXT) + '</p>';
+      h += '</div>';
       return h;
     }
     var band = (c.levIrr != null && isFinite(c.levIrr))
@@ -673,37 +705,44 @@
       : (c.entryCap != null ? (c.entryCap >= c.req.core ? '코어 기준 이상(entry cap)' : '코어 미달(entry cap)') : '—');
     var farMain = c.far.headroom != null ? ((c.far.headroom > 0 ? '+' : '') + n1(c.far.headroom) + '%p') : '미확인';
     var farSub = c.far.cur != null && c.far.allowed != null ? (n1(c.far.cur) + ' / ' + comma(c.far.allowed) + '%') : (c.far.reason || '');
+    var gapTxt = (c.price && c.solve7 != null && isFinite(c.solve7)) ? '매입가 ' + ((c.price.v - c.solve7) / c.solve7 * 100 > 0 ? '+' : '') + ((c.price.v - c.solve7) / c.solve7 * 100).toFixed(0) + '%' : '';
     h += '<div class="scorekpis">' +
       '<div><span>기준가</span><b>' + (c.price ? comma(c.price.v) + '억' : '미공개') + '</b><i>' + esc(c.price ? c.price.basis : '') + '</i></div>' +
-      '<div><span>Entry Cap</span><b>' + (c.entryCap != null && isFinite(c.entryCap) ? n2(c.entryCap) + '%' : '—') + '</b><i>' + (c.hotel ? '호텔 지표' : 'NOI ÷ 기준가') + '</i></div>' +
+      '<div><span>Entry Cap</span><b>' + (c.entryCap != null && isFinite(c.entryCap) ? n2(c.entryCap) + '%' : '—') + '</b><i>' + (adm ? (c.hotel ? '호텔 지표' : 'NOI ÷ 기준가') : '') + '</i></div>' +
       '<div><span>Levered IRR</span><b class="' + (c.levIrr != null && c.levIrr >= c.req.va ? 'scoregood' : (c.levIrr != null && c.levIrr < 0 ? 'scorebad' : '')) + '">' +
-        (c.levIrr != null && isFinite(c.levIrr) ? sgn(c.levIrr, 1) : (c.hotel ? '제외 — 호텔' : '—')) + '</b><i>' + (c.hotel ? '' : '보유 ' + ASSUME.holdYears + '년 · LTV ' + n1(c.ltv) + '% · 금리 ' + n2(c.rate) + '%') + '</i></div>' +
-      '<div><span>요구수익률 판정</span><b>' + esc(band) + '</b><i>' + n1(c.req.core) + ' / ' + n1(c.req.va) + ' / ' + n1(c.req.opp) + '%</i></div>' +
-      '<div><span>역산 매수가 @' + n1(c.req.core) + '%</span><b>' + (c.solve7 != null && isFinite(c.solve7) ? comma(c.solve7) + '억' : '—') + '</b><i>' + (c.price && c.solve7 != null && isFinite(c.solve7) ? '매입가 ' + ((c.price.v - c.solve7) / c.solve7 * 100 > 0 ? '+' : '') + ((c.price.v - c.solve7) / c.solve7 * 100).toFixed(0) + '%' : '') + '</i></div>' +
-      '<div><span>잔여 용적률</span><b class="' + (c.far.headroom != null && c.far.headroom >= 100 ? 'scoregood' : (c.far.headroom != null && c.far.headroom < 0 ? 'scorebad' : '')) + '">' + esc(farMain) + '</b><i>' + esc(farSub) + '</i></div>' +
+        (c.levIrr != null && isFinite(c.levIrr) ? sgn(c.levIrr, 1) : (c.hotel ? '제외 — 호텔' : '—')) + '</b><i>' + (adm ? (c.hotel ? '' : '보유 ' + ASSUME.holdYears + '년 · LTV ' + n1(c.ltv) + '% · 금리 ' + n2(c.rate) + '%') : '') + '</i></div>' +
+      '<div><span>요구수익률 판정</span><b>' + esc(band) + '</b><i>' + (adm ? n1(c.req.core) + ' / ' + n1(c.req.va) + ' / ' + n1(c.req.opp) + '%' : '') + '</i></div>' +
+      '<div><span>역산 매수가' + (adm ? ' @' + n1(c.req.core) + '%' : '') + '</span><b>' + (c.solve7 != null && isFinite(c.solve7) ? comma(c.solve7) + '억' : '—') + '</b><i>' + gapTxt + '</i></div>' +
+      (adm ? '<div><span>잔여 용적률</span><b class="' + (c.far.headroom != null && c.far.headroom >= 100 ? 'scoregood' : (c.far.headroom != null && c.far.headroom < 0 ? 'scorebad' : '')) + '">' + esc(farMain) + '</b><i>' + esc(farSub) + '</i></div>' : '') +
       '</div>';
-    h += '<p class="kv-note">판단 — ' + esc(verdictOf(c)) + ' · 점수 ' + n1(s.total) + '점 (수익성 ' + n1(s.profit) + ' · 밸류애드 ' + n1(s.va) + ' · 진행도 ' + n1(s.progress) + ' · 자본구조 ' + s.cap + ')' +
-      (c.ltvAssumed || c.rateAssumed ? ' · LTV·금리 일부 가정(' + (c.ltvAssumed ? 'LTV ' + n1(c.ltv) + '%' : '') + (c.rateAssumed ? (c.ltvAssumed ? ', ' : '') + '금리 ' + n2(c.rate) + '%' : '') + ')' : '') + '</p>';
-    h += '<p class="kv-note">' + esc(ASSUME_TXT) + '</p></div>';
+    h += '<p class="kv-note">판단 — ' + esc(verdictOf(c, adm)) +
+      (adm ? (' · 점수 ' + n1(s.total) + '점 (수익성 ' + n1(s.profit) + ' · 밸류애드 ' + n1(s.va) + ' · 진행도 ' + n1(s.progress) + ' · 자본구조 ' + s.cap + ')' +
+        (c.ltvAssumed || c.rateAssumed ? ' · LTV·금리 일부 가정(' + (c.ltvAssumed ? 'LTV ' + n1(c.ltv) + '%' : '') + (c.rateAssumed ? (c.ltvAssumed ? ', ' : '') + '금리 ' + n2(c.rate) + '%' : '') + ')' : '')) : '') + '</p>';
+    if (adm) h += '<p class="kv-note">' + esc(ASSUME_TXT) + '</p>';
+    h += '</div>';
     return h;
   }
 
   /* ─────────────── ③ 물건 목록 — 전체 순위 ─────────────── */
   function rankBlockHTML(props) {
+    var adm = isAdminMode();
     var pop = props || propsAll();
-    var ck = 'rank:' + pop.length;
+    var ck = 'rank:' + pop.length + '|' + (adm ? 'a' : 't');
     if (HTML_CACHE[ck]) return HTML_CACHE[ck];
     var arr = ranked(pop);
     if (!arr.length) return '';
     var total = pop.length;
     function rows(list, offset) {
-      return list.map(function (r, i) { return rowHTML(r.p, offset + i + 1); }).join('');
+      return list.map(function (r, i) { return rowHTML(r.p, offset + i + 1, adm); }).join('');
     }
     var h = '<div class="block scorerank" id="scoreRankAll">' +
-      '<h2>📊 매입가 기준 수익성 · 밸류애드 순위 <span>산정 ' + arr.length + '건 / 전체 ' + total + '건 · 잣대 ' + esc(VER) + '</span></h2>' +
-      '<div class="scorewrap"><table class="anat scoret">' + tableHead() + '<tbody>' + rows(arr.slice(0, 10), 0) + '</tbody></table></div>' +
-      '<details class="scoreall"><summary>전체 ' + arr.length + '건 펼치기</summary><div class="scorewrap"><table class="anat scoret">' + tableHead() + '<tbody>' + rows(arr, 0) + '</tbody></table></div></details>' +
-      '<p class="ananote">점수 = 수익성 ' + ASSUME.weights.profit + ' + 밸류애드 ' + ASSUME.weights.va + ' + 만기·매각 진행도 ' + ASSUME.weights.progress + ' + 자본구조 신뢰도 ' + ASSUME.weights.cap + '. ' + esc(ASSUME_TXT) + ' · 판단은 가정에 기반한 참고치입니다.</p></div>';
+      '<h2>📊 매입가 기준 수익성 · 밸류애드 순위 <span>산정 ' + arr.length + '건 / 전체 ' + total + '건' + (adm ? ' · 잣대 ' + esc(VER) : '') + '</span></h2>' +
+      '<div class="scorewrap"><table class="anat scoret">' + tableHead(adm) + '<tbody>' + rows(arr.slice(0, 10), 0) + '</tbody></table></div>' +
+      '<details class="scoreall"><summary>전체 ' + arr.length + '건 펼치기</summary><div class="scorewrap"><table class="anat scoret">' + tableHead(adm) + '<tbody>' + rows(arr, 0) + '</tbody></table></div></details>' +
+      (adm
+        ? '<p class="ananote">점수 = 수익성 ' + ASSUME.weights.profit + ' + 밸류애드 ' + ASSUME.weights.va + ' + 만기·매각 진행도 ' + ASSUME.weights.progress + ' + 자본구조 신뢰도 ' + ASSUME.weights.cap + '. ' + esc(ASSUME_TXT) + ' · 판단은 가정에 기반한 참고치입니다.</p>'
+        : '<p class="ananote">매입 원본가 기준으로 매수했을 때의 수익률이며 판단은 참고치입니다.</p>') +
+      '</div>';
     HTML_CACHE[ck] = h;
     return h;
   }
@@ -712,6 +751,7 @@
   window.JKCM_SCORE = {
     VER: VER,
     ASSUME: ASSUME,
+    isAdmin: isAdminMode,
     req: reqProfiles,
     calc: calcOf,
     score: scoreOf,

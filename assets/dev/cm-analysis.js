@@ -18,6 +18,21 @@
 
   var PY = 3.305785;              /* 1평 = 3.305785㎡ */
 
+  /* 관리자 판정 — 2026-12-23 지시: 개략설계·밸류에이션은 관리자 전용.
+     CM 의 현존 재원만 씁니다 — ?view=team 또는 세션 role==='member' → 비관리자,
+     세션 없음(접속코드 게이트) 또는 role==='admin' → 관리자. */
+  function isAdminMode() {
+    try {
+      if (/(\?|&)view=team/.test(String(window.location && window.location.search || ''))) return false;
+      var raw = window.localStorage ? window.localStorage.getItem('jkcm:session:v1') : null;
+      if (!raw) return true;
+      var s = JSON.parse(raw);
+      if (!s) return true;
+      return s.role === 'admin';
+    } catch (e) { return true; }
+  }
+  var ADMIN_ONLY_TABS = { mass: 1, val: 1 };
+
   /* ─────────────── 1. 모듈 실행 환경 ─────────────── */
   window.NAI_MAP_CONFIG = window.NAI_MAP_CONFIG || {};
   window.NAI_MAP_CONFIG.STORAGE_PREFIX = 'jkcm';
@@ -48,6 +63,7 @@
 
   /* 화면 전환 — 밸류에이션은 물건 상세의 '밸류에이션' 탭입니다. */
   window.naiShowView = function (view) {
+    if (view === 'valuation' && !isAdminMode()) return;
     if (view === 'valuation' && window.JKCM_ANALYSIS && window.JKCM_ANALYSIS.showTab) {
       try { window.JKCM_ANALYSIS.showTab('val'); } catch (e) { /* noop */ }
     }
@@ -746,6 +762,8 @@
   var CTX = {};
   function tabHTML(p, a, tab) {
     if (p && p.id) CTX[p.id] = a;
+    /* 관리자 외에는 개략설계·밸류에이션 본문을 그리지 않습니다(2026-12-23). */
+    if (ADMIN_ONLY_TABS[tab] && !isAdminMode()) return '';
     if (tab === 'tenant') return tenantHTML(p, a);
     if (tab === 'rights') return rightsHTML(p, a);
     if (tab === 'mass') return massHTML(p, a);
@@ -755,6 +773,7 @@
 
   /* ─────────────── 6. 실행 — 개략설계 · 사업수지 · 밸류에이션 ─────────────── */
   function openMass(p, a) {
+    if (!isAdminMode()) return;
     if (!window.NAI_MASS) { window.naiToast('개략설계 모듈을 불러오지 못했습니다.', true); return; }
     var asset = assetFor(p, a), seed = seedOf(p, a);
     window.naiMap.state.selectedId = asset.id;
@@ -877,6 +896,7 @@
   }
 
   function openCase(p, a) {
+    if (!isAdminMode()) return;
     if (!window.NAI_DEVCASE) { window.naiToast('사업수지 모듈을 불러오지 못했습니다.', true); return; }
     wrapDevcase();
     var c = calcOf(p, a);
@@ -888,6 +908,7 @@
 
   /* 밸류에이션 — 개발부지에서 사업수지가 낸 연면적을 임대면적으로 넘깁니다. */
   function openVal(p, a) {
+    if (!isAdminMode()) return;
     if (!window.NAI_VAL) { window.naiToast('밸류에이션 모듈을 불러오지 못했습니다.', true); return; }
     var host = document.getElementById('valView');
     if (!host) return;
@@ -974,12 +995,14 @@
   function bind(p, a) {
     var root = document.getElementById('ana-' + (p && p.id));
     if (!root || !p) return;
+    var adm = isAdminMode();
     Array.prototype.forEach.call(root.querySelectorAll('[data-anaact]'), function (b) {
       if (b.getAttribute('data-bound') === '1') return;   /* 같은 버튼에 두 번 붙이지 않습니다 */
       b.setAttribute('data-bound', '1');
       b.addEventListener('click', function (e) {
         e.preventDefault(); e.stopPropagation();
         var k = b.getAttribute('data-anaact');
+        if ((k === 'mass' || k === 'val' || k === 'case') && !adm) return;
         if (k === 'mass') openMass(p, a);
         else if (k === 'case') openCase(p, a);
         else if (k === 'val') { showTabFor(p, 'val'); }
@@ -989,6 +1012,7 @@
         else if (k === 'doc') openDoc(p);
       });
     });
+    if (!adm) return;
     var vh = root.querySelector('#valView');
     if (vh && vh.getAttribute('data-vmounted') !== '1') {
       vh.setAttribute('data-vmounted', '1');
@@ -999,6 +1023,7 @@
   }
   /* 탭 전울은 app.js 가 합니다 — 같은 물건 상세의 탭 바를 직접 눌러 줍니다. */
   function showTabFor(p, tab) {
+    if (ADMIN_ONLY_TABS[tab] && !isAdminMode()) return;
     var bar = document.getElementById('ana-' + (p && p.id));
     var b = bar && bar.querySelector('[data-anatab="' + (p.id) + '|' + tab + '"]');
     if (b) { b.click(); return; }
@@ -1044,6 +1069,7 @@
   /* ─────────────── 7. 공개 API ─────────────── */
   var API = {
     TABS: TABS,
+    isAdmin: isAdminMode,
     tabHTML: tabHTML,
     openMass: openMass,
     openCase: openCase,
