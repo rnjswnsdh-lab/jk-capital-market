@@ -621,7 +621,7 @@
     var law = regionLawOf(p);
     var allowedOv = Number(ov.farAllowed) || 0;
     var allowedSrc = ov.farAllowedSrc || '';
-    var h = '<div class="anacard" id="anaFarCmp-' + esc(p.id) + '"><h4>전환·증축 검토 — 용적률 <span>현재 vs 기준(법정) vs 허용(조례·지구단위계획)</span></h4>';
+    var h = '<div class="anacard anafar" id="anaFarCmp-' + esc(p.id) + '"><h4>전환·증축 검토 — 용적률 <span>현재 vs 기준(법정) vs 허용(조례·지구단위계획)</span></h4>';
     h += '<table class="anat"><thead><tr><th>구분</th><th class="num">용적률</th><th>근거</th><th>등급</th></tr></thead><tbody>' +
       '<tr><th>현재(현황)</th><td class="num">' + (curFar > 0 ? n1(curFar) + '%' : '—') + '</td><td class="srcq">' + esc(curSrc || '용도지역·연면적 없음') + '</td><td>' + gbadge(curFar > 0 ? (/산출/.test(curSrc) ? '산출' : '확정') : '미입력') + '</td></tr>' +
       '<tr><th>기준(법정 상한)</th><td class="num">' + (lim.far > 0 ? n1(lim.far) + '%' : '—') + '</td><td class="srcq">' + esc(lim.zoneName || '용도지역 미입력') + ' · ' + esc(lim.src || '') + '</td><td>' + gbadge(lim.grade || '미입력') + '</td></tr>' +
