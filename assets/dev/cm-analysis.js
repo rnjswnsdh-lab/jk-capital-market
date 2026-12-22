@@ -87,19 +87,40 @@
   }
   function gbadge(g) { return '<span class="g ' + gradeCls(g) + '">' + esc(g || '미입력') + '</span>'; }
   function normNm(s) { return String(s || '').replace(/[\s\(\)\[\]·\.,'\-\/]/g, '').toLowerCase(); }
-  /* ─────────────── 3-1. 개별 임대료 (2026-12-22 지시) ───────────────
+  /* ─────────────── 3-1. 개별 임대료 (2026-12-22 지시 · 2026-12-23 매칭 버그 수정) ───────────────
      · 권역 평균(GBD 평균 등)과 구분해 **물건별 임대료**를 보여 줍니다.
-     · ① BSKit 매칭표(JKCM_BSKIT — 서울 오피스 3D 아틀라스 추출)에서 같은 건물명·주소면 그 임대료.
+     · ① BSKit 매칭표(JKCM_BSKIT — 서울 오피스 3D 아틀라스 추출)에서 건물명이 정확히 같은 서울 오피스만 그 임대료.
+        BSKit은 서울 오피스 전용 표이므로 물류·호텔·DC·리테일·골프·주거복합에는 붙이지 않습니다.
      · ② 이 화면에서 직접 넣은 임대료(OVER[id].rent·basis·src).
-     · ③ 둘 다 없으면 '미공개' — 추정으로 채우지 않습니다. 권역 평균은 참고로 따로 표시합니다.
+     · ③ 둘 다 없으면 개별 임대료는 '미공개' — 추정으로 채우지 않고, 권역 평균을 참고값으로만 따로 표시합니다.
      · 기준(실질/명목): BSKit 임대료는 호가 기준 명목(렌트프리 미반영)이라 그대로 표기합니다. */
   var BSKIT = window.JKCM_BSKIT || [];
+  var BSKIT_DONG = /(역삼동|대치동|삼성동|순화동|신문로2가|여의도동)$/;
+  /* 건물명 후보 — 원문 정규화본, 괄호(구 이름·동네 표기 등)를 뗀 본, 끝 동네 표기를 뗀 본만.
+     부분 일치(꼬미 매칭)는 하지 않습니다. */
+  function bskitNameKeys(s) {
+    var raw = String(s || '');
+    var out = [];
+    [normNm(raw), normNm(raw.replace(/\([^)]*\)/g, ' '))].forEach(function (n) {
+      if (!n) return;
+      if (out.indexOf(n) < 0) out.push(n);
+      var nd = n.replace(BSKIT_DONG, '');
+      if (nd && out.indexOf(nd) < 0) out.push(nd);
+    });
+    return out;
+  }
+  var BSKIT_KEYS = BSKIT.map(function (b) { return bskitNameKeys(b.name); });
   function bskitOf(p) {
-    var want = normNm((p && p.name) || '').replace(/\(구\..*$/, '');
-    if (!want) return null;
+    if (!p) return null;
+    /* BSKit은 서울 오피스 전용 — 다른 섹터·주거복합에는 절대 붙이지 않습니다. */
+    if (sectorKey(p) !== 'office' || useOf(p) !== 'office') return null;
+    var want = bskitNameKeys(p.name);
+    if (!want.length) return null;
     for (var i = 0; i < BSKIT.length; i++) {
-      var b = BSKIT[i], bn = normNm(b.name).replace(/(역삼동|대치동|삼성동|순화동|신문로2가|여의도동)$/, '');
-      if (bn === want || bn === normNm(b.name) || (want.length >= 3 && bn.indexOf(want) === 0)) return b;
+      var bk = BSKIT_KEYS[i] || [];
+      for (var j = 0; j < want.length; j++) {
+        if (bk.indexOf(want[j]) >= 0) return BSKIT[i];
+      }
     }
     return null;
   }
@@ -107,6 +128,74 @@
     var bk = bskitOf(p), ov = (p && OVER[p.id]) || {};
     if (ov.rent) return { v: Number(ov.rent), mgmt: (bk && bk.mgmt) || null, src: ov.rentSrc || '직접 입력(이 화면)', basis: ov.rentBasis || '미표기', grade: '직접 입력', asOf: ov.at || '' };
     if (bk && bk.rent) return { v: bk.rent, mgmt: bk.mgmt, noc: bk.noc, deposit: bk.deposit, vac: bk.vacancy, src: bk.source || 'BSKit', basis: '명목(호가)', grade: '확정(BSKit 매칭)', asOf: bk.asOf || '2026-11-30', name: bk.name };
+    return null;
+  }
+  /* 시장분석 탭(marketRows)과 같은 원본에서 최신 값과 기간 라벨(2026 2Q 등)을 함께 읽습니다. */
+  function latestRef(ser, keyName) {
+    if (!ser) return null;
+    var keys = ser.keys || [], labels = ser.labels || [];
+    var idx = 0;
+    if (keyName) { var j = keys.indexOf(keyName); if (j >= 0) idx = j; }
+    var vals = (ser.values || [])[idx] || [];
+    for (var v = vals.length - 1; v >= 0; v--) {
+      if (vals[v] !== null && vals[v] !== undefined && isFinite(vals[v])) {
+        return { v: vals[v], at: labels[v] || '', asOf: ser.asOf || '', src: ser.src || '', grade: ser.grade || '확정(원본)', keyName: keyName || keys[idx] || '' };
+      }
+    }
+    return null;
+  }
+  /* 물류 물건명·기재에 상온/저온이 한쪽만 적혀 있을 때만 그 온도 기준을 고릅니다. */
+  function logisticsTemp(p) {
+    var s = [p && p.name, p && p.size, p && p.note, p && p.det, p && p.prep].join(' ');
+    var cold = /저온/.test(s), amb = /상온/.test(s);
+    if (cold && !amb) return '저온';
+    if (amb && !cold) return '상온';
+    return '';
+  }
+  /* 권역 평균 임대료(참고) — 개별 임대료(BSKit·직접 입력)가 없을 때만 씁니다.
+     시장분석 탭 marketRows와 같은 series('office'|'logistics','rent') 최신값이라 숫자가 같습니다.
+     평균을 이 물건의 임대료처럼 보이게 하지 않기 위해 라벨에 '권역 평균(참고)'을 명시합니다. */
+  function rentAvgRef(p) {
+    var sec = sectorKey(p);
+    if (sec === 'office') {
+      var rk = regionKey(p);
+      var L = latestRef(series('office', 'rent'), rk) || latestRef(series('office', 'rent'), '서울 전체');
+      if (!L) return null;
+      var region = latestRef(series('office', 'rent'), rk) ? rk : '서울 전체';
+      return {
+        kind: 'rent', region: region, raw: L.v * 1000, text: nf(L.v * 1000) + '원/평·월',
+        label: region + ' 평균', at: L.at, asOf: L.asOf, src: L.src, grade: L.grade
+      };
+    }
+    if (sec === 'logistics') {
+      var hint = logisticsTemp(p);
+      var ks = hint ? [hint] : ['상온', '저온'];
+      var parts = [], src = '', at = '', asOf = '', grade = '';
+      ks.forEach(function (k) {
+        var x = latestRef(series('logistics', 'rent'), k);
+        if (!x) return;
+        parts.push(k + ' ' + n2(x.v) + '만원/평·월');
+        if (!src) { src = x.src; at = x.at; asOf = x.asOf; grade = x.grade; }
+      });
+      if (!parts.length) return null;
+      return {
+        kind: 'rent', region: hint || '상온·저온', raw: null, text: parts.join(' · '),
+        label: (hint ? hint + ' 평균' : '권역 평균(상온·저온)'), at: at, asOf: asOf, src: src, grade: grade
+      };
+    }
+    if (sec === 'hotel') {
+      var occ = latestRef(series('hotel', 'occ')), adr = latestRef(series('hotel', 'adr')), rev = latestRef(series('hotel', 'revpar'));
+      if (!occ && !adr && !rev) return null;
+      var bits = [];
+      if (occ) bits.push('OCC ' + n2(occ.v) + '%');
+      if (adr) bits.push('ADR ' + nf(adr.v) + '원');
+      if (rev) bits.push('RevPAR ' + nf(rev.v) + '원');
+      var base = occ || adr || rev;
+      return {
+        kind: 'hotel', region: '서울 전체', raw: null, text: bits.join(' · '),
+        label: '평당 임대료 시계열 없음', at: base.at, asOf: base.asOf, src: base.src, grade: base.grade
+      };
+    }
     return null;
   }
 
@@ -373,8 +462,20 @@
   /* ─────────────── 5. 탭 본문 ─────────────── */
   var TABS = [['market', '시장분석'], ['tenant', '임차인 분석'], ['rights', '권리 분석'], ['mass', '개략설계'], ['val', '밸류에이션']];
 
+  function rentRefHTML(ra) {
+    if (!ra) return '<p class="ananote"><b>권역 평균 임대료 없음</b> — 이 섹터는 임대료 시계열 원본이 없습니다(추정으로 채우지 않음).</p>';
+    var shortSrc = String(ra.src || '').split('·')[0].trim();
+    var when = ra.at || ra.asOf || '';
+    if (ra.kind === 'hotel') {
+      return '<p class="ananote"><b>권역 평균 임대료 없음</b> — 호텔은 평당 임대료 시계열이 없습니다. 참고(서울 · ' + esc(when) + '): ' + esc(ra.text) +
+        ' <span class="mut">(' + esc([ra.grade, shortSrc].filter(Boolean).join(' · ')) + ')</span></p>';
+    }
+    var meta = ['참고', when, ra.grade, shortSrc].filter(Boolean).join(' · ');
+    return '<p class="ananote">개별 미확인 · <b>' + esc(ra.label) + '</b> ' + esc(ra.text) + ' <span class="mut">(' + esc(meta) + ')</span></p>';
+  }
+
   function indivRentHTML(p) {
-    var ir = indivRent(p), ov = (p && OVER[p.id]) || {};
+    var ir = indivRent(p), ov = (p && OVER[p.id]) || {}, ra = rentAvgRef(p);
     var h = '<div class="anacard" id="anaIndivRent-' + esc(p.id) + '"><h4>개별 임대료 <span>물건별 값 — 권역 평균과 구분</span></h4>';
     if (ir) {
       h += '<table class="anat"><thead><tr><th>항목</th><th class="num">값</th><th>기준</th><th>출처</th><th>등급</th></tr></thead><tbody>' +
@@ -384,8 +485,13 @@
         (ir.deposit ? '<tr><th>보증금</th><td class="num">' + nf(ir.deposit) + '원/평</td><td>기준층</td><td class="srcq">' + esc(ir.src) + '</td><td>' + gbadge(ir.grade) + '</td></tr>' : '') +
         '</tbody></table>';
       h += '<p class="ananote">' + (ir.basis === '명목(호가)' ? 'BSKit 임대료는 호가 기준 <b>명목</b>(렌트프리 미반영)입니다. 실질 임대료는 렌트롤·임대차계약 원문이 있어야 확인됩니다 — 추정하지 않습니다.' : '직접 입력값입니다 — 기준(실질/명목)을 함께 적은 대로 표기합니다.') + '</p>';
+      if (ra && ra.kind !== 'hotel') {
+        var sSrc = String(ra.src || '').split('·')[0].trim();
+        h += '<p class="ananote">참고 — <b>' + esc(ra.label) + '</b> ' + esc(ra.text) + ' <span class="mut">(' + esc([ra.at || ra.asOf || '', ra.grade, sSrc].filter(Boolean).join(' · ')) + ')</span> — 개별값이 우선이며 평균은 참고값입니다.</p>';
+      }
     } else {
-      h += '<p class="ananote"><b>미공개</b> — BSKit 매칭표·보유 자료에 이 물건의 개별 임대료가 없습니다. 아래 시장 지표의 임대료는 <b>권역 평균(참고)</b>이며 이 물건의 임대료가 아닙니다.</p>';
+      h += '<p class="ananote"><b>미공개</b> — BSKit 매칭표·보유 자료에 이 물건의 개별 임대료가 없습니다. 권역 평균은 <b>참고값</b>이며 이 물건의 임대료가 아닙니다.</p>';
+      h += rentRefHTML(ra);
     }
     h += '<div class="salegrid">' +
       '<label class="fld"><span>평당 임대료(원/평·월)</span><input type="text" id="anaRent-' + esc(p.id) + '" value="' + esc(ov.rent || '') + '" placeholder="예: 130000"></label>' +
@@ -394,7 +500,7 @@
       }).join('') + '</select></label>' +
       '<label class="fld"><span>출처</span><input type="text" id="anaRentSrc-' + esc(p.id) + '" value="' + esc(ov.rentSrc || '') + '" placeholder="예: 자문사 마케팅자료 2026-12"></label>' +
       '</div><button class="btn sm" type="button" data-anaact="rentsave">임대료 저장</button>' +
-      '<p class="ananote">BSKit에 없는 물건은 자문사 마케팅 자료(호가·임대료)·임대차 원문을 확인해야 채웁니다. 확인 전에는 비워 두고 ‘미공개’로 둡니다.</p></div>';
+      '<p class="ananote">BSKit에 없는 물건은 자문사 마케팅 자료(호가·임대료)·임대차 원문을 확인해야 채웁니다. 확인 전에는 개별 임대료를 비워 두고 ‘미공개’로 두며, 권역 평균은 참고값으로만 더합니다.</p></div>';
     return h;
   }
 
