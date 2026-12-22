@@ -432,11 +432,12 @@
   /* ═══════════════ 역산 매수가 (목표 수익률 기준) — 2026-12-09 ═══════════════
      가격을 넣어 IRR을 보는 대신, 목표 IRR을 넣어 '최대 지불 가능 가격'을 되돌려 풀니다.
      가격이 오르면 에쿼티가 커져 IRR이 단조 감소하므로 이분법으로 찾습니다. */
+  /* 2026-12-23 — 딜브릿지 FI 블라인드펀드 목표IRR(투자자 시트, 12-16 회차) 기준으로 교체 */
   var VA_PROFILE = {
-    '코어': { irr: 5.5, coc: 4.0, desc: '안정 임대 · 장기 보유 · 우량 임차인' },
-    '코어플러스': { irr: 8.0, coc: 5.5, desc: '경량 CAPEX·운영 개선으로 수익률 보강' },
-    '밸류애드': { irr: 12.0, coc: 7.5, desc: '리모델링·컨버전으로 NOI·엑짓 캡 개선' },
-    '오퍼튜닉': { irr: 17.0, coc: 10.0, desc: '개발·용도변경·부실 자산 재구조화' }
+    '코어': { irr: 6.5, coc: 4.0, desc: 'FI 코어 블라인드 목표IRR 6.0~7.0% — 교보AIM 6.5 · 미래에셋 6.0 이상 · 우정 코어/Core+ 7.0 이상' },
+    '코어플러스': { irr: 7.0, coc: 5.5, desc: '우정·미래에셋·코람코신탁 코어/Core+ 7.0% 이상 · 교보AIM 6.5%' },
+    '밸류애드': { irr: 11.0, coc: 7.5, desc: '국민연금 출자 밸류애드 블라인드 Net IRR 11.0% — 페블스톤·퍼시픽자산운용' },
+    '오퍼튜닉': { irr: 17.0, coc: 10.0, desc: '개발 블라인드(군인공제회·코람코·이지스)는 목표IRR 미기재 — 확인 전까지 기존 화면 값, 직접 조정' }
   };
   function irrOf(inp) {
     var r = calc(inp);
@@ -483,7 +484,7 @@
       Object.keys(VA_PROFILE).map(function (k) {
         return '<button type="button" class="va-strat-btn' + (Math.abs(target - VA_PROFILE[k].irr) < 1e-6 ? ' on' : '') + '" data-va-prof="' + esc(k) + '" title="' + esc(VA_PROFILE[k].desc) + '">' + esc(k) + '</button>';
       }).join('') + '</div>' +
-      '<p class="va-strat-note">투자 성향별 요구 수익률(Core 5.5 · Core-plus 8.0 · Value-add 12.0 · Opportunistic 17.0% — 개략 기준, 수입 직접 넣어 수정)에 맞는 <b>최대 지불 가능 가격</b>입니다.</p>' +
+      '<p class="va-strat-note">투자 성향별 요구 수익률 — 딜브릿지 FI 블라인드펀드 목표IRR 기준(코어 6.5 · 코어플러스 7.0 · 밸류애드 11.0% · 오퍼튜닉 17.0 미확인)에 맞는 <b>최대 지불 가능 가격</b>입니다.</p>' +
       '<div class="va-grid">' + vaField('목표 Levered IRR', 'targetIrr', target, 3, 30, 0.5, '%', '이 수익률을 맞추는 매입가를 역산합니다') + '</div>' +
       '<div class="va-summary">' +
       '<div class="va-sum"><span>현재 용도 기준</span><b>' + (isFinite(asIs) ? n0(asIs) + '억' : '해당 없음') + '</b><em>' + perPy(asIs) + '</em></div>' +
