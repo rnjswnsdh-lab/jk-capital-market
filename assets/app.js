@@ -4225,11 +4225,14 @@
 
   /* 상태 배지 — 긴 설명문은 첫 절까지만 줄여 배지에 넣습니다(전체 문장은 물건 상세에 있습니다). */
   function mapStatus(p) {
-    if (p.stage && STAGE_LABEL[p.stage]) return { txt: STAGE_LABEL[p.stage], cls: 'b-ex' };
-    var t = String(p.status || '').split(/[,·—]/)[0].trim();
+    if (p.stage && STAGE_LABEL[p.stage]) return { txt: STAGE_LABEL[p.stage], cls: p.stage === 'done' ? 'b-del' : 'b-ex' };
+    /* '매각완료(2026-11-25 · 매수자 · 금액)' 꼴은 괄호 안 날짜까지만 배지에 넣습니다. */
+    var raw = String(p.status || '');
+    var mm = raw.match(/^([^(·—]{1,12})\((\d{4}[.\-]\d{1,2}[.\-]\d{1,2})/);
+    var t = mm ? (mm[1].trim() + '(' + mm[2].trim() + ')') : raw.split(/[,·—]/)[0].trim();
     if (!t) return null;
     if (t.length > 16) t = t.slice(0, 15) + '…';
-    var cls = /종결|중단|철회|없음/.test(t) ? 'b-del' : /검토|모니터링|예상|전망|가능성/.test(t) ? 'b-hold' : /매각|입찰|마케팅|추진|클로징|선정/.test(t) ? 'b-ex' : 'b-hold';
+    var cls = /종결|매각완료|중단|철회|없음/.test(t) ? 'b-del' : /검토|모니터링|예상|전망|가능성/.test(t) ? 'b-hold' : /매각|입찰|마케팅|추진|클로징|선정/.test(t) ? 'b-ex' : 'b-hold';
     return { txt: t, cls: cls };
   }
 
