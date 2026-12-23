@@ -23,7 +23,11 @@
 (function () {
   'use strict';
 
-  var VER = 'v1';
+  var VER = 'v2';   /* 2026-12-23 대표님 지시(#41270) — RSquare 26.3Q 권역×5규모 임대료·공실 · BBD Cap 대용치 · 섹터 분리 · 임대면적 환산 */
+
+  /* 순위 섹터 — 오피스·물류·호텔을 같은 점수식에 섞어 줄 세우지 않습니다. */
+  var SECTORS = ['오피스', '물류', '호텔'];
+  var RANK_SECTOR = '오피스';
 
   /* 관리자 판정 — 2026-12-23 지시: 밸류에이션 상세(산출 가정·상수·점수 구성)는 관리자만,
      결과(매입가·entry cap·레버리지 IRR·역산 매수가·순위·판정 한 줄)는 팀원도 봅니다.
@@ -52,9 +56,13 @@
     weights: { profit: 40, va: 25, progress: 20, cap: 15 }
   };
   var ASSUME_TXT = '오피스·물류 가정 상수(' + VER + '): 관리비·운영비 25% · 임대료 상승 2%/년 · 보유 3년 · ' +
-    '취득 부대비 6.4%(오피스)/4.6%(물류) · 매각 부대비 0.5% · Exit Cap = 권역 시장 Cap(2026 3Q) · ' +
-    '임대료·공실·Cap = CM DA1 시장지표 2026 2Q/3Q · LTV·금리 = 자본구조 기록(없으면 LTV 60% · 금리 오피스 4.6%/물류 5.0%) · ' +
-    'NOI = 권역 평균임대료 × 연면적 × (1−공실) × 75%';
+    '취득 부대비 6.4%(오피스)/4.6%(물류) · 매각 부대비 0.5% · ' +
+    '오피스 임대료·공실 = RSquare 2026 Q3 권역×5규모 명목임대료(원/평·월, 임대면적 평)·공실률(T3) · ' +
+    'Exit Cap = 2026 Q3 권역 Cap( BBD는 젠스타 서울 4.2% — BBD 대용치(젠스타 서울 2026 Q3)) · ' +
+    '물류 임대료·공실·Cap = CM DA1 2026 2Q · Rsquare 물류 25.4Q · 2026 3Q Cap · ' +
+    '임대면적 = props.area(연면적) × 70% 환산(기본, 토글 100%) · ' +
+    'LTV·금리 = 자본구조 기록(없으면 LTV 60% · 금리 오피스 4.6%/물류 5.0%) · ' +
+    'NOI = 임대면적 × 명목임대료 × (1−공실) × 75%';
 
   /* 요구수익률 — valuation.js 의 VA_PROFILE 을 그대로 읽습니다(사내 기준, 2026-12-23 대표 확정). */
   function reqProfiles() {
@@ -146,28 +154,89 @@
     }
     return null;
   }
+  /* ─────────────── 시장 지표 (잣대 v2 — 2026-12-23 지시 #41270) ───────────────
+     · 오피스 임대료·공실: RSquare 2026 Q3 권역×5규모 명목임대료(원/평·월, 임대면적 평)·공실률
+       (rent-2026q3.js · T3). BSKit 고가 이상치(루첸타워·KT&G 대치·역삼하이츠 등)는 쓰지 않습니다.
+     · Exit Cap: 2026 Q3 권역 Cap. BBD 는 옛 3.5%(2023 3Q)를 폐기하고
+       젠스타 서울 4.2%(2026 Q3)를 ‘BBD 대용치(젠스타 서울 2026 Q3)’로 적용합니다.
+     · 권역: 젠스타 정의(주소 기준) — CBD(종로·중구·용산 동자동)·GBD(강남·서초)·
+       YBD(여의도동)·BBD(분당·판교)·Others(그 외 서울). 서울 외 ‘수도권’은 Others 에
+       억지 매핑하지 않고 별도 라벨로 두며 순위 산정에서 제외합니다(서울 기준 없음). */
   function officeRegion(p) {
+    var w = String((p && p.where) || '');
     var r = String((p && p.region) || '');
+    if (/성남|분당|판교/.test(w)) return 'BBD';
+    if (/강남구|서초구/.test(w)) return 'GBD';
+    if (/종로구|중구/.test(w)) return 'CBD';
+    if (/용산구/.test(w)) return /동자동/.test(w) ? 'CBD' : 'Others';
+    if (/영등포구/.test(w)) return /여의도동/.test(w) ? 'YBD' : 'Others';
+    if (/서울/.test(w)) return 'Others';
+    if (/^기타|^서울$/.test(r)) return 'Others';
     if (r === 'CBD' || r === 'GBD' || r === 'YBD' || r === 'BBD') return r;
-    if (/강남|서초|GBD/.test(r)) return 'GBD';
-    if (/여의도|영등포|YBD/.test(r)) return 'YBD';
-    if (/중구|종로|CBD/.test(r)) return 'CBD';
-    if (/판교|분당|성남|BBD/.test(r)) return 'BBD';
+    if (r === '수도권') return '수도권';
     return 'Others';
+  }
+  function sizeClassOf(area) {
+    var a = Number(area) || 0;
+    if (a >= 20000) return '초대형';
+    if (a >= 10000) return '대형';
+    if (a >= 5000) return '중대형';
+    if (a >= 3000) return '중형';
+    return '소형';
+  }
+  function manwon(v) {
+    v = Number(v);
+    if (!isFinite(v)) return '—';
+    var m = v / 10000;
+    var r = v < 100000 ? Math.round(m * 100) / 100 : Math.round(m * 10) / 10;
+    return String(r).replace(/\.0+$/, '') + '만';
+  }
+  function rentRef() { return window.JKCM_RENT_2026Q3 || null; }
+  function officeCapOf(p, reg) {
+    var R = rentRef();
+    if (reg === 'BBD' && R && R.bbdCapProxy && isFinite(Number(R.bbdCapProxy.value))) {
+      var cap = Number(R.bbdCapProxy.value);
+      return { cap: cap, basis: '대용치 Cap ' + n1(cap) + '% · ' + String(R.bbdCapProxy.label || 'BBD 대용치(젠스타 서울 2026 Q3)'),
+        src: String(R.bbdCapProxy.label || 'BBD 대용치(젠스타 서울 2026 Q3)') };
+    }
+    var c = latestOf('office', 'cap', reg);
+    if (c == null) return { cap: null, basis: '', src: '' };
+    return { cap: c, basis: 'Exit Cap ' + n1(c) + '% · ' + reg + ' 26.3Q', src: '2026 3Q ' + reg + ' Cap ' + n1(c) + '%' };
   }
   function marketOf(p) {
     if (!p) return null;
     if (p.sec === '오피스') {
-      var r = officeRegion(p);
-      var rent = latestOf('office', 'rent', r), vac = latestOf('office', 'vac', r), cap = latestOf('office', 'cap', r);
-      if (rent == null || vac == null || cap == null) return null;
-      return { rentWon: rent * 1000, vacPct: vac, capPct: cap, regionLabel: r,
-        src: 'CM DA1 2026 2Q 임대료·공실 · 2026 3Q Cap · ' + r };
+      var reg = officeRegion(p);
+      if (reg === '수도권') {
+        return { blocked: true, regionLabel: '수도권', reason: '서울 권역 외(수도권) — RSquare 서울 기준 없음' };
+      }
+      var R = rentRef();
+      var sc = sizeClassOf(p.area);
+      var row = (R && R.rsquare && R.rsquare[reg]) ? R.rsquare[reg][sc] : null;
+      var cp = officeCapOf(p, reg);
+      if (row && isFinite(row.rent) && isFinite(row.vac) && cp.cap != null) {
+        return {
+          rentWon: row.rent, vacPct: row.vac, capPct: cp.cap,
+          regionLabel: reg, sizeClass: sc,
+          rentBasis: 'T3 · RSquare 26.3Q · ' + reg + ' ' + sc + ' ' + manwon(row.rent),
+          vacBasis: '공실 ' + n1(row.vac) + '%', capBasis: cp.basis, capSrc: cp.src,
+          src: 'RSquare 2026 Q3 ' + reg + '×' + sc + ' 명목임대료·공실 · ' + cp.src
+        };
+      }
+      /* rent-2026q3.js 가 없을 때만 기존 CM DA1 권역 평균으로 되돌아갑니다. */
+      var rent = latestOf('office', 'rent', reg), vac = latestOf('office', 'vac', reg);
+      if (rent == null || vac == null || cp.cap == null) return null;
+      return { rentWon: rent * 1000, vacPct: vac, capPct: cp.cap, regionLabel: reg, sizeClass: sc,
+        rentBasis: 'T3(대체) · CM DA1 26.2Q · ' + reg + ' 평균 ' + manwon(rent * 1000), vacBasis: '공실 ' + n1(vac) + '%',
+        capBasis: cp.basis, capSrc: cp.src,
+        src: 'CM DA1 2026 2Q 임대료·공실 · 2026 3Q Cap · ' + reg };
     }
     if (p.sec === '물류') {
       var lr = latestOf('logistics', 'rent', '상온'), lv = latestOf('logistics', 'vac', '상온'), lc = latestOf('logistics', 'cap', '수도권');
       if (lr == null || lv == null || lc == null) return null;
-      return { rentWon: lr * 10000, vacPct: lv, capPct: lc, regionLabel: '상온 · 수도권',
+      return { rentWon: lr * 10000, vacPct: lv, capPct: lc, regionLabel: '상온 · 수도권', sizeClass: '',
+        rentBasis: 'CM DA1 · 물류 상온 26.2Q ' + manwon(lr * 10000), vacBasis: '공실 ' + n1(lv) + '%',
+        capBasis: 'Exit Cap ' + n1(lc) + '% · 물류 수도권 26.3Q', capSrc: '2026 3Q 물류 수도권 Cap',
         src: 'CM DA1 2026 2Q·Rsquare 25.4Q 임대료·공실 · 2026 3Q Cap · 물류 상온/수도권' };
     }
     return null;
@@ -236,6 +305,91 @@
     return null;
   }
 
+  /* ─────────────── 소유주 표기 (2026-12-23 지시) ───────────────
+     p.owner → 없으면 p.ownerRaw → 없으면 ‘미확인’. 값이 ‘미확인’ 문자열인 것도 미확인으로 다룹니다. */
+  function ownerNameOf(p) {
+    var o = String((p && (p.owner || p.ownerRaw)) || '').trim();
+    return (o && o !== '미확인') ? o : '미확인';
+  }
+
+  /* ─────────────── 매입가 조정 시뮬레이션 (2026-12-23 지시 · 관리자 전용) ───────────────
+     SIM.bulkPct : 전체 일괄 조정률(%) −20 ~ +20 (기준 0)
+     SIM.per[id] : 행별 개별 매입가(억, 절대값). 있으면 일괄 조정보다 우선합니다.
+     SIM.resort  : 조정가 기준 순위 재정렬 여부(체크 시에만 순위가 바뀝니다).
+     매입가만 바꿔 NAI_VAL_CORE.calc 를 다시 호출합니다 — Entry Cap · Levered IRR ·
+     수익성 점수 · 판정 · 역산 매수가 대비 갭이 즉시 다시 계산됩니다.
+     역산 매수가(핵심 요구수익률)는 매입가와 무관한 값이라 기준 계산 결과를 그대로 씁니다. */
+  var SIM = { bulkPct: 0, per: {}, resort: false, areaPct: 70 };
+  var SIMCACHE = {};
+  /* 임대면적 환산 — props.area(연면적 기반 혼재) × areaPct%. 기본 70% 환산, 토글로 100% 연면적 그대로. */
+  function areaPctNow() { return Number(SIM.areaPct) === 100 ? 100 : 70; }
+  function leasableArea(p) { return (Number(p.area) || 0) * areaPctNow() / 100; }
+  function hasSim() { return Number(SIM.bulkPct) !== 0 || Object.keys(SIM.per).length > 0; }
+  function pctLabel(v) {
+    v = Number(v) || 0;
+    if (v === 0) return '기준';
+    return (v > 0 ? '+' : '−') + Math.abs(v) + '%';
+  }
+  function adjTxt(v) {
+    var r = Math.round(v * 10) / 10;
+    if (Math.abs(r) < 0.05) return '0%';
+    return (r > 0 ? '+' : '') + (Math.abs(r - Math.round(r)) < 0.05 ? String(Math.round(r)) : r.toFixed(1)) + '%';
+  }
+  function effPriceV(p) {
+    var b = priceOf(p);
+    if (!b) return null;
+    if (SIM.per[p.id] != null && isFinite(Number(SIM.per[p.id]))) return Number(SIM.per[p.id]);
+    if (Number(SIM.bulkPct) !== 0) return Math.max(1, Math.round(b.v * (1 + Number(SIM.bulkPct) / 100)));
+    return b.v;
+  }
+  function viewCalc(sm) {
+    if (!sm) return null;
+    if (!sm.adjusted) return sm.c;
+    var vc = {};
+    for (var k in sm.c) vc[k] = sm.c[k];
+    vc.entryCap = sm.entryCap;
+    vc.levIrr = sm.levIrr;
+    vc.solve7 = sm.c.solve7;
+    vc.price = { v: sm.px, basis: sm.c.price.basis, note: sm.c.price.note, kind: sm.c.price.kind };
+    return vc;
+  }
+  function simOf(p) {
+    var c = calcOf(p);
+    if (!c) return null;
+    var bs = c.score || scoreOf(p);
+    var basePx = c.price ? c.price.v : null;
+    var px = basePx == null ? null : effPriceV(p);
+    var adjusted = basePx != null && px != null && Math.abs(px - basePx) > 1e-6;
+    if (!adjusted) {
+      return { c: c, s: bs, px: basePx, basePx: basePx, adjusted: false, adjPct: 0, entryCap: c.entryCap, levIrr: c.levIrr };
+    }
+    var key = p.id + '|' + px + '|' + areaPctNow();
+    if (SIMCACHE[key]) return SIMCACHE[key];
+    var entryCap = c.entryCap, levIrr = c.levIrr;
+    if (c.hotel) {
+      /* 호텔 — entry cap 지표만. EBITDA 가 매입가에 비례하므로 기준 entry cap 을 가격 비율로 환산 */
+      if (c.entryCap != null && isFinite(c.entryCap) && basePx > 0) entryCap = c.entryCap * basePx / px;
+    } else if (c.mk && c.ltv != null && c.rate != null) {
+      var r = coreCalc(buildInp(p, px, c.mk, c.ltv, c.rate));
+      if (r) { entryCap = r.entryCap * 100; levIrr = r.levIrr * 100; }
+    }
+    var s = null;
+    if (bs) {
+      var prof = null;
+      if (levIrr != null && isFinite(levIrr)) prof = bandScore(levIrr);
+      else if (entryCap != null && isFinite(entryCap)) prof = bandScore(entryCap);
+      if (prof != null) {
+        var W = ASSUME.weights;
+        var total = W.profit / 100 * prof + W.va / 100 * bs.va + W.progress / 100 * bs.progress + W.cap / 100 * bs.cap;
+        s = { total: Math.round(total * 10) / 10, profit: Math.round(prof * 10) / 10, va: bs.va, progress: bs.progress, cap: bs.cap };
+      }
+    }
+    var res = { c: c, s: s, px: px, basePx: basePx, adjusted: true, adjPct: (px - basePx) / basePx * 100,
+      entryCap: entryCap, levIrr: levIrr };
+    SIMCACHE[key] = res;
+    return res;
+  }
+
   /* ─────────────── 용적률 (JKCM_FAR) ─────────────── */
   function farOf(p) {
     var FAR = window.JKCM_FAR || {};
@@ -297,7 +451,7 @@
   function buildInp(p, px, mk, ltv, rate) {
     var sec = p.sec === '물류' ? 'logistics' : 'office';
     var acq = sec === 'logistics' ? ASSUME.acqCostPct.logistics : ASSUME.acqCostPct.office;
-    var area = Number(p.area) || 0;
+    var area = leasableArea(p);   /* 임대면적 환산 토글(기본 70%) 적용 */
     var eff = area * mk.rentWon * 12 / 1e8;
     var income1 = eff * (1 - mk.vacPct / 100);
     var opex = income1 * ASSUME.opexRatio;
@@ -387,6 +541,7 @@
       if (!res.price) res.reason = '매입가 미공개';
       else if (!(Number(p.area) > 0)) res.reason = '면적 미기재';
       else if (!mk) res.reason = '시장 지표 없음';
+      else if (mk.blocked) res.reason = mk.reason;
       else if (!window.NAI_VAL_CORE || !window.NAI_VAL_CORE.calc) res.reason = '밸류에이션 엔진 미로드';
       else {
         var secKey = p.sec === '물류' ? 'logistics' : 'office';
@@ -470,13 +625,27 @@
   function ranked(props) {
     var arr = [];
     (props || propsAll()).forEach(function (p) {
-      var s = scoreOf(p);
-      if (s) arr.push({ p: p, c: calcOf(p), s: s });
+      var bs = scoreOf(p);
+      if (!bs) return;
+      var sm = simOf(p);
+      arr.push({ p: p, c: calcOf(p), s: (sm && sm.s) ? sm.s : bs, base: bs, sim: sm });
     });
+    /* SIM.resort 가 켜져 있을 때만 조정가 기준으로 순위를 다시 매깁니다.
+       꺼져 있으면 기준 매입가 순위를 유지하고, 행 안의 점수·수익성만 조정가로 다시 계산합니다. */
+    function tb(x) {
+      if (SIM.resort && x.sim) {
+        if (x.sim.levIrr != null && isFinite(x.sim.levIrr)) return x.sim.levIrr;
+        if (x.sim.entryCap != null && isFinite(x.sim.entryCap)) return x.sim.entryCap;
+        return -999;
+      }
+      if (x.c.levIrr != null && isFinite(x.c.levIrr)) return x.c.levIrr;
+      return x.c.entryCap != null ? x.c.entryCap : -999;
+    }
     arr.sort(function (a, b) {
-      if (b.s.total !== a.s.total) return b.s.total - a.s.total;
-      var ai = (a.c.levIrr != null && isFinite(a.c.levIrr)) ? a.c.levIrr : (a.c.entryCap != null ? a.c.entryCap : -999);
-      var bi = (b.c.levIrr != null && isFinite(b.c.levIrr)) ? b.c.levIrr : (b.c.entryCap != null ? b.c.entryCap : -999);
+      var at = SIM.resort ? a.s.total : a.base.total;
+      var bt = SIM.resort ? b.s.total : b.base.total;
+      if (bt !== at) return bt - at;
+      var ai = tb(a), bi = tb(b);
       if (bi !== ai) return bi - ai;
       return String(a.p.name).localeCompare(String(b.p.name));
     });
@@ -543,14 +712,59 @@
   }
 
   /* ─────────────── HTML — 공통 셀 ─────────────── */
-  function priceCell(c) {
-    if (!c.price) return '<td class="num">미공개<span class="scoremut">' + esc(c.reason || '') + '</span></td>';
+  function priceCell(p, sm, adm) {
+    var c = sm ? sm.c : calcOf(p);
+    if (!c.price) return '<td class="num scoreprice">미공개<span class="scoremut">' + esc(c.reason || '') + '</span></td>';
+    var px = (sm && sm.px != null) ? sm.px : c.price.v;
+    var base = (sm && sm.basePx != null) ? sm.basePx : c.price.v;
     var sub = [c.price.basis, c.price.note].filter(Boolean).join(' · ');
-    return '<td class="num"><b>' + comma(c.price.v) + '억</b><span class="scoremut">' + esc(sub) + '</span></td>';
+    var h = '<td class="num scoreprice"><b>' + comma(px) + '억</b><span class="scoremut">' + esc(sub) + '</span>';
+    if (sm && sm.adjusted) {
+      h += '<span class="simadj"><span class="simadj-badge">조정됨</span>' +
+        '<span class="scoremut simadj-line">기준 ' + comma(base) + '억 → ' + comma(px) + '억 (' + adjTxt(sm.adjPct) + ')</span></span>';
+    }
+    if (adm) {
+      h += '<span class="simrow">' +
+        '<button type="button" class="simstep" data-sim-act="dec" data-sim-id="' + esc(p.id) + '" title="10억 내리기" aria-label="매입가 10억 내리기">−</button>' +
+        '<input type="number" class="simnum" data-sim-num="1" data-sim-id="' + esc(p.id) + '" value="' + Math.round(px) + '" min="1" step="10" inputmode="numeric" aria-label="매입가(억)">' +
+        '<span class="simunit">억</span>' +
+        '<button type="button" class="simstep" data-sim-act="inc" data-sim-id="' + esc(p.id) + '" title="10억 올리기" aria-label="매입가 10억 올리기">+</button>' +
+        (sm && sm.adjusted ? '<button type="button" class="simrowreset" data-sim-act="reset" data-sim-id="' + esc(p.id) + '">초기화</button>' : '') +
+        '</span>';
+    }
+    return h + '</td>';
   }
-  function entryCell(c) {
+  /* Entry Cap — 관리자 화면에는 행별 산정 근거(출처·Tier·기준분기·권역×규모·공실·Cap·면적환산)를 작은 회색 글씨로 붙입니다.
+     비관리자에게는 결과 숫자만 (산정 가정 비노출 — 8b9903f 가드 유지). */
+  function entryCell(c, adm, p) {
     if (c.entryCap == null || !isFinite(c.entryCap)) return '<td class="num">—<span class="scoremut">' + esc(c.reason || '') + '</span></td>';
-    return '<td class="num">' + n2(c.entryCap) + '%' + (c.hotel ? '<span class="scoremut">호텔 지표</span>' : '') + '</td>';
+    var h = '<td class="num' + (adm ? ' scoreent' : '') + '">' + n2(c.entryCap) + '%';
+    if (c.hotel) {
+      h += '<span class="scoremut">호텔 지표</span>';
+      if (adm) {
+        var hs = (p && HOTEL_ENTRY[p.id]) ? HOTEL_ENTRY[p.id].src : '';
+        if (hs) h += '<span class="scoremut scorebasis">' + esc(hs) + '</span>';
+      }
+      return h + '</td>';
+    }
+    if (adm && c.mk && c.mk.rentBasis) {
+      h += '<span class="scoremut scorebasis">' + esc(c.mk.rentBasis) + '</span>' +
+        '<span class="scoremut scorebasis">' + esc(c.mk.vacBasis + ' · ' + c.mk.capBasis) + '</span>' +
+        '<span class="scoremut scorebasis">면적 ' + areaPctNow() + '% 환산</span>';
+      if (p && p.sec === '오피스') {
+        var R = rentRef();
+        var dbr = R && R.dbritz && R.dbritz[p.id];
+        if (dbr) {
+          var tip = 'DBRITZ R-LEASE 2026.07 · 임대면적 평당 월 고정비(임대료+관리비 합계) ' + dbr.range + ' · ' + dbr.note + ' · 참고 C등급 · 순위 산식 미반영';
+          h += '<span class="dbrtag" title="' + esc(tip) + '">DBRITZ 참고 ' + esc(dbr.range) + ' <em>임대료+관리비</em></span>';
+        }
+        var gmg = R && R.genstarManaged && R.genstarManaged[p.id];
+        if (gmg) {
+          h += '<span class="gmgd" title="젠스타메이트 2026 Q3 APPENDIX 02 빌딩관리 현황 — 개별 임대료 비공개(리서치·임대차팀 문의)">젠스타 관리빌딩 · 임대료 비공개</span>';
+        }
+      }
+    }
+    return h + '</td>';
   }
   function irrCell(c) {
     if (c.levIrr == null || !isFinite(c.levIrr)) return '<td class="num">—<span class="scoremut">' + (c.hotel ? '계산 제외 — 호텔' : '') + '</span></td>';
@@ -590,28 +804,52 @@
     var nm = (p && p.id && propById(p.id))
       ? '<button type="button" class="lnk" data-kind="asset" data-id="' + esc(p.id) + '">' + esc(p.name) + '</button>'
       : esc(p.name);
-    return '<td><span class="scorename">' + nm + '</span><span class="scoremut">' + esc((p.sec || '') + (p.region ? ' · ' + p.region : '')) + '</span></td>';
+    return '<td><span class="scorename">' + nm + '</span><span class="scoremut">' + esc(p.sec || '') + '</span></td>';
   }
 
-  function tableHead(adm) {
+  function ownerCell(p) {
+    var o = ownerNameOf(p);
+    return '<td class="scoreowner">' + (o === '미확인' ? '<span class="scoremut">미확인</span>' : esc(o)) + '</td>';
+  }
+
+  /* 권역·규모 — 오피스는 젠스타 정의 표준 권역(주소 기준)과 RSquare 5규모 구분.
+     기존 p.region 라벨을 보정한 건(예: 서대문 타워50 CBD→Others)은 ‘보정’을 붙입니다. */
+  function regionCell(p) {
+    if (p.sec === '오피스') {
+      var reg = officeRegion(p);
+      var sz = sizeClassOf(p.area);
+      var orig = String(p.region || '');
+      var fixed = orig && orig !== reg && /^(CBD|GBD|YBD|BBD)$/.test(orig);
+      return '<td class="scoreregion"><b>' + esc(reg) + '</b><span class="scoremut"' +
+        (fixed ? ' title="기존 라벨 ' + esc(orig) + ' → 주소 기준 ' + esc(reg) + '"' : '') + '>' + esc(sz) + (fixed ? ' · 보정' : '') + '</span></td>';
+    }
+    return '<td class="scoreregion"><b>' + esc(p.region || '—') + '</b><span class="scoremut">' + esc(p.sec || '') + '</span></td>';
+  }
+
+  function tableHead(adm, withOwner) {
+    var ow = withOwner ? '<th>소유주</th>' : '';
     if (adm === false) {
       /* 비관리자 — 결과 숫자만: 잔여 용적률(밸류에드 상세)과 요구수익률 상수는 뺍니다. */
-      return '<thead><tr><th>순위</th><th>물건</th><th class="num">매입가(원본)</th><th class="num">Entry Cap</th>' +
+      return '<thead><tr><th>순위</th><th>물건</th>' + ow + '<th>권역 · 규모</th><th class="num">매입가(원본)</th><th class="num">Entry Cap</th>' +
         '<th class="num">Lev. IRR</th><th class="num">역산 매수가</th>' +
         '<th>만기 · 상태</th><th>판단</th></tr></thead>';
     }
-    return '<thead><tr><th>순위</th><th>물건</th><th class="num">매입가(원본)</th><th class="num">Entry Cap</th>' +
+    return '<thead><tr><th>순위</th><th>물건</th>' + ow + '<th>권역 · 규모</th><th class="num">매입가</th><th class="num">Entry Cap</th>' +
       '<th class="num">Lev. IRR</th><th class="num">역산 매수가 @' + n1(reqProfiles().core) + '%</th>' +
       '<th>잔여 용적률</th><th>만기 · 상태</th><th>판단</th></tr></thead>';
   }
-  function rowHTML(p, rank, adm) {
+  function rowHTML(p, rank, adm, withOwner) {
     if (adm === undefined) adm = isAdminMode();
-    var c = calcOf(p), s = scoreOf(p);
+    var sm = simOf(p);
+    var c = sm ? viewCalc(sm) : calcOf(p);
+    var s = sm ? sm.s : null;
     var rk = rank != null ? rank : '—';
-    var sc = adm ? (s ? '<span class="scoremut">' + n1(s.total) + '점</span>' : '<span class="scoremut">미산정</span>') : '';
-    return '<tr class="scorerow">' +
+    var sc = adm
+      ? (s ? '<span class="scoremut">' + n1(s.total) + '점</span><span class="scoremut simprof">수익성 ' + n1(s.profit) + '</span>' : '<span class="scoremut">미산정</span>')
+      : '';
+    return '<tr class="scorerow' + (sm && sm.adjusted ? ' simon' : '') + '" data-asset-row="' + esc(p.id) + '">' +
       '<td class="num"><b>' + rk + '</b>' + sc + '</td>' +
-      nameCell(p, c) + priceCell(c) + entryCell(c) + irrCell(c) + solveCell(c) +
+      nameCell(p, c) + (withOwner ? ownerCell(p) : '') + regionCell(p) + priceCell(p, sm, adm) + entryCell(c, adm, p) + irrCell(c) + solveCell(c) +
       (adm ? farCell(c) : '') + statusCell(c) +
       '<td class="scoreverdict">' + esc(verdictOf(c, adm)) + '</td></tr>';
   }
@@ -638,23 +876,32 @@
   var HTML_CACHE = {};
   function ownerBlockHTML(owner) {
     var adm = isAdminMode();
-    var ck = 'owner:' + owner + '|' + (adm ? 'a' : 't');
+    var ck = 'owner:' + owner + '|' + RANK_SECTOR + '|' + (adm ? 'a' : 't');
     if (HTML_CACHE[ck]) return HTML_CACHE[ck];
-    var items = ownerProps(owner);
-    if (!items.length) return '';
+    var allItems = ownerProps(owner);
+    if (!allItems.length) return '';
+    /* 섹터 분리 — 오피스·물류·호텔을 같은 순위에 섞지 않습니다. */
+    var items = allItems.filter(function (p) { return p.sec === RANK_SECTOR; });
     var arr = ranked(items);
-    if (!arr.length) return '';
-    var h = '<div class="scorebox" id="scorebox-owner">' +
+    var h = '<div class="scorebox" id="scorebox-owner" data-owner="' + esc(owner) + '">' +
       '<h4>📊 매입가 기준 수익성 · 밸류애드 가능성 순위' +
       (adm ? ' <span>잣대 ' + esc(VER) + ' · 수익성 40 · 밸류애드 25 · 진행도 20 · 자본구조 15</span>' : '') + '</h4>' +
-      '<div class="scorewrap"><table class="anat scoret">' + tableHead(adm) + '<tbody>';
+      sectorTabsHTML(allItems) +
+      (adm ? simCtlHTML() : '');
+    if (!items.length) {
+      h += '<p class="anawarn">' + esc(owner) + ' — ' + esc(RANK_SECTOR) + ' 섹터 물건이 없습니다. 위 탭에서 다른 섹터를 고르세요.</p>' +
+        (adm ? '<p class="ananote">' + esc(ASSUME_TXT) + '</p>' : '') + '</div>';
+      HTML_CACHE[ck] = h;
+      return h;
+    }
+    h += '<div class="scorewrap"><table class="anat scoret">' + tableHead(adm, false) + '<tbody>';
     var seen = {};
     arr.forEach(function (r, i) {
-      h += rowHTML(r.p, i + 1, adm); seen[r.p.id] = 1;
+      h += rowHTML(r.p, i + 1, adm, false); seen[r.p.id] = 1;
     });
     items.forEach(function (p) {
       if (seen[p.id]) return;
-      h += rowHTML(p, null, adm);
+      h += rowHTML(p, null, adm, false);
     });
     h += '</tbody></table></div>';
     if (adm) {
@@ -677,15 +924,20 @@
   /* ─────────────── ② 물건 상세 — 카드 ─────────────── */
   function assetCardHTML(p) {
     var adm = isAdminMode();
-    var c = calcOf(p), s = scoreOf(p);
-    if (!c) return '';
-    var g = globalRank();
-    var gRank = g[p.id] ? g[p.id] + '위 / ' + GRANK_N + '건' : '—';
-    var oArr = ranked(ownerProps(p.owner));
+    var baseC = calcOf(p);
+    if (!baseC) return '';
+    /* 매입가 조정 시뮬레이션이 이 물건에 걸려 있으면 조정가 기준으로 표시합니다. */
+    var sm = simOf(p) || { c: baseC, s: scoreOf(p), adjusted: false, px: null, basePx: null, adjPct: 0 };
+    var c = viewCalc(sm), s = sm.s;
+    /* 순위는 같은 섹터(오피스/물류/호텔) 안에서만 — 섹터를 섞어 줄 세우지 않습니다. */
+    var secArr = ranked(propsAll().filter(function (x) { return x.sec === p.sec; }));
+    var gRank = '—';
+    for (var gi = 0; gi < secArr.length; gi++) if (secArr[gi].p.id === p.id) { gRank = (gi + 1) + '위 / ' + secArr.length + '건'; break; }
+    var oArr = ranked(ownerProps(p.owner).filter(function (x) { return x.sec === p.sec; }));
     var oRank = '—';
     for (var i = 0; i < oArr.length; i++) if (oArr[i].p.id === p.id) { oRank = (i + 1) + '위 / ' + oArr.length + '건'; break; }
     var h = '<div class="dsec scorecard" id="scorecard-' + esc(p.id) + '">' +
-      '<h3>📊 매입가 기준 수익성 · 밸류애드 가능성 <span class="sub2">' + (adm ? '잣대 ' + esc(VER) + ' · ' : '') + '전체 ' + gRank + ' · ' + esc(p.owner || '운용사 미상') + ' 내 ' + oRank + '</span></h3>';
+      '<h3>📊 매입가 기준 수익성 · 밸류애드 가능성 <span class="sub2">' + (adm ? '잣대 ' + esc(VER) + ' · ' : '') + esc(p.sec || '') + ' ' + gRank + ' · ' + esc(ownerNameOf(p)) + ' 내 ' + oRank + '</span></h3>';
     if (!s) {
       h += '<p class="anawarn">' + esc(/^계산 제외/.test(c.reason || '') ? c.reason : ('산정 제외 — ' + (c.reason || '자료 부족'))) + '</p>';
       if (c.solve7 != null && isFinite(c.solve7)) h += '<p class="kv-note">' + (adm ? '역산 매수가(' + n1(c.req.core) + '%): ' : '역산 매수가: ') + comma(c.solve7) + '억</p>';
@@ -700,7 +952,9 @@
     var farSub = c.far.cur != null && c.far.allowed != null ? (n1(c.far.cur) + ' / ' + comma(c.far.allowed) + '%') : (c.far.reason || '');
     var gapTxt = (c.price && c.solve7 != null && isFinite(c.solve7)) ? '매입가 ' + ((c.price.v - c.solve7) / c.solve7 * 100 > 0 ? '+' : '') + ((c.price.v - c.solve7) / c.solve7 * 100).toFixed(0) + '%' : '';
     h += '<div class="scorekpis">' +
-      '<div><span>기준가</span><b>' + (c.price ? comma(c.price.v) + '억' : '미공개') + '</b><i>' + esc(c.price ? c.price.basis : '') + '</i></div>' +
+      '<div><span>기준가' + (sm.adjusted ? ' (조정됨)' : '') + '</span><b>' + (c.price ? comma(c.price.v) + '억' : '미공개') + '</b><i>' +
+        esc(c.price ? (sm.adjusted ? ('기준 ' + comma(sm.basePx) + '억 → ' + comma(sm.px) + '억 (' + adjTxt(sm.adjPct) + ')') : c.price.basis) : '') + '</i>' +
+        ((adm && sm.adjusted) ? ' <button type="button" class="simrowreset" data-sim-act="reset" data-sim-id="' + esc(p.id) + '">초기화</button>' : '') + '</div>' +
       '<div><span>Entry Cap</span><b>' + (c.entryCap != null && isFinite(c.entryCap) ? n2(c.entryCap) + '%' : '—') + '</b><i>' + (adm ? (c.hotel ? '호텔 지표' : 'NOI ÷ 기준가') : '') + '</i></div>' +
       '<div><span>Levered IRR</span><b class="' + (c.levIrr != null && c.levIrr >= c.req.va ? 'scoregood' : (c.levIrr != null && c.levIrr < 0 ? 'scorebad' : '')) + '">' +
         (c.levIrr != null && isFinite(c.levIrr) ? sgn(c.levIrr, 1) : (c.hotel ? '제외 — 호텔' : '—')) + '</b><i>' + (adm ? (c.hotel ? '' : '보유 ' + ASSUME.holdYears + '년 · LTV ' + n1(c.ltv) + '% · 금리 ' + n2(c.rate) + '%') : '') + '</i></div>' +
@@ -711,33 +965,388 @@
     h += '<p class="kv-note">판단 — ' + esc(verdictOf(c, adm)) +
       (adm ? (' · 점수 ' + n1(s.total) + '점 (수익성 ' + n1(s.profit) + ' · 밸류애드 ' + n1(s.va) + ' · 진행도 ' + n1(s.progress) + ' · 자본구조 ' + s.cap + ')' +
         (c.ltvAssumed || c.rateAssumed ? ' · LTV·금리 일부 가정(' + (c.ltvAssumed ? 'LTV ' + n1(c.ltv) + '%' : '') + (c.rateAssumed ? (c.ltvAssumed ? ', ' : '') + '금리 ' + n2(c.rate) + '%' : '') + ')' : '')) : '') + '</p>';
+    if (adm) {
+      if (c.hotel && c.entrySrc) h += '<p class="kv-note">산정 근거 — 호텔 entry cap 지표 · ' + esc(c.entrySrc) + '</p>';
+      else if (c.mk && c.mk.rentBasis) {
+        var dbro = (p.sec === '오피스' && rentRef() && rentRef().dbritz) ? rentRef().dbritz[p.id] : null;
+        h += '<p class="kv-note">산정 근거 — ' + esc(c.mk.rentBasis + ' · ' + c.mk.vacBasis + ' · ' + c.mk.capBasis + ' · 면적 ' + areaPctNow() + '% 환산') +
+          (dbro ? ' · DBRITZ 참고(임대료+관리비 합계, C등급·산식 미반영): ' + esc(dbro.range + ' · ' + dbro.note) : '') + '</p>';
+      }
+    }
     if (adm) h += '<p class="kv-note">' + esc(ASSUME_TXT) + '</p>';
     h += '</div>';
     return h;
   }
 
-  /* ─────────────── ③ 물건 목록 — 전체 순위 ─────────────── */
+  /* ─────────────── 젠스타메이트 2026 Q3 APPENDIX 03 주요빌딩 임대료 참고 (관리자 전용) ───────────────
+     12개 동 전수(기준층 명목 호가). 캠마 오피스 자산 매칭 0건 — 자동 매칭 금지.
+     센트럴플레이스(중구 서소문로 50)는 캠마 센터플레이스(중구 다동 155)와 다른 건물입니다. */
+  function genstarRefHTML() {
+    var R = rentRef();
+    if (!R || !R.genstarBuildings || !R.genstarBuildings.length) return '';
+    var gb = R.genstarBuildings;
+    var h = '<details class="genstarref"><summary>🏢 젠스타메이트 2026 Q3 주요 빌딩 임대료 참고 — ' + gb.length + '개 동 (기준층 명목 호가 · 캠마 자산 매칭 없음)</summary>' +
+      '<div class="scorewrap"><table class="anat scoret genstart">' +
+      '<thead><tr><th>빌딩</th><th>소재지</th><th class="num">연면적(㎡)</th><th class="num">전용률</th><th class="num">준공</th><th>층수</th>' +
+      '<th class="num">기준층 월임대료(원/평)</th><th class="num">월관리비(원/평)</th><th class="num">보증금(원/평)</th><th>비고</th></tr></thead><tbody>';
+    gb.forEach(function (x) {
+      h += '<tr><td><b>' + esc(x.name) + '</b>' + (x.matchNote ? '<span class="scoremut simnote">' + esc(x.matchNote) + '</span>' : '') + '</td>' +
+        '<td>' + esc(x.addr) + '</td>' +
+        '<td class="num">' + comma(x.gfaM2) + '</td>' +
+        '<td class="num">' + n1(x.effRatioPct) + '%</td>' +
+        '<td class="num">' + esc(x.built) + '</td>' +
+        '<td>' + esc(x.floors) + '</td>' +
+        '<td class="num">' + comma(x.rentWonPy) + '</td>' +
+        '<td class="num">' + comma(x.mgmtWonPy) + '</td>' +
+        '<td class="num">' + comma(x.depositWonPy) + '</td>' +
+        '<td class="scoreverdict">' + esc(x.note || '') + '</td></tr>';
+    });
+    h += '</tbody></table></div>' +
+      '<p class="ananote">출처: 젠스타메이트 2026 Q3 Korea Office Market Report APPENDIX 03 「주요빌딩 임대안내」 — 보증금 10개월분 · 기준층 명목 호가(원/평·월, 임대면적 기준). ' +
+      '12개 동 모두 캠마 오피스 물건과 일치하는 자산이 없습니다. <b>센트럴플레이스(중구 서소문로 50)는 캠마 센터플레이스(중구 다동 155)와 다른 건물입니다 — 매칭 금지.</b> ' +
+      '참고: 젠스타메이트 관리빌딩(APPENDIX 02) 20개 동 중 캠마 자산 7건(신한L타워·그레이츠 숭례·린스퀘어·더피나클 강남·스테이트타워 남산·SK증권빌딩·퍼시픽타워)은 개별 임대료 비공개 — 순위표 해당 행에 「젠스타 관리빌딩 · 임대료 비공개」로 표시했습니다.</p></details>';
+    return h;
+  }
+
+  /* ─────────────── 2026 Q3 기관별 오피스 임대료 · 공실 · Cap 비교 (관리자 전용) ───────────────
+     연구 표 01 40행 전수 + DBRITZ 개별 3건·권역 중앙값. 소스마다 표본·기준이 다르므로
+     표 상단에 반드시 주석을 달고, 순위 산식에는 RSquare(권역×5규모 명목)+BBD Cap 대용치만 씁니다. */
+  function sourceCompareHTML() {
+    var R = rentRef();
+    if (!R || !R.sourceCompare || !R.sourceCompare.length) return '';
+    var rows = R.sourceCompare;
+    function cell(v) { return (v == null || !isFinite(v)) ? '—' : comma(v); }
+    var h = '<details class="srcxref"><summary>📊 2026 Q3 기관별 오피스 임대료 · 공실 · Cap 비교 (RSquare · 젠스타 · 세빌스 · CBRE · C&W · JLL · DBRITZ)</summary>' +
+      '<p class="ananote"><b>표본·기준이 서로 다릅니다 — 섞어 곱하지 마세요.</b> 순위 산식 기본값은 RSquare 2026 Q3 권역×5규모 명목임대료(전 빌딩 평균, 임대면적 평, T3)이고, BBD Exit Cap 은 젠스타 서울 4.2% 대용치입니다. ' +
+      '세빌스 프라임·CBRE A급·C&W Grade A·JLL Grade A 는 프라임/A급 표본만(전체 빌딩 평균보다 높음), CBRE 실질은 무상임대 반영·JLL Net Effective 는 인센티브 반영값이며 C&W 는 Asking Rent, JLL 은 Net Effective Rent 입니다. ' +
+      'DBRITZ 는 임대료+관리비 합계 고정비(범위값)로 순수 임대료가 아니며 참고 C등급·순위 산식 미반영입니다. 원문 ㎡당 금액은 ×3.305785 로 평 환산했습니다.</p>' +
+      '<div class="scorewrap"><table class="anat scoret xsrt"><thead><tr>' +
+      '<th>출처</th><th>기준</th><th>권역</th><th class="num">명목임대료<br>원/평·월</th><th class="num">관리비</th><th class="num">NOC<br>원/전용평</th><th class="num">실질임대료</th><th class="num">공실률</th><th class="num">Cap</th><th class="num">YoY</th><th>표본 · 비고</th></tr></thead><tbody>';
+    rows.forEach(function (x) {
+      h += '<tr><td><b>' + esc(x.source) + '</b><span class="scoremut">' + esc(x.basis || '') + '</span></td>' +
+        '<td>' + esc(x.asof || '') + '</td>' +
+        '<td>' + esc(x.region || '') + '</td>' +
+        '<td class="num">' + cell(x.rentNominal) + '</td>' +
+        '<td class="num">' + cell(x.mgmt) + '</td>' +
+        '<td class="num">' + cell(x.noc) + '</td>' +
+        '<td class="num">' + cell(x.effective) + '</td>' +
+        '<td class="num">' + (x.vac == null ? '—' : n1(x.vac) + '%') + '</td>' +
+        '<td class="num">' + (x.cap == null ? '—' : n1(x.cap) + '%') + '</td>' +
+        '<td class="num">' + (x.yoy == null ? '—' : sgn(x.yoy, 1)) + '</td>' +
+        '<td class="scoreverdict">' + esc(x.note || '') + '</td></tr>';
+    });
+    h += '</tbody></table></div>';
+    var dbr = R.dbritz || {};
+    var dbrKeys = Object.keys(dbr);
+    if (dbrKeys.length || R.dbritzRegion) {
+      h += '<h5 class="xrefh">DBRITZ R-LEASE 2026.07 — 개별 자산 ' + dbrKeys.length + '건 · 권역 중앙값 (임대료+관리비 합계 고정비 · 참고 C등급 · 순위 산식 미반영)</h5>';
+      if (dbrKeys.length) {
+        h += '<div class="scorewrap"><table class="anat scoret xsrt"><thead><tr><th>자산</th><th>CM ID</th><th class="num">평당 월 고정비(임대료+관리비)</th><th>비고</th></tr></thead><tbody>';
+        dbrKeys.forEach(function (id) {
+          var x = dbr[id];
+          h += '<tr><td><b>' + esc(x.name) + '</b></td><td>' + esc(id) + '</td><td class="num">' + esc(x.range) + '</td><td class="scoreverdict">' + esc(x.note) + '</td></tr>';
+        });
+        h += '</tbody></table></div>';
+      }
+      if (R.dbritzRegion) {
+        var seg = [];
+        ['CBD', 'GBD', 'YBD', '신흥', '그 외'].forEach(function (k) {
+          var v = R.dbritzRegion[k]; if (!v) return;
+          seg.push(k + ' ' + manwon(v.median) + '(' + manwon(v.p25) + '~' + manwon(v.p75) + ')');
+        });
+        h += '<p class="ananote">DBRITZ 권역 중앙값(가운데 50% 범위) — ' + esc(seg.join(' · ')) + '</p>';
+      }
+    }
+    h += '<p class="ananote">출처: work/rent_research_20261223 조사(2026-12-23) 표 01(40행) · RSquare 2026 Q3 / 젠스타메이트 2026 Q3·2027 전망 / 세빌스 Q3 2026 / CBRE Seoul Figures Q3 2026 / Cushman & Wakefield Q3 2026 / JLL Q3 2026 / DBRITZ R-LEASE 2026.07.</p></details>';
+    return h;
+  }
+
+  /* ─────────────── ③ 물건 목록 — 전체 순위 (섹터 탭: 오피스 · 물류 · 호텔) ─────────────── */
+  function sectorTabsHTML(props) {
+    var all = props || propsAll();
+    var cnt = { '오피스': 0, '물류': 0, '호텔': 0 };
+    all.forEach(function (p) { if (cnt[p.sec] != null) cnt[p.sec]++; });
+    return '<div class="sectabs" role="tablist" aria-label="순위 섹터">' +
+      SECTORS.map(function (s) {
+        return '<button type="button" class="sectab' + (RANK_SECTOR === s ? ' on' : '') + '" role="tab" aria-selected="' + (RANK_SECTOR === s ? 'true' : 'false') + '" data-rank-sector="' + esc(s) + '">' + esc(s) + ' <span class="n">' + cnt[s] + '</span></button>';
+      }).join('') +
+      '</div>';
+  }
   function rankBlockHTML(props) {
     var adm = isAdminMode();
     var pop = props || propsAll();
-    var ck = 'rank:' + pop.length + '|' + (adm ? 'a' : 't');
+    var ck = 'rank:' + RANK_SECTOR + ':' + pop.length + '|' + (adm ? 'a' : 't');
     if (HTML_CACHE[ck]) return HTML_CACHE[ck];
-    var arr = ranked(pop);
-    if (!arr.length) return '';
-    var total = pop.length;
+    var secPop = pop.filter(function (p) { return p.sec === RANK_SECTOR; });
+    var arr = ranked(secPop);
+    var total = secPop.length;
     function rows(list, offset) {
-      return list.map(function (r, i) { return rowHTML(r.p, offset + i + 1, adm); }).join('');
+      return list.map(function (r, i) { return rowHTML(r.p, offset + i + 1, adm, true); }).join('');
     }
+    var blocked = secPop.filter(function (p) { var c = calcOf(p); return c && c.mk && c.mk.blocked; });
     var h = '<div class="block scorerank" id="scoreRankAll">' +
-      '<h2>📊 매입가 기준 수익성 · 밸류애드 순위 <span>산정 ' + arr.length + '건 / 전체 ' + total + '건' + (adm ? ' · 잣대 ' + esc(VER) : '') + '</span></h2>' +
-      '<div class="scorewrap"><table class="anat scoret">' + tableHead(adm) + '<tbody>' + rows(arr.slice(0, 10), 0) + '</tbody></table></div>' +
-      '<details class="scoreall"><summary>전체 ' + arr.length + '건 펼치기</summary><div class="scorewrap"><table class="anat scoret">' + tableHead(adm) + '<tbody>' + rows(arr, 0) + '</tbody></table></div></details>' +
+      '<h2>📊 매입가 기준 수익성 · 밸류애드 순위 — ' + esc(RANK_SECTOR) + ' <span>산정 ' + arr.length + '건 / 전체 ' + total + '건' + (adm ? ' · 잣대 ' + esc(VER) : '') + '</span></h2>' +
+      sectorTabsHTML(pop) +
+      (adm ? simCtlHTML() : '') +
+      (arr.length
+        ? '<div class="scorewrap"><table class="anat scoret">' + tableHead(adm, true) + '<tbody>' + rows(arr.slice(0, 10), 0) + '</tbody></table></div>' +
+          '<details class="scoreall"><summary>전체 ' + arr.length + '건 펼치기</summary><div class="scorewrap"><table class="anat scoret">' + tableHead(adm, true) + '<tbody>' + rows(arr, 0) + '</tbody></table></div></details>'
+        : '<p class="anawarn">' + esc(RANK_SECTOR) + ' 섹터에 산정 가능한 물건이 없습니다.</p>') +
+      (blocked.length
+        ? '<p class="ananote">산정 제외 — 수도권(서울 외' + (adm ? ', RSquare 서울 권역 기준 없음' : '') + '): ' +
+          blocked.map(function (p) { var pr = calcOf(p).price; return esc(p.name) + (pr ? '(' + comma(pr.v) + '억)' : ''); }).join(' · ') + '</p>'
+        : '') +
+      (adm ? genstarRefHTML() : '') +
+      (adm ? sourceCompareHTML() : '') +
       (adm
-        ? '<p class="ananote">점수 = 수익성 ' + ASSUME.weights.profit + ' + 밸류애드 ' + ASSUME.weights.va + ' + 만기·매각 진행도 ' + ASSUME.weights.progress + ' + 자본구조 신뢰도 ' + ASSUME.weights.cap + '. ' + esc(ASSUME_TXT) + ' · 판단은 가정에 기반한 참고치입니다.</p>'
+        ? '<p class="ananote">점수 = 수익성 ' + ASSUME.weights.profit + ' + 밸류애드 ' + ASSUME.weights.va + ' + 만기·매각 진행도 ' + ASSUME.weights.progress + ' + 자본구조 신뢰도 ' + ASSUME.weights.cap + '. ' + esc(ASSUME_TXT) + ' · 오피스 권역은 젠스타 정의(주소 기준)로 재분류(예: 서대문 타워50 CBD→Others 보정), 수도권은 별도 표기(순위 제외) · 판단은 가정에 기반한 참고치입니다.</p>'
         : '<p class="ananote">매입 원본가 기준으로 매수했을 때의 수익률이며 판단은 참고치입니다.</p>') +
       '</div>';
     HTML_CACHE[ck] = h;
     return h;
+  }
+
+  /* ─────────────── 매입가 조정 컨트롤 · 이벤트 (관리자 전용) ───────────────
+     컨트롤은 렌더 시점의 관리자 여부(adm)로만 만들어집니다(비관리자 화면에는 없음).
+     이벤트를 직접 걸지 않고 document 에 Delegation — 화면이 다시 그려져도 작동합니다. */
+  function simInfoText() {
+    var n = Object.keys(SIM.per).length;
+    if (!Number(SIM.bulkPct) && !n) return '조정 없음 — 기준 매입가';
+    var parts = [];
+    if (Number(SIM.bulkPct)) parts.push('전체 일괄 ' + pctLabel(SIM.bulkPct));
+    if (n) parts.push('개별 조정 ' + n + '건');
+    return parts.join(' · ');
+  }
+  function simCtlHTML() {
+    var bp = Number(SIM.bulkPct) || 0;
+    var ap = areaPctNow();
+    var btns = [-10, -5, 0, 5, 10].map(function (v) {
+      return '<button type="button" class="simq' + (bp === v ? ' on' : '') + '" data-sim-bulk="' + v + '">' + pctLabel(v) + '</button>';
+    }).join('');
+    var abtns = [70, 100].map(function (v) {
+      return '<button type="button" class="simq' + (ap === v ? ' on' : '') + '" data-area-pct="' + v + '">' + (v === 70 ? '70% 환산' : '100% 연면적') + '</button>';
+    }).join('');
+    return '<div class="scoresim" role="group" aria-label="매입가 조정 시뮬레이션">' +
+      '<div class="scoresim-row">' +
+        '<span class="simtitle">매입가 조정</span>' +
+        '<span class="simqbtns">' + btns + '</span>' +
+        '<input type="range" class="simrange" min="-20" max="20" step="1" value="' + bp + '" data-sim-range="1" aria-label="전체 매입가 일괄 조정(%)">' +
+        '<output class="simout">' + pctLabel(bp) + '</output>' +
+        '<label class="simresort"><input type="checkbox" data-sim-resort="1"' + (SIM.resort ? ' checked' : '') + '> 조정가로 순위 재정렬</label>' +
+        '<button type="button" class="simresetall" data-sim-reset="all"' + (hasSim() ? '' : ' disabled') + '>초기화</button>' +
+      '</div>' +
+      '<div class="scoresim-row simarea-row">' +
+        '<span class="simtitle">임대면적 환산</span>' +
+        '<span class="simqbtns" role="group" aria-label="임대면적 환산">' + abtns + '</span>' +
+        '<span class="simarea-note">props.area(연면적 기반 혼재) × 70% = 임대면적 환산 가정(기본) · 100%는 연면적 그대로 — 토글하면 전체 순위·점수가 바로 재계산됩니다</span>' +
+      '</div>' +
+      '<div class="scoresim-note"><span class="siminfo">' + esc(simInfoText()) + '</span> · 행의 −/+ (10억 단위) 또는 숫자 입력으로 개별 매입가를 바꾸면 Entry Cap·IRR·역산 갭·점수·판정이 즉시 다시 계산됩니다. 일괄 조정을 바꾸면 개별 조정은 지워집니다.</div>' +
+    '</div>';
+  }
+  function syncSimCtl(scope) {
+    var ctl = scope.querySelector('.scoresim');
+    if (!ctl) return;
+    var range = ctl.querySelector('[data-sim-range]');
+    if (range) range.value = String(Number(SIM.bulkPct) || 0);
+    var out = ctl.querySelector('.simout');
+    if (out) out.textContent = pctLabel(SIM.bulkPct);
+    Array.prototype.forEach.call(ctl.querySelectorAll('[data-sim-bulk]'), function (b) {
+      b.className = 'simq' + (Number(b.getAttribute('data-sim-bulk')) === Number(SIM.bulkPct) ? ' on' : '');
+    });
+    var chk = ctl.querySelector('[data-sim-resort]');
+    if (chk) chk.checked = !!SIM.resort;
+    var rst = ctl.querySelector('[data-sim-reset="all"]');
+    if (rst) rst.disabled = !hasSim();
+    Array.prototype.forEach.call(ctl.querySelectorAll('[data-area-pct]'), function (b) {
+      b.className = 'simq' + (Number(b.getAttribute('data-area-pct')) === areaPctNow() ? ' on' : '');
+    });
+    var info = ctl.querySelector('.siminfo');
+    if (info) info.textContent = simInfoText();
+  }
+  function clearCalcCaches() { MEMO = {}; SOLVE = {}; GRANK = null; SIMCACHE = {}; HTML_CACHE = {}; }
+  /* 블록 내부를 통째로 다시 그립니다(섹터 탭 전환처럼 제목·탭·안내까지 바뀌는 경우).
+     안쪽 details 펼침과 .scorewrap 스크롤 위치는 보존합니다. */
+  function swapChildren(el, freshHtml) {
+    if (!freshHtml) return;
+    var tmp = document.createElement('div');
+    tmp.innerHTML = freshHtml;
+    var newEl = tmp.firstElementChild;
+    if (!newEl) return;
+    var oldOpen = el.querySelectorAll('details.scoreall');
+    var newOpen = newEl.querySelectorAll('details.scoreall');
+    for (var i = 0; i < newOpen.length && i < oldOpen.length; i++) if (oldOpen[i].open) newOpen[i].open = true;
+    var oldWraps = el.querySelectorAll('.scorewrap');
+    var sc = [];
+    for (var j = 0; j < oldWraps.length; j++) sc.push([oldWraps[j].scrollTop, oldWraps[j].scrollLeft]);
+    el.innerHTML = '';
+    while (newEl.firstChild) el.appendChild(newEl.firstChild);
+    var nowWraps = el.querySelectorAll('.scorewrap');
+    for (var k = 0; k < nowWraps.length && k < sc.length; k++) { nowWraps[k].scrollTop = sc[k][0]; nowWraps[k].scrollLeft = sc[k][1]; }
+  }
+  function rerenderRankBlockFull() {
+    var el = document.getElementById('scoreRankAll');
+    if (!el) return;
+    HTML_CACHE = {};
+    swapChildren(el, rankBlockHTML(propsAll()));
+  }
+  function rerenderOwnerBlockFull(el) {
+    if (!el) return;
+    HTML_CACHE = {};
+    swapChildren(el, ownerBlockHTML(el.getAttribute('data-owner') || ''));
+  }
+  /* 표 본문(tbody)만 다시 계산해 끼워 넣습니다. 슬라이더·체크박스 노드는 건드리지 않아
+     드래그 중에도 튀지 않고, <details> 펼침·표 스크롤 위치도 그대로 유지됩니다. */
+  function refreshRankBlock(el) {
+    var adm = isAdminMode();
+    if (!adm) return;
+    var secPop = propsAll().filter(function (p) { return p.sec === RANK_SECTOR; });
+    var arr = ranked(secPop);
+    var bodies = el.querySelectorAll('.scorewrap table.scoret tbody');
+    if (bodies.length >= 1) {
+      bodies[0].innerHTML = arr.slice(0, 10).map(function (r, i) { return rowHTML(r.p, i + 1, adm, true); }).join('');
+    }
+    if (bodies.length >= 2) {
+      bodies[1].innerHTML = arr.map(function (r, i) { return rowHTML(r.p, i + 1, adm, true); }).join('');
+    }
+    syncSimCtl(el);
+  }
+  function refreshOwnerBlock(el) {
+    var adm = isAdminMode();
+    if (!adm) return;
+    var owner = el.getAttribute('data-owner') || '';
+    var items = ownerProps(owner).filter(function (p) { return p.sec === RANK_SECTOR; });
+    var arr = ranked(items);
+    var tb = el.querySelector('.scorewrap table.scoret tbody');
+    if (!tb) return;
+    var seen = {};
+    var html = arr.map(function (r, i) { seen[r.p.id] = 1; return rowHTML(r.p, i + 1, adm, false); }).join('');
+    items.forEach(function (p) { if (seen[p.id]) return; html += rowHTML(p, null, adm, false); });
+    tb.innerHTML = html;
+    syncSimCtl(el);
+  }
+  function refreshScoreBlocks() {
+    GRANK = null;
+    HTML_CACHE = {};
+    var el = document.getElementById('scoreRankAll');
+    if (el) refreshRankBlock(el);
+    var ob = document.getElementById('scorebox-owner');
+    if (ob) refreshOwnerBlock(ob);
+    var cards = document.querySelectorAll('.scorecard[id^="scorecard-"]');
+    Array.prototype.forEach.call(cards, function (cd) {
+      var id = String(cd.id || '').replace(/^scorecard-/, '');
+      var p = propById(id);
+      if (!p) return;
+      var freshC = assetCardHTML(p);
+      if (!freshC) return;
+      var tmp = document.createElement('div');
+      tmp.innerHTML = freshC;
+      var nc = tmp.firstElementChild;
+      if (nc) cd.innerHTML = nc.innerHTML;
+    });
+  }
+  function setPerPx(p, px) {
+    var b = priceOf(p);
+    if (!b) return;
+    px = Math.round(Number(px));
+    if (!isFinite(px) || px < 1) px = 1;
+    if (Math.abs(px - b.v) < 0.5 && !Number(SIM.bulkPct)) delete SIM.per[p.id];
+    else SIM.per[p.id] = px;
+  }
+  function onSimClick(e) {
+    if (!e || !e.target || !e.target.closest) return;
+    /* 섹터 탭은 관리자·팀원 모두 동작합니다 (점수·가정 비노출 가드는 그대로). */
+    var tab = e.target.closest('[data-rank-sector]');
+    if (tab) {
+      e.preventDefault();
+      var nsec = tab.getAttribute('data-rank-sector') || '오피스';
+      if (SECTORS.indexOf(nsec) < 0) return;
+      if (RANK_SECTOR === nsec) return;
+      RANK_SECTOR = nsec;
+      GRANK = null;
+      HTML_CACHE = {};
+      rerenderRankBlockFull();
+      var ob0 = document.getElementById('scorebox-owner');
+      if (ob0) rerenderOwnerBlockFull(ob0);
+      refreshScoreBlocks();
+      return;
+    }
+    var t = e.target.closest('[data-sim-act],[data-sim-bulk],[data-sim-reset],[data-area-pct]');
+    if (!t) return;
+    if (!isAdminMode()) return;
+    e.preventDefault();
+    var id = t.getAttribute('data-sim-id');
+    var act = t.getAttribute('data-sim-act');
+    var bulk = t.getAttribute('data-sim-bulk');
+    var rst = t.getAttribute('data-sim-reset');
+    var apv = t.getAttribute('data-area-pct');
+    if (apv != null) {
+      var np = Number(apv) === 100 ? 100 : 70;
+      if (areaPctNow() !== np) {
+        SIM.areaPct = np;
+        clearCalcCaches();
+        refreshScoreBlocks();
+      }
+      return;
+    }
+    if (bulk != null) {
+      SIM.bulkPct = Number(bulk) || 0;
+      SIM.per = {};
+      SIMCACHE = {};
+      refreshScoreBlocks();
+      return;
+    }
+    if (rst === 'all') {
+      SIM.bulkPct = 0; SIM.per = {}; SIM.resort = false; SIMCACHE = {};
+      refreshScoreBlocks();
+      return;
+    }
+    if (act && id) {
+      var p = propById(id);
+      if (!p) return;
+      var b = priceOf(p);
+      if (!b) return;
+      var cur = effPriceV(p);
+      if (act === 'dec') { setPerPx(p, cur - 10); refreshScoreBlocks(); }
+      else if (act === 'inc') { setPerPx(p, cur + 10); refreshScoreBlocks(); }
+      else if (act === 'reset') {
+        if (Number(SIM.bulkPct)) SIM.per[p.id] = b.v; else delete SIM.per[p.id];
+        refreshScoreBlocks();
+      }
+    }
+  }
+  function onSimInput(e) {
+    var t = e && e.target;
+    if (!t || !t.hasAttribute) return;
+    if (!t.hasAttribute('data-sim-range')) return;
+    if (!isAdminMode()) return;
+    var v = Math.max(-20, Math.min(20, Math.round(Number(t.value) || 0)));
+    if (Number(SIM.bulkPct) === v) return;
+    SIM.bulkPct = v;
+    SIM.per = {};
+    SIMCACHE = {};
+    refreshScoreBlocks();
+  }
+  function onSimChange(e) {
+    var t = e && e.target;
+    if (!t || !t.hasAttribute) return;
+    if (!isAdminMode()) return;
+    if (t.hasAttribute('data-sim-resort')) {
+      SIM.resort = !!t.checked;
+      refreshScoreBlocks();
+      return;
+    }
+    if (t.hasAttribute('data-sim-num')) {
+      var id = t.getAttribute('data-sim-id');
+      var p = propById(id);
+      if (!p) return;
+      setPerPx(p, t.value);
+      refreshScoreBlocks();
+    }
+  }
+  if (typeof document !== 'undefined' && document.addEventListener) {
+    document.addEventListener('click', onSimClick);
+    document.addEventListener('input', onSimInput);
+    document.addEventListener('change', onSimChange);
   }
 
   /* ─────────────── 공개 API ─────────────── */
@@ -748,6 +1357,11 @@
     req: reqProfiles,
     calc: calcOf,
     score: scoreOf,
+    sim: simOf,
+    effPrice: effPriceV,
+    region: officeRegion,
+    sizeClass: sizeClassOf,
+    areaPct: areaPctNow,
     ranked: ranked,
     ownerProps: ownerProps,
     solve: solveOf,
@@ -755,6 +1369,6 @@
     ownerBlockHTML: ownerBlockHTML,
     assetCardHTML: assetCardHTML,
     rankBlockHTML: rankBlockHTML,
-    _clear: function () { MEMO = {}; SOLVE = {}; GRANK = null; HTML_CACHE = {}; }
+    _clear: function () { MEMO = {}; SOLVE = {}; GRANK = null; HTML_CACHE = {}; SIMCACHE = {}; }
   };
 })();
