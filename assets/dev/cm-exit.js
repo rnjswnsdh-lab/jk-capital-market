@@ -29,6 +29,11 @@
    · 회색톤 = 거래 완료(매각 완료·종결) 또는 자문사 선정·매각 주관 진행(티저·마케팅 이후 단계).
        목록 행·카드·배지는 grayscale·저채도로 낮추고 상태 배지를 붙입니다. 클릭·상세·자료실은 그대로.
    · 값이 없는 물건은 추정하지 않고 '산출 제외/검토 불가/비적합'과 사유를 그대로 보입니다.
+   · 2026-12-24 지구단위계획 고시 검증(VA_ZONING_VERIFIED) — 매도인 IRR 상위 오피스 20건의
+     지구단위계획구역·고시번호, 용도지역, 숙박/데이터센터 허용 여부, 건축물대장 용적률(현황) 대비
+     허용·상한 용적률을 실제 고시·공공자료로 확인해 반영. 숙박 불허 → 호텔 컨버전 비적합 ·
+     DC 불허 → DC 비적합 · 용적률 포화 → 증축 비적합 · 허용/조건부 → 전략 유지 + 근거 배지 ·
+     미확인·20건 외 121건 → '고시 미확인(일괄 가정)' 표시. 요구수익률·임대면적·OPEX 산식은 변경 없음.
    ========================================================================== */
 (function () {
   'use strict';
@@ -133,6 +138,336 @@
     'hotel-op-007': { entryCap: 7.0, src: '시트 facts 매입 Cap Rate 약 7%' },
     'deal-shilla-cheonan': { entryCap: 46 / 760 * 100, src: 'EBITDA 약 46억 ÷ 매입가 760억' }
   };
+
+  /* ─────────────── 지구단위계획 고시 검증 (상위 오피스 20건 · 2026-12-24) ───────────────
+     2026-12-24 지시(원문):
+       "물건별 지구단위계획 고시 다 찾아서 밸류애드 포인트 확인해 본건가?"
+       (상위 20건 먼저 실제 고시 확인해서 반영할지 물음 →) "당연한거 아냐?"
+
+     · 대상 = 매도인 IRR 상위 오피스 20건(work_jkcm_1223_fix100_after.json 기준).
+     · 각 물건의 실제 지구단위계획·정비구역·고시번호, 용도지역, 숙박/데이터센터 허용 여부,
+       건축물대장 용적률(현황) 대비 허용·상한 용적률(증축 여유)을 고시·공공자료로 검증한 값.
+     · 확인되지 않은 항목은 추정하지 않고 '미확인'으로 둡니다. 20건 외 121건도 '고시 미확인(일괄 가정)'.
+     · 반영 규칙: lodging.s='불허' → 호텔 컨버전 비적합 · dc.s='불허' → DC 컨버전 비적합 ·
+       expand='불가(포화)' → 증축 비적합 · 허용/조건부 → 전략 유지 + 상세 카드 실측 근거 배지.
+     · 출처: 서울도시공간포털 UPIS · 서울시/자치구·성남시 고시 · 토지이음(2026-12-23 열람) ·
+       건축물대장 공개자료(건축HUB 2026-10, dbritz 2026-12) · 서울시 도시계획조례·성남시 도시계획조례. */
+  var VA_ZONING_VERIFIED = {
+    'off-061': {
+      n: 'INNO88타워(구. 삼환빌딩)',
+      addr: '서울특별시 종로구 운니동 98-5 (율곡로 88)',
+      zone: '일반상업지역',
+      district: '운현궁 주변 지구단위계획구역',
+      gosi: '운현궁 주변 지구단위계획(UPIS 11000NTC201306136857)',
+      gosiStatus: '고시 확인',
+      lodging: { s: '조건부', note: '운현궁 주변 지구단위계획 — 1층 숙박시설 불허, 관광숙박시설·한옥체험업 등은 예외 허용(2013 변경 고시 · 헤럴드경제 2013-02-12). 2014년 도건위서 관광숙박 용적률 완화 사례(낙원동 134-2)' },
+      dc: { s: '미확인', note: '용도지역(일반상업)상 방송통신시설 허용(국토계획법 시행령 별표) — 지구단위계획 불허용도 조서 미확보' },
+      far: { cur: 596.11, allowed: 600, max: null, basis: '기준 450% · 허용 600% (운현궁주변 지구단위계획)', src: '건축물대장 2026-10' },
+      hotelAllowed: 720,
+      expand: '불가(포화)',
+      point: '2025년 증축·리모델링(연면적 3만9,768㎡·용적률 596.11%) — 허용 600%까지 3.89%p만 남아 증축 여지 없음. 샤넬코리아 35% 10년 선임차·임대 안정화가 밸류애드',
+      src: '건축물대장(dbritz 2026-10) · 서울도시공간포털 UPIS(2026-12-23) · 서울시 고시·보도'
+    },
+    'off-037': {
+      n: '카카오 판교아지트',
+      addr: '경기도 성남시 분당구 백현동 532 (판교역로 166)',
+      zone: '중심상업지역',
+      district: '판교 지구단위계획구역(판교신도시)',
+      gosi: '판교 지구단위계획(성남시) — 개별 필지 고시번호 미확보',
+      gosiStatus: '구역 해당·개별 고시 미확보',
+      lodging: { s: '조건부', note: '판교신도시 관광호텔 3곳 추진·판교 지구단위계획 변경으로 관광숙박 용적률 800→1,000% 완화 사례(2013, 삼평동 654) — 관광숙박 허용(용적률 완화 별도 심의). 본 필지 불허용도 조서는 미확보' },
+      dc: { s: '미확인', note: '용도지역(중심상업)상 방송통신시설 허용(국토계획법 시행령 별표) — 지구단위계획 불허용도 조서 미확보' },
+      far: { cur: 922.06, allowed: 1000, max: null, basis: '성남시 도시계획조례 §67 중심상업 1,000% (판교 지구단위계획 허용치 별도 확인 필요)', src: '건축물대장 2021(연면적 162,795.81㎡ ÷ 대지 10,766.1㎡)' },
+      hotelAllowed: null,
+      expand: '조건부',
+      point: '2021년 준공·카카오 10년 통임대(연면적 16.3만㎡) — 현황 922.06%로 조례 1,000% 대비 77.9%p 여지, 다만 건폐율 79.8%로 수평증축 불가·수직증축 검토',
+      src: '건축물대장·토지이음(2026-12-23) · 성남시 도시계획조례 §67 · 기호일보 2013-09-03'
+    },
+    'off-051': {
+      n: '서울숲 GC스퀘어(구. 서울숲 엔터식스)',
+      addr: '서울특별시 성동구 행당동 377 (왕십리로 241)',
+      zone: '준주거지역',
+      district: '행당 지구단위계획구역(행당 도시개발사업)',
+      gosi: '서울특별시고시 제2024-289호(2024-06-13) 변경 · 최초 제2005-389호(2005-12-15)',
+      gosiStatus: '고시 확인',
+      lodging: { s: '미확인', note: '준주거지역 — 관광숙박업 사업계획승인 특례 대상(관광진흥법 §16⑤·시행령 §14)이나 행당 지구단위계획 불허용도 조서 미확보' },
+      dc: { s: '미확인', note: '용도지역(준주거)상 방송통신시설 허용(국토계획법 시행령 별표) — 지구단위계획 불허용도 조서 미확보' },
+      far: { cur: 392.92, allowed: 330, max: 400, basis: '행당 지구단위계획 허용 330% · 상한 400% (UPIS)', src: '서울숲 더샵 총괄표제부(2026-10)' },
+      hotelAllowed: 480,
+      expand: '불가(포화)',
+      point: '리테일(공실 95%) → 오피스 컨버전 완료(녹십자·알스퀘어 90% 선임차) — 단지 용적률 392.92%로 행당 지단 허용 330%(상한 400%) 초과, 추가 증축 없이 임대차 안정화·매각이 밸류애드',
+      src: '건축물대장·K-apt 총괄표제부(2026-10) · 더벨 2026-05-07 · 서울시고시 2024-289 · UPIS'
+    },
+    'off-008': {
+      n: '종로플레이스',
+      addr: '서울특별시 종로구 인의동 28-2 (창경궁로 120)',
+      zone: '일반상업지역(중심지미관지구)',
+      district: '율곡로 지구단위계획구역',
+      gosi: '종로구고시 제2024-85호(2024-07-18) · 서울특별시고시 제2025-290호(2025-05-29)',
+      gosiStatus: '고시 확인',
+      lodging: { s: '조건부', note: '율곡로 지구단위계획 — 율곡로변 일반상업지역 관광숙박시설 설치 시 용적률 120% 완화(서울시 2012·2015 결정), 일반상업지역 관광숙박 허용(2026-11-19 종로플레이스 호텔 검토보고서)' },
+      dc: { s: '미확인', note: '용도지역(일반상업)상 방송통신시설 허용 — 지구단위계획 불허용도 조서 미확보' },
+      far: { cur: 792.47, allowed: 660, max: 800, basis: '율곡로 지단 기준 600% · 허용 660% (UPIS)', src: '건축물대장 2010(연면적 45,735.21㎡ ÷ 대지 3,382.96㎡)' },
+      hotelAllowed: 720,
+      expand: '불가(포화)',
+      point: '2010년 준공·현황 792.47%로 율곡로 지단 허용 660%(기준 600%) 이미 초과 — 증축·호텔 용적률(720~1,040%) 전제 불가, 매각가치=임대차 롤오버·Cap 개선',
+      src: '건축물대장(dbritz 2026-10) · 종로구고시 2024-85 · 종로플레이스 호텔 검토보고서(2026-11-19)'
+    },
+    'off-004': {
+      n: '그랜드센트럴',
+      addr: '서울특별시 중구 남대문로5가 831 (세종대로 14)',
+      zone: '일반상업지역',
+      district: '남대문로5가 도시환경정비구역',
+      gosi: '중구고시 제2017-122호(2017-12-28) 등 — 정비계획 허용용적률 수치 미확보',
+      gosiStatus: '구역 해당·개별 고시 미확보',
+      lodging: { s: '미확인', note: '남대문로5가 도시환경정비구역 정비계획 불허용도 조서 미확보' },
+      dc: { s: '미확인', note: '용도지역(일반상업)상 방송통신시설 허용 — 지구단위계획 불허용도 조서 미확보' },
+      far: { cur: 999.93, allowed: 600, max: null, basis: '서울특별시 도시계획조례 §48 제8호 단서(서울도심 600%)', src: '건축물대장 2020(연면적 125,372.73㎡ ÷ 대지 8,351.8㎡)' },
+      hotelAllowed: 720,
+      expand: '불가(포화)',
+      point: '2020년 준공 서울역 인근 프라임 오피스(28층·3.8만평) — 현황 999.93%로 조례·정비계획 한도 포화, 증축·호텔 전환 여지 없음',
+      src: '건축물대장(dbritz 2026-10) · 서울도시공간포털 UPIS · 중구 고시'
+    },
+    'off-059': {
+      n: '서울시티타워',
+      addr: '서울특별시 중구 남대문로5가 581 (후암로 110)',
+      zone: '일반상업지역',
+      district: '양동 도시정비형 재개발구역 제4-2·7지구',
+      gosi: '중구고시 제2024-81호(2024-12-18) 등',
+      gosiStatus: '구역 해당·개별 고시 미확보',
+      lodging: { s: '미확인', note: '양동 도시정비형 재개발구역 제4-2·7지구 정비계획 불허용도 조서 미확보(UPIS 획지 속성 공란)' },
+      dc: { s: '미확인', note: '용도지역(일반상업)상 방송통신시설 허용 — 지구단위계획 불허용도 조서 미확보' },
+      far: { cur: 976.99, allowed: 600, max: null, basis: '서울특별시 도시계획조례 §48 제8호 단서(서울도심 600%)', src: '건축물대장 2002(연면적 59,800.82㎡ ÷ 대지 3,828.4㎡)' },
+      hotelAllowed: 720,
+      expand: '불가(포화)',
+      point: '2002년 준공·서울역 인접 23층(1.8만평) — 현황 976.99%로 조례 600% 대폭 초과, 노후화로 리모델링·임대차 개선 외 증축 여지 없음',
+      src: '건축물대장(dbritz 2026-10) · 중구고시 2024-81 · UPIS'
+    },
+    'off-031': {
+      n: '원센티널(구. 신한금융투자타워)',
+      addr: '서울특별시 영등포구 여의도동 23-2 (여의대로 70)',
+      zone: '일반상업지역',
+      district: '여의도 금융중심 지구단위계획구역',
+      gosi: '서울특별시고시 제2024-548호(2024-11-14)',
+      gosiStatus: '고시 확인',
+      lodging: { s: '조건부', note: '여의도 금융중심 = 서울시 관광숙박 특화 지구단위계획 9개 상시 지원구역(2025-12-12 수정가결 · 서울시고시 제2026-87호) + 조례 §51②1호' },
+      dc: { s: '미확인', note: '용도지역(일반상업)상 방송통신시설 허용 — 지구단위계획 불허용도 조서 미확보' },
+      far: { cur: 923.36, allowed: 880, max: null, basis: '여의도 금융중심 지단 기준 800% · 허용 880% (UPIS)', src: '건축물대장 1995(연면적 70,634.37㎡ ÷ 대지 4,765㎡)' },
+      hotelAllowed: 960,
+      expand: '불가(포화)',
+      point: '여의도 금융중심(허용 880%·기준 800%) — 현황 923.36%로 허용 초과, 1995년 준공 30층 노후 오피스로 리모델링·금융지원용도 인센티브·관광숙박 특화구역이 밸류애드',
+      src: '건축물대장(dbritz 2026-10) · 서울시고시 2024-548 · 서울시 보도 2025-12-14'
+    },
+    'off-023': {
+      n: '강남P타워(SPC1945)',
+      addr: '서울특별시 서초구 양재동 11-149 (남부순환로 2620)',
+      zone: '일반상업지역',
+      district: '양재지구중심 지구단위계획구역',
+      gosi: '서울특별시고시 제2018-35호(2018-02-08) · 최초 제2002-266호',
+      gosiStatus: '고시 확인',
+      lodging: { s: '조건부', note: '양재지구중심 관광숙박시설 용적률 완화 사례(2015 서초동 1362-26: 상한 800→970%·225실) — 관광숙박 허용(용적률 완화 별도 심의)' },
+      dc: { s: '미확인', note: '용도지역(일반상업)상 방송통신시설 허용 — 지구단위계획 불허용도 조서 미확보' },
+      far: { cur: 765.81, allowed: 630, max: 800, basis: '양재지구중심 지단 기준 300% · 허용 630% · 상한 800% (UPIS)', src: '건축물대장 2012(연면적 44,167.55㎡ ÷ 대지 3,502.9㎡)' },
+      hotelAllowed: 960,
+      expand: '불가(포화)',
+      point: '양재지구중심(허용 630%·상한 800%) — 현황 765.81%로 허용 초과·상한 내, 2012년 준공 20층으로 임차·Cap 개선 외 증축 여지 없음(관광숙박 완화 사례 존재)',
+      src: '건축물대장(dbritz 2026-10) · 서울시고시 2018-35 · 문화일보 2015-09-11'
+    },
+    'off-078': {
+      n: '강동세종빌딩',
+      addr: '서울특별시 강동구 상일동 501 (상일로10길 36)',
+      zone: '준주거지역',
+      district: '고덕택지 지구단위계획구역',
+      gosi: '서울특별시고시 제2015-253호(2015-08-27) 부분재정비',
+      gosiStatus: '고시 확인',
+      lodging: { s: '미확인', note: '고덕택지 지구단위계획 — 고덕역 주변 일반상업지역 일부 필지에 의료관광호텔·호스텔 심의 허용(2015 보도), 본 필지(준주거·상일동) 불허용도 조서 미확보' },
+      dc: { s: '미확인', note: '용도지역(준주거)상 방송통신시설 허용 — 지구단위계획 불허용도 조서 미확보' },
+      far: { cur: 395.35, allowed: 400, max: null, basis: '고덕택지 지단 기준 400% 이하 · 기부채납 시 상한 · 최고높이 15층', src: '건축물대장 2013(연면적 21,429.2㎡ ÷ 대지 3,424㎡)' },
+      hotelAllowed: 480,
+      expand: '불가(포화)',
+      point: '2013년 준공 지식산업센터(공장 89%·업무/근생) — 현황 395.35%로 기준 400%에 4.65%p만 남아 증축 여지 없음, 고덕비즈밸리·강일역 배후 수요가 임대차 포인트',
+      src: '건축물대장(dbritz 2026-10) · 토지이음(2026-12-23) · 서울시고시 2015-253 · buildingshopai'
+    },
+    'off-024': {
+      n: '린스퀘어(구. SEI타워)',
+      addr: '서울특별시 강남구 도곡동 467-14',
+      zone: '일반상업지역',
+      district: '개포택지개발지구 지구단위계획구역',
+      gosi: '서울특별시고시 제2016-261호(2016-08-25) · 제2024-43호(2024-01-18)',
+      gosiStatus: '고시 확인',
+      lodging: { s: '미확인', note: '개포택지개발지구 지구단위계획 불허용도 조서 미확보(현황 용적률이 호텔 허용 960%를 초과해 전략 비적합)' },
+      dc: { s: '미확인', note: '용도지역(일반상업)상 방송통신시설 허용 — 지구단위계획 불허용도 조서 미확보' },
+      far: { cur: 1534.5, allowed: 880, max: null, basis: '개포택지개발지구 지단 기준 800% · 허용 880% (UPIS)', src: '건축물대장·임대 안내문(대지 2,700.40㎡ · 연면적 41,439.44㎡)' },
+      hotelAllowed: 960,
+      expand: '불가(포화)',
+      point: '1990년 준공 22층 — 용적률 1,534.5%로 개포택지 지단 허용 880% 대폭 초과, 임대차 개선·용도 재편 외 증축·호텔 여지 없음',
+      src: '린스퀘어 임대 flyer(2026-11) · 건축물대장 · 서울시고시 2016-261'
+    },
+    'off-022': {
+      n: '더피나클 강남(구. 포바강남타워)',
+      addr: '서울특별시 강남구 대치동 944-31',
+      zone: '일반상업지역',
+      district: '국제교류복합지구 지구단위계획구역',
+      gosi: '강남구고시 제2024-2518호(2024-11-07)',
+      gosiStatus: '고시 확인',
+      lodging: { s: '조건부', note: '국제교류복합지구 — 관광숙박시설 건립 용적률 완화 지구단위계획 변경 사례 다수(2015), 2025 재정비 업무중심 구역 권장용도에 관광·생활숙박 포함' },
+      dc: { s: '미확인', note: '용도지역(일반상업)상 방송통신시설 허용 — 지구단위계획 불허용도 조서 미확보' },
+      far: { cur: 599.64, allowed: 800, max: null, basis: '국제교류복합지구 지단 기준 600% · 허용 800% (UPIS)', src: '건축물대장 1992(연면적 45,416.99㎡ ÷ 대지 5,124㎡)' },
+      hotelAllowed: 960,
+      expand: '가능',
+      point: '1992년 준공 34년차·현황 599.64%로 국제교류복합지구 허용 800% 대비 200.4%p 여유 — 삼성역·대치동 인접, 증축 또는 관광숙박 전환이 최대 밸류애드(조건부)',
+      src: '건축물대장(dbritz 2026-10) · 강남구고시 2024-2518 · 서울시 보도(국제교류복합지구)'
+    },
+    'off-035': {
+      n: 'BNK금융타워(구. 삼성생명 여의도빌딩)',
+      addr: '서울특별시 영등포구 여의도동 23-10 (국제금융로2길 24)',
+      zone: '일반상업지역',
+      district: '여의도 금융중심 지구단위계획구역',
+      gosi: '서울특별시고시 제2024-548호(2024-11-14)',
+      gosiStatus: '고시 확인',
+      lodging: { s: '조건부', note: '여의도 금융중심 = 서울시 관광숙박 특화 지구단위계획 9개 상시 지원구역(2026-87호) + 조례 §51②1호' },
+      dc: { s: '미확인', note: '용도지역(일반상업)상 방송통신시설 허용 — 지구단위계획 불허용도 조서 미확보' },
+      far: { cur: 702.37, allowed: 880, max: null, basis: '여의도 금융중심 지단 기준 800% · 허용 880% (UPIS)', src: '건축물대장 1995(연면적 40,361.09㎡ ÷ 대지 3,176㎡)' },
+      hotelAllowed: 960,
+      expand: '가능',
+      point: '1995년 준공 20층·현황 702.37%로 여의도 금융중심 허용 880% 대비 177.6%p 여유 — 그룹 직접 보유(우선매수권 행사) 전환, 증축·관광숙박 특화구역 활용 여지',
+      src: '건축물대장(dbritz 2026-10) · 서울시고시 2024-548 · 뉴스퀘스트 2026-10-19'
+    },
+    'off-047': {
+      n: '아크로 서울포레스트 디타워',
+      addr: '서울특별시 성동구 성수동1가 685-700 (왕십리로 83-21)',
+      zone: '일반상업지역',
+      district: '뚝섬 지구단위계획구역 특별계획구역(Ⅲ)',
+      gosi: '서울특별시고시 제2005-171호(2005-06-02) 최초 · 제2016-185호(2016-07-07) · 2021-07-15 특별계획구역Ⅲ·Ⅳ 세부개발계획 변경고시',
+      gosiStatus: '고시 확인',
+      lodging: { s: '미확인', note: '특별계획구역Ⅲ — 주상복합(공동주택·업무·판매·전시) 지정용도, 인접 특별계획구역Ⅳ에 부영 5성급 관광호텔 지정. 본 구역 숙박 불허용도 조서 미확보' },
+      dc: { s: '미확인', note: '용도지역(일반상업)상 방송통신시설 허용 — 지구단위계획 불허용도 조서 미확보' },
+      far: { cur: 599.89, allowed: 600, max: null, basis: '뚝섬 지구단위계획 특별계획구역Ⅲ 기준 300% · 허용 600% · 최고높이 250m', src: '단지 전체(딜위키·정림건축, 연면적 208,026㎡ ÷ 대지 18,315㎡) · 디타워동 251.73%' },
+      hotelAllowed: null,
+      expand: '불가(포화)',
+      point: '뚝섬 특별계획구역Ⅲ(허용 600%·기준 300%) — 단지 전체 용적률 599.89%로 포화, 디타워동 단독 251.73%지만 부지 공유로 증축 불가, 서울숲·수변 입지가 임차 포인트',
+      src: '건축물대장·정림건축·딜위키 · 서울시/성동구 고시 · buildingshopai'
+    },
+    'off-rst-025': {
+      n: 'GS서초타워',
+      addr: '서울특별시 서초구 서초동 1424-2 (남부순환로 2477)',
+      zone: '제3종일반주거지역',
+      district: '지구단위계획구역 아님(일반 조례만 적용)',
+      gosi: '— (지구단위계획 비해당 · UPIS·토지이음 확인)',
+      gosiStatus: '일반 조례만 적용(지구단위 비해당)',
+      lodging: { s: '불허', note: '제3종일반주거지역 — 서울 조례 §51②1호 다목 완화 대상(준주거·상업지역) 아님(용적률 완화 불가), 조례상 숙박시설 설치 제한' },
+      dc: { s: '미확인', note: '용도지역(제3종일반주거)상 방송통신시설은 시·군 조례로 정하는 경우 가능 — 서울시 데이터센터 입지 제한 조례 개정 추진(2026-10 의안)' },
+      far: { cur: 294.41, allowed: 250, max: null, basis: '서울특별시 도시계획조례 §48 제5호(제3종일반주거 250%)', src: '건축물대장 1990(연면적 29,784.83㎡ ÷ 대지 4,588.6㎡)' },
+      hotelAllowed: null,
+      expand: '불가(포화)',
+      point: '1990년 준공 12층·제3종일반주거 250% 한도를 44.4%p 초과(294.41%) — 지구단위계획 비해당, 서울시 성장잠재권 활성화사업(최대 800% 가능성, 보도) 외 증축·호텔 여지 없음',
+      src: '건축물대장(dbritz 2026-10) · UPIS·토지이음 · 이데일리 2026-07-21'
+    },
+    'off-041': {
+      n: '분당 M타워',
+      addr: '경기도 성남시 분당구 구미동 188 (구미로 8)',
+      zone: '일반상업지역',
+      district: '성남시 분당 지구단위계획구역',
+      gosi: '분당 지구단위계획(성남시) — 개별 고시번호 미확보',
+      gosiStatus: '구역 해당·개별 고시 미확보',
+      lodging: { s: '미확인', note: '성남시 도시계획조례 관광숙박 완화 조항 미확인 — 지구단위계획 불허용도 조서 미확보' },
+      dc: { s: '미확인', note: '용도지역(일반상업)상 방송통신시설 허용 — 지구단위계획 불허용도 조서 미확보' },
+      far: { cur: 541.16, allowed: 644, max: null, basis: '분당 지구단위계획 인센티브 적용 최대 644%대(더벨 2021-07-06)', src: '건축물대장 2009(연면적 46,125.28㎡ ÷ 대지 5,226.2㎡)' },
+      hotelAllowed: null,
+      expand: '조건부',
+      point: '2009년 준공 8층·오리역 도보 3분 — 현황 541.16%, 지단 인센티브 적용 시 최대 644%대로 약 100%p 증축 여지, 2020년 증축허가 이력·LEED Gold',
+      src: '건축물대장(bluepin·건축HUB) · 법원·토지이음 · 더벨 2021-07-06 · 딜위키'
+    },
+    'off-018': {
+      n: '순화타워',
+      addr: '서울특별시 중구 순화동 66 (세종대로7길 43)',
+      zone: '일반상업지역',
+      district: '정비구역(도시환경정비사업, 구역명 미확인)',
+      gosi: '미확인 — 토지이음상 도시환경정비구역 포함, 구역명·정비계획 미확보',
+      gosiStatus: '구역 해당·개별 고시 미확보',
+      lodging: { s: '미확인', note: '정비구역 정비계획 불허용도 조서 미확보(현황 용적률이 호텔 허용 720%를 초과해 전략 비적합)' },
+      dc: { s: '미확인', note: '용도지역(일반상업)상 방송통신시설 허용 — 지구단위계획 불허용도 조서 미확보' },
+      far: { cur: 790.08, allowed: 600, max: null, basis: '서울특별시 도시계획조례 §48 제8호 단서(서울도심 600%)', src: '건축물대장 2007(연면적 21,772.5㎡ ÷ 대지 1,828.4㎡)' },
+      hotelAllowed: 720,
+      expand: '불가(포화)',
+      point: '2007년 준공 20층·시청~서울역 사이 — 현황 790.08%로 조례 600% 초과, 증축·호텔 용적률 여지 없음',
+      src: '건축물대장(dbritz 2026-10) · 토지이음(2026-12-23)'
+    },
+    'off-071': {
+      n: 'N타워가든',
+      addr: '경기도 성남시 분당구 수내동 16-6 (황새울로200번길 26)',
+      zone: '중심상업지역',
+      district: '성남시 분당 지구단위계획구역',
+      gosi: '분당 지구단위계획(성남시) — 개별 고시번호 미확보',
+      gosiStatus: '구역 해당·개별 고시 미확보',
+      lodging: { s: '미확인', note: '성남시 도시계획조례 관광숙박 완화 조항 미확인 — 지구단위계획 불허용도 조서 미확보' },
+      dc: { s: '미확인', note: '용도지역(중심상업)상 방송통신시설 허용 — 지구단위계획 불허용도 조서 미확보' },
+      far: { cur: 633.15, allowed: null, max: null, basis: '성남시 조례 중심상업 1,000% vs 분당 지구단위계획 허용치 미확보', src: '건축물대장 1997·2014 증축(용적률산정 7,274㎡ ÷ 대지 1,148.8㎡)' },
+      hotelAllowed: null,
+      expand: '미확인',
+      point: '1997년 준공(2014 증축) 10층·수내역 도보 2분 — 현황 633.15%로 조례 1,000% 대비 여유가 크나 분당 지단 허용치 미확보, 노후 설비·임차 개선이 우선',
+      src: '건축물대장(우리동네안심지도·bluepin) · 성남시 도시계획조례 §67'
+    },
+    'off-038': {
+      n: '알파리움타워 1·2동',
+      addr: '경기도 성남시 분당구 백현동 531·530 (대왕판교로606번길 10 · 판교역로 145)',
+      zone: '근린상업지역',
+      district: '판교 지구단위계획구역(판교신도시)',
+      gosi: '판교 지구단위계획(성남시) — 개별 필지 고시번호 미확보',
+      gosiStatus: '구역 해당·개별 고시 미확보',
+      lodging: { s: '미확인', note: '판교 지구단위계획·성남시 조례 관광숙박 완화 조항 미확인, 불허용도 조서 미확보' },
+      dc: { s: '미확인', note: '용도지역(근린상업)상 방송통신시설 허용 — 지구단위계획 불허용도 조서 미확보' },
+      far: { cur: 349.92, allowed: null, max: null, basis: '성남시 조례 근린상업 600% vs 판교 지단 허용치·주상복합 주거비율 적용 확인 필요', src: '건축물대장(1단지 349.92% · 2단지 349.61%, 2015)' },
+      hotelAllowed: null,
+      expand: '미확인',
+      point: '2015년 준공 판교역 도보 3분 주상복합형 오피스(1·2동 합계 3.4만평) — 현황 349.9%로 근린상업 조례 600% 대비 여유가 크나 지단 허용치·주거복합 제약 미확보',
+      src: '건축물대장(bluepin·임장ON 2026-10) · 토지이음 · 성남시 도시계획조례 §67'
+    },
+    'off-027': {
+      n: '오퍼스459(구. 백암빌딩)',
+      addr: '서울특별시 서초구 서초동 1303-34 (강남대로 459)',
+      zone: '일반상업지역',
+      district: '지구단위계획구역 아님(일반 조례만 적용)',
+      gosi: '— (지구단위계획 비해당 · 토지이음 확인)',
+      gosiStatus: '일반 조례만 적용(지구단위 비해당)',
+      lodging: { s: '조건부', note: '일반상업지역 — 지구단위계획 비해당으로 별도 용도제한 없음, 관광숙박업 사업계획승인으로 허용(관광진흥법 §16⑤)' },
+      dc: { s: '미확인', note: '용도지역(일반상업)상 방송통신시설 허용 — 서울시 데이터센터 입지 제한 조례 개정 추진(2026-10 의안)' },
+      far: { cur: 959.64, allowed: 800, max: null, basis: '서울특별시 도시계획조례 §48(일반상업 800%)', src: '건축물대장 2025(연면적 27,052.81㎡ ÷ 대지 2,000㎡)' },
+      hotelAllowed: 960,
+      expand: '불가(포화)',
+      point: '2025년 준공 17층 신축 오피스(토스 신논현 오피스·전면 임차) — 현황 959.64%로 조례 800% 초과·호텔 허용 960% 한계, 증축 여지 없이 임대 롤오버가 밸류애드',
+      src: '건축물대장(dbritz 2026-10) · 토지이음(2026-12-23)'
+    },
+    'off-043': {
+      n: '다산타워',
+      addr: '경기도 성남시 분당구 삼평동 676 (대왕판교로644번길 49)',
+      zone: '준주거지역',
+      district: '판교테크노밸리 지구단위계획구역(일반연구단지 D-3-3)',
+      gosi: '판교테크노밸리 지구단위계획(성남시·경기도, 2006 특별계획구역) — 개별 고시번호 미확보',
+      gosiStatus: '구역 해당·개별 고시 미확보',
+      lodging: { s: '미확인', note: '판교테크노밸리 — 일반연구용지(20년 용도변경 제한·임대비율 제한), 불허용도 조서 미확보' },
+      dc: { s: '미확인', note: '용도지역(준주거)상 방송통신시설 허용 — 지구단위계획 불허용도 조서 미확보' },
+      far: { cur: 445.46, allowed: null, max: null, basis: '성남시 조례 준주거 400% → 현황 445.46% 초과(판교테크노밸리 지단 허용치 미확보)', src: '건축물대장 2011(대지 11,625㎡ · 연면적 23,668.34㎡)' },
+      hotelAllowed: null,
+      expand: '미확인',
+      point: '2011년 준공 11층·판교테크노밸리 코리아벤처타운(다산네트웍스 사옥 → 한국토지신탁 S&LB) — 현황 445.46%가 조례 준주거 400%를 초과, 지단 허용치·20년 용도제한 확인 필요',
+      src: '건축물대장(bluepin 2026-12) · 더벨 2021-11-23 · 판교테크노밸리 지구단위계획'
+    }
+  };
+  function vzOf(id) { return VA_ZONING_VERIFIED[String(id)] || null; }
+  function vzFarTxt(vz) {
+    if (!vz || !vz.far) return '';
+    var f = vz.far;
+    var s = '현황 ' + (f.cur != null ? n1(f.cur) + '%' : '미확인') + ' / 허용 ' + (f.allowed != null ? n1(f.allowed) + '%' : '미확인');
+    return s;
+  }
+  function vzBadgeHTML(vz, small) {
+    if (!vz) return '<span class="exvz exvz-no" title="지구단위계획·허용용도 고시 미확인 — 기존 일괄 가정(조례·용도지역)으로 산출">고시 미확인(일괄 가정)</span>';
+    var s = vz.lodging ? vz.lodging.s : '미확인';
+    var cls = (vz.expand === '가능' || s === '허용' || s === '조건부') ? 'exvz exvz-ok' : 'exvz exvz-yes';
+    var t = '지구단위계획 고시 검증(2026-12-24) — ' + (vz.district || '구역 미확인') + (vz.gosi && vz.gosi !== '—' ? ' · ' + vz.gosi : '') + ' · 숙박 ' + s + ' · DC ' + (vz.dc ? vz.dc.s : '미확인') + ' · ' + vzFarTxt(vz) + ' · 증축 ' + vz.expand;
+    return '<span class="' + cls + '" title="' + esc(t) + '">🏛️ 고시 검증' + (small ? '' : ' · ' + esc(s)) + '</span>';
+  }
 
   function parseQ(s) {
     var t = String(s == null ? '' : s);
@@ -285,9 +620,11 @@
     var F = window.JKCM_FAR || {};
     var it = (F.items || {})[p.id] || null;
     var un = (F.unresolved || {})[p.id] || null;
-    var allowed = null;
+    var vz = vzOf(p.id);
+    var allowed = null, hotelFar = null;
     if (it && Number(it.officeFar) > 0) allowed = Number(it.officeFar);
     if (p.sec === '호텔' && it && Number(it.hotelFar) > 0) allowed = Number(it.hotelFar);
+    if (it && Number(it.hotelFar) > 0) hotelFar = Number(it.hotelFar);
     var cur = null, curSrc = '';
     if (it && it.bld && it.bld.far != null && isFinite(Number(it.bld.far))) { cur = Number(it.bld.far); curSrc = '건축물대장 용적률(2026-10)'; }
     if (cur == null) {
@@ -300,8 +637,15 @@
         } catch (e) { /* noop */ }
       }
     }
+    /* 2026-12-24 고시 검증값 우선 — 상위 오피스 20건 */
+    if (vz) {
+      if (vz.far && vz.far.cur != null && isFinite(Number(vz.far.cur))) { cur = Number(vz.far.cur); curSrc = '건축물대장 용적률(고시 검증 2026-12-24)'; }
+      if (vz.far && vz.far.allowed != null && isFinite(Number(vz.far.allowed))) allowed = Number(vz.far.allowed);
+      if (vz.hotelAllowed === null) hotelFar = null;
+      else if (vz.hotelAllowed != null && isFinite(Number(vz.hotelAllowed))) hotelFar = Number(vz.hotelAllowed);
+    }
     var head = (cur != null && allowed != null) ? Math.round((allowed - cur) * 10) / 10 : null;
-    return { it: it, un: un, allowed: allowed, cur: cur, curSrc: curSrc, head: head };
+    return { it: it, un: un, vz: vz, allowed: allowed, hotelFar: hotelFar, cur: cur, curSrc: curSrc, head: head };
   }
   function vaCompute(p, st, mk, cp, prof) {
     var area = Number(p.area) || 0;
@@ -328,8 +672,11 @@
     if (p.sec === '골프' || p.sec === '데이터센터' || p.sec === '호텔') { o.status = 'no'; o.reason = '검토 제외 — ' + p.sec + ' 증축 모델 없음'; return o; }
     if (isDev(p)) { o.status = 'no'; o.reason = '검토 제외 — 개발 사업지(준공 전)'; return o; }
     var fc = farCtxOf(p);
-    if (!fc.it) { o.status = 'na'; o.reason = '검토 불가 — 용도지역·허용 용적률 조사본 없음' + (fc.un ? ' (' + fc.un.note + ')' : ''); return o; }
-    if (fc.allowed == null) { o.status = 'na'; o.reason = '검토 불가 — 허용 용적률 미확인'; return o; }
+    var vz = fc.vz;
+    o.vz = vz;
+    if (vz && vz.expand === '불가(포화)') { o.status = 'no'; o.reason = '비적합 — 지구단위계획 용적률 포화(' + vzFarTxt(vz) + (vz.gosi && vz.gosi !== '—' ? ' · ' + vz.gosi : '') + ', ' + ((vz.far && vz.far.src) || '') + ')'; return o; }
+    if (!fc.it && !vz) { o.status = 'na'; o.reason = '검토 불가 — 용도지역·허용 용적률 조사본 없음' + (fc.un ? ' (' + fc.un.note + ')' : ''); return o; }
+    if (fc.allowed == null) { o.status = 'na'; o.reason = '검토 불가 — 허용 용적률 미확인' + (vz && vz.far && vz.far.basis ? ' (' + vz.far.basis + ')' : ''); return o; }
     if (fc.cur == null) { o.status = 'na'; o.reason = '검토 불가 — 현황 용적률·대지면적 미확인(허용 ' + n1(fc.allowed) + '%)'; return o; }
     if (fc.head <= 0) { o.status = 'no'; o.reason = '비적합 — 여유 용적률 없음(현황 ' + n1(fc.cur) + '% / 허용 ' + n1(fc.allowed) + '%)'; return o; }
     if (fc.head < 5) { o.status = 'no'; o.reason = '비적합 — 여유 용적률 미미(' + pctp(fc.head) + ', 현황 ' + n1(fc.cur) + '% / 허용 ' + n1(fc.allowed) + '%)'; return o; }
@@ -351,13 +698,16 @@
     if (p.sec === '호텔') { o.status = 'no'; o.reason = '비적합 — 이미 호텔'; return o; }
     if (p.sec !== '오피스') { o.status = 'no'; o.reason = '검토 제외 — 오피스 전환 전략 아님'; return o; }
     if (isDev(p)) { o.status = 'no'; o.reason = '검토 제외 — 개발 사업지(준공 전)'; return o; }
+    var vz0 = vzOf(p.id);
+    if (vz0) o.vz = vz0;
+    if (vz0 && vz0.lodging && vz0.lodging.s === '불허') { o.status = 'no'; o.reason = '비적합 — 지구단위계획 숙박 불허' + (vz0.gosi && vz0.gosi !== '—' ? ' (' + vz0.gosi + ')' : '') + (vz0.lodging.note ? ' · ' + vz0.lodging.note : ''); return o; }
     var fc = farCtxOf(p);
-    if (!fc.it) { o.status = 'na'; o.reason = '검토 불가 — 용도지역 조사본 없음'; return o; }
+    if (!fc.it && !vz0) { o.status = 'na'; o.reason = '검토 불가 — 용도지역 조사본 없음'; return o; }
     var it = fc.it;
-    var allowed = Number(it.hotelFar) > 0 ? Number(it.hotelFar) : null;
+    var allowed = fc.hotelFar;
     if (allowed == null) {
-      var hn = String(it.hotelNote || '');
-      if (/변동 없음/.test(hn)) { o.status = 'no'; o.reason = '비적합 — ' + (it.zone || '용도지역') + ' 관광숙박 완화 대상 아님'; return o; }
+      var hn = String((it && it.hotelNote) || (vz0 && vz0.lodging && vz0.lodging.note) || '');
+      if (/변동 없음/.test(hn)) { o.status = 'no'; o.reason = '비적합 — ' + ((it && it.zone) || (vz0 && vz0.zone) || '용도지역') + ' 관광숙박 완화 대상 아님'; return o; }
       o.status = 'na'; o.reason = '검토 불가 — ' + (hn || '관광숙박 완화 조항 확인 필요'); return o;
     }
     if (fc.cur != null && fc.cur >= allowed) { o.status = 'no'; o.reason = '비적합 — 호텔 허용 용적률(' + n1(allowed) + '%) 대비 현황 초과(' + n1(fc.cur) + '%)'; return o; }
@@ -367,7 +717,7 @@
     if (!st) { o.status = 'na'; o.reason = '검토 불가 — 밸류애드 전략 가정(VA_STRAT) 없음'; return o; }
     var cp = capParams(p);
     var res = vaCompute(p, st, mk, cp, prof);
-    o.note = '호텔 허용 ' + n1(allowed) + '%' + (it.hotelMax ? '(한시 ' + n1(it.hotelMax) + '%)' : '') + ' · CapEx ' + comma(res.capex) + '억 · ' + stratNote(st, mk);
+    o.note = '호텔 허용 ' + n1(allowed) + '%' + (it && it.hotelMax ? '(한시 ' + n1(it.hotelMax) + '%)' : '') + ' · CapEx ' + comma(res.capex) + '억 · ' + stratNote(st, mk);
     if (res.price == null) { o.status = 'na'; o.reason = '산출 불가 — ' + prof.vaIrr.toFixed(1) + '% IRR 조건 성립 안 함'; return o; }
     o.status = 'ok'; o.price = res.price; o.capex = res.capex;
     return o;
@@ -384,6 +734,9 @@
     var o = { k: 'dc', label: '데이터센터 컨버전', status: '', price: null, reason: '', note: '' };
     if (p.sec === '데이터센터') { o.status = 'no'; o.reason = '비적합 — 이미 데이터센터'; return o; }
     if (p.sec !== '오피스' && p.sec !== '물류') { o.status = 'no'; o.reason = '검토 제외 — ' + p.sec + ' 전환 전략 없음'; return o; }
+    var vz = vzOf(p.id);
+    if (vz) o.vz = vz;
+    if (vz && vz.dc && vz.dc.s === '불허') { o.status = 'no'; o.reason = '비적합 — 지구단위계획 데이터센터 불허' + (vz.gosi && vz.gosi !== '—' ? ' (' + vz.gosi + ')' : '') + (vz.dc.note ? ' · ' + vz.dc.note : ''); return o; }
     if (isDev(p)) { o.status = 'no'; o.reason = '검토 제외 — 개발 사업지(준공 전)'; return o; }
     var pw = powerOf(p);
     if (!pw) { o.status = 'na'; o.reason = '검토 불가 — 전력(수전) 여력·층고 등 전환 조건 미확인'; return o; }
@@ -542,13 +895,14 @@
       var o = r.va[k];
       if (o.price != null && (best == null || o.price > best)) { best = o.price; bk = k; }
     });
+    var vzb = vzBadgeHTML(vzOf(r.id), true);
     if (!adm) {
-      if (best == null) return '<td class="num"><span class="exmut">—</span></td>';
-      return '<td class="num exprice"><b>' + comma(best) + '억</b><span class="scoremut">' + esc(r.va[bk].label) + '</span></td>';
+      if (best == null) return '<td class="num"><span class="exmut">—</span>' + vzb + '</td>';
+      return '<td class="num exprice"><b>' + comma(best) + '억</b><span class="scoremut">' + esc(r.va[bk].label) + '</span>' + vzb + '</td>';
     }
     var sub = [vaShort(r.va.exp), vaShort(r.va.hotel), vaShort(r.va.dc)].join(' · ');
-    if (best == null) return '<td class="num"><span class="exmut">—</span><span class="scoremut">' + esc(sub) + '</span></td>';
-    return '<td class="num exprice"><b>' + comma(best) + '억</b><span class="scoremut">' + esc(r.va[bk].label + ' IRR ' + n1(profile().vaIrr) + '% 기준') + '</span><span class="scoremut">' + esc(sub) + '</span></td>';
+    if (best == null) return '<td class="num"><span class="exmut">—</span><span class="scoremut">' + esc(sub) + '</span>' + vzb + '</td>';
+    return '<td class="num exprice"><b>' + comma(best) + '억</b><span class="scoremut">' + esc(r.va[bk].label + ' IRR ' + n1(profile().vaIrr) + '% 기준') + '</span><span class="scoremut">' + esc(sub) + '</span>' + vzb + '</td>';
   }
   function sellerCell(r) {
     if (r.seller) {
@@ -606,7 +960,8 @@
       '적용 매각가 = 산출 가능한 전략(Core/Core+ · 증축 · 호텔 컨버전 · 데이터센터 컨버전) 중 가장 높은 역산 매각가입니다. ' +
       '매도인 IRR = (적용 매각가 ÷ 매도인 매입원본)^(1/보유연수) − 1 — <b>가격 차익 기준 연환산</b>(운영 현금흐름 제외) · 보유연수 = 매입시점 → 2026.4Q(현재) · 연도만 확인된 매입시점은 2분기 기준. ' +
       '매입원본 = 매입가' + (adm ? ' + 취득 부대비용(오피스 6.4% · 물류 4.6% 가정, 그 외 섹터 미반영)' : ' (부대비용 포함 — 섹터별 가정)') + '. ' +
-      '매입시점이 없어 IRR 산출이 안 되는 물건은 뒤로(시점 미확인), 매입원본이 없는 물건은 맨 뒤(원본 미확인)로 보냈습니다.</p>' +
+      '매입시점이 없어 IRR 산출이 안 되는 물건은 뒤로(시점 미확인), 매입원본이 없는 물건은 맨 뒤(원본 미확인)로 보냈습니다. ' +
+      '<b>지구단위계획 고시 검증</b> — 매도인 IRR 상위 오피스 20건은 2026-12-24 실제 지구단위계획·정비구역 고시, 숙박/데이터센터 허용 여부, 건축물대장 용적률(현황 vs 허용)을 확인해 반영(<b>🏛️ 고시 검증</b> 배지 · 상세 카드에 근거 표). 검증 결과 숙박 불허는 호텔 컨버전 비적합, 용적률 포화는 증축 비적합으로 반영했고, 확인되지 않은 항목·나머지 121건은 <b>고시 미확인(일괄 가정)</b>으로 표시했습니다.</p>' +
       (adm ? ('<details class="exassume"><summary>가정 · 산식 자세히 (공통 상수 · Value-Add 전략 가정)</summary>' +
       '<div class="exassumeb">' +
       '<p class="ananote"><b>Core/Core+</b> — 사내 요구수익률 프로필(VA_PROFILE · 코어 앤 코어플러스): 레버드 IRR ' + n1(prof.coreIrr) + '% · 평균 CoC ' + n1(prof.coreCoc) + '%. ' +
@@ -619,6 +974,8 @@
       '③ 데이터센터 컨버전 = 임대료 +150% · 공실 0 · CapEx 600만원/평(물류 650) · Exit Cap +0.5%p · 성장 3.5%. ' +
       '보유 5년 · CapEx = 연면적 × 단가 · 적용 조건: 증축은 허용 용적률 여유(현황 ÷ 허용)가 5%p 이상이고, 호텔 컨버전은 용도지역이 관광숙박을 허용(서울 조례 §51②1호)하며, 데이터센터 컨버전은 전력(MW) 근거가 있을 때만 산출했습니다. ' +
       '그 밖에는 <b>비적합</b>(여유 용적률 없음·용도지역 불허·이미 해당 용도) 또는 <b>검토 불가</b>(근거 미확인)로 사유를 그대로 보입니다.</p>' +
+      '<p class="ananote"><b>지구단위계획 고시 검증(2026-12-24)</b> — 상위 오피스 20건(VA_ZONING_VERIFIED)은 물건별 지구단위계획구역·고시번호, 용도지역, 숙박시설·데이터센터 허용 여부, 건축물대장 용적률(현황)과 허용·상한 용적률을 고시·공공자료로 확인한 값입니다. ' +
+      '허용/조건부는 전략을 유지하고 상세 카드에 근거를 표시하며, 불허·용적률 포화(여유 5%p 미만 포함)는 해당 전략을 <b>비적합</b>으로 바꿉니다. 확인되지 않은 항목과 20건 외 121건은 추정하지 않고 <b>고시 미확인(일괄 가정)</b>으로 표시합니다.</p>' +
       '<p class="ananote"><b>호텔(섹터)</b> — 임대·OPEX 모델이 없어 entry cap 지표가 확인되는 건(나인트리 호텔 동대문 7.0% · 신라스테이 천안 6.05%)만 entry cap → Core ' + n1(prof.coreIrr) + '% 기준으로 역산했습니다. ' +
       '골프·데이터센터는 역산 매각가 모델이 없어 산출 제외입니다.</p>' +
       '</div></details>') : '') +
@@ -632,7 +989,30 @@
     var cls = o.status === 'ok' ? 'exok' : (o.status === 'no' ? 'exno' : 'exna');
     var val = o.price != null ? ('<b>' + comma(o.price) + '억</b>') : ('<span class="exmut">' + esc(statusWord(o.status)) + '</span>');
     var why = adm ? (o.status === 'ok' ? (o.note || '') : (o.reason || '')) : (o.status === 'ok' ? '' : statusWord(o.status));
-    return '<tr class="' + cls + '"><th>' + esc(o.label) + '</th><td class="num">' + val + '</td><td>' + esc(why) + '</td></tr>';
+    var badge = vzBadgeHTML(o.vz, true);
+    return '<tr class="' + cls + '"><th>' + esc(o.label) + '</th><td class="num">' + val + '</td><td>' + esc(why) + ' ' + badge + '</td></tr>';
+  }
+  function vzCardHTML(p) {
+    var vz = vzOf(p.id);
+    if (!vz) {
+      return '<div class="exvzbox exvzbox-no"><b>🏛️ 지구단위계획 고시 검증</b> ' + vzBadgeHTML(null, false) +
+        '<p class="kv-note">매도인 IRR 상위 오피스 20건(2026-12-24 검증 대상) 밖입니다 — 지구단위계획·숙박/DC 허용 여부·건축물대장 용적률을 개별 고시로 확인하지 않았고, 기존 일괄 가정(용도지역 조례 §51②1호·허용 용적률 조사본)으로 산출했습니다.</p></div>';
+    }
+    var lod = vz.lodging || {}, dc = vz.dc || {};
+    function sw(s) { return s || '미확인'; }
+    var okCls = (vz.expand === '가능' || lod.s === '허용' || lod.s === '조건부') ? 'exvz exvz-ok' : 'exvz exvz-yes';
+    var head = (vz.far && vz.far.cur != null && vz.far.allowed != null) ? ('여유 ' + pctp(Math.round((vz.far.allowed - vz.far.cur) * 10) / 10)) : '';
+    return '<div class="exvzbox"><b>🏛️ 지구단위계획 고시 검증</b> <span class="' + okCls + '">검증 2026-12-24</span>' +
+      '<table class="anat exvzt"><tbody>' +
+      '<tr><th>주소</th><td>' + esc(vz.addr || '') + '</td><th>용도지역</th><td>' + esc(vz.zone || '') + '</td></tr>' +
+      '<tr><th>구역 · 고시</th><td colspan="3">' + esc(vz.district || '미확인') + ' · ' + esc(vz.gosi || '미확인') + ' <span class="scoremut">(' + esc(vz.gosiStatus || '') + ')</span></td></tr>' +
+      '<tr><th>숙박시설</th><td><b class="exvz-s exvz-s-' + esc(sw(lod.s)) + '">' + esc(sw(lod.s)) + '</b> <span class="scoremut">' + esc(lod.note || '') + '</span></td>' +
+      '<th>데이터센터</th><td><b class="exvz-s exvz-s-' + esc(sw(dc.s)) + '">' + esc(sw(dc.s)) + '</b> <span class="scoremut">' + esc(dc.note || '') + '</span></td></tr>' +
+      '<tr><th>용적률</th><td>현황 <b>' + (vz.far && vz.far.cur != null ? n1(vz.far.cur) + '%' : '미확인') + '</b> / 허용 <b>' + (vz.far && vz.far.allowed != null ? n1(vz.far.allowed) + '%' : '미확인') + '</b>' + (vz.far && vz.far.max != null ? ' / 상한 ' + n1(vz.far.max) + '%' : '') + ' <span class="scoremut">' + esc((vz.far && vz.far.basis) || '') + ' · ' + esc((vz.far && vz.far.src) || '') + '</span></td>' +
+      '<th>증축 여유</th><td><b>' + esc(vz.expand || '미확인') + '</b>' + (head ? ' <span class="scoremut">' + head + '</span>' : '') + '</td></tr>' +
+      '<tr><th>밸류애드 포인트</th><td colspan="3">' + esc(vz.point || '') + '</td></tr>' +
+      '<tr><th>출처</th><td colspan="3" class="scoremut">' + esc(vz.src || '') + '</td></tr>' +
+      '</tbody></table></div>';
   }
   function assetCardHTML(p) {
     var adm = isAdminMode();
@@ -643,7 +1023,7 @@
     var vaBest = null;
     ['exp', 'hotel', 'dc'].forEach(function (k) { if (r.va[k].price != null && (vaBest == null || r.va[k].price > vaBest)) vaBest = r.va[k].price; });
     var h = '<div class="dsec exitcard' + (r.gray.tone ? ' exgraycard exgraycard-' + r.gray.tone : '') + '" id="exitcard-' + esc(p.id) + '">' +
-      '<h3>📈 역산 매각가 · 매도인 IRR <span class="sub2">' + (rank ? ('우선순위 ' + rank + '위 / ' + propsAll().length + '건') : '') + (adm ? (' · Core/Core+ IRR ' + n1(prof.coreIrr) + '%·CoC ' + n1(prof.coreCoc) + ' · Value-Add IRR ' + n1(prof.vaIrr) + '%') : '') + '</span> ' + grayBadge(r.gray) + '</h3>';
+      '<h3>📈 역산 매각가 · 매도인 IRR <span class="sub2">' + (rank ? ('우선순위 ' + rank + '위 / ' + propsAll().length + '건') : '') + (adm ? (' · Core/Core+ IRR ' + n1(prof.coreIrr) + '%·CoC ' + n1(prof.coreCoc) + ' · Value-Add IRR ' + n1(prof.vaIrr) + '%') : '') + '</span> ' + grayBadge(r.gray) + ' ' + vzBadgeHTML(vzOf(p.id), false) + '</h3>';
     h += '<div class="scorekpis exitkpis">' +
       '<div><span>매도인 매입원본 (부대비용 포함)</span><b>' + (r.buy ? comma(r.basisTotal) + '억' : '원본 미확인') + '</b><i>' + (r.buy ? ('매입가 ' + comma(r.buy.v) + '억' + (r.acqPct > 0 ? ' + 부대 ' + r.acqPct + '% ' + comma(r.acqAmt) + '억' : ' · 부대비용 가정 없음')) : '') + '</i></div>' +
       '<div><span>Core/Core+ 역산 매각가</span><b>' + (r.core.price != null ? comma(r.core.price) + '억' : '—') + '</b><i>' + (r.core.price != null ? (adm ? (r.core.hotelCap ? ('호텔 entry cap ' + n2(r.core.entryCap) + '%') : ('IRR ' + comma(r.core.irr) + ' · CoC ' + comma(r.core.coc) + '억')) : '') : esc(adm ? (r.core.reason || '') : '')) + '</i></div>' +
@@ -659,6 +1039,7 @@
       vaRowHTML(r.va.exp, adm) + vaRowHTML(r.va.hotel, adm) + vaRowHTML(r.va.dc, adm) +
       '</tbody></table></div>';
     if (adm) h += '<p class="kv-note">매도인 IRR = (적용 매각가 ÷ 매도인 매입원본)^(1/보유연수) − 1 · 가격 차익 기준 연환산(운영 현금흐름 제외) · 보유연수 = 매입시점 → 2026.4Q. 부대비용 = 오피스 6.4% · 물류 4.6% 가정. Value-Add 가정은 valuation.js 밸류애드 전략(VA_STRAT) 기본값(보유 5년 · CapEx = 연면적 × 단가)입니다.</p>';
+    h += vzCardHTML(p);
     /* 하단 — 매도인 매입원본(부대비용 포함 원본)을 지금처럼 그대로 표시 */
     h += '<div class="exbottom">' +
       '<span class="exbl">매도인 매입원본 (부대비용 포함 원본)</span>' +
@@ -696,6 +1077,8 @@
     summary: function () { return summaryOf(allRows()); },
     rankBlockHTML: rankBlockHTML,
     assetCardHTML: assetCardHTML,
+    zoning: function (id) { return vzOf(id); },
+    zoningVerified: VA_ZONING_VERIFIED,
     _clear: function () { MEMO = {}; RANK = null; }
   };
 })();

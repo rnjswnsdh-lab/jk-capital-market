@@ -293,3 +293,20 @@ table.exstratt td{font-size:11.5px}
 table.exstratt tr.exno th,table.exstratt tr.exna th{color:var(--muted);font-weight:600}
 table.exstratt tr.exok th{color:var(--ink)}
 @media(max-width:900px){.exsum{grid-template-columns:repeat(2,minmax(0,1fr))}}
+/* 지구단위계획 고시 검증 배지·표 (2026-12-24) */
+.exvz{display:inline-block;border-radius:2px;padding:1px 5px;font-size:10px;font-weight:700;white-space:nowrap;border:1px solid transparent;line-height:1.4;margin:2px 0 0}
+.exvz-ok{background:#e8f1e6;color:#2f6b33;border-color:#c5dcc2}
+.exvz-yes{background:#f6efe0;color:#7a5a1c;border-color:#e3d2ad}
+.exvz-no{background:#f1f2f4;color:#6a7077;border-color:#d9dde1}
+.exvzbox{margin-top:10px;border:1px solid var(--line2);border-radius:3px;padding:8px 10px;background:#f7f9f5;font-size:11.5px;color:var(--ink2)}
+.exvzbox-no{background:#fafafa}
+.exvzbox>b{font-size:12px;color:var(--ink)}
+.exvzt{margin-top:6px;width:100%}
+.exvzt th{width:92px;white-space:nowrap;color:var(--muted);font-weight:700;vertical-align:top;padding:3px 6px 3px 0;font-size:11px;text-align:left}
+.exvzt td{padding:3px 8px 3px 0;vertical-align:top;line-height:1.5}
+.exvz-s{font-weight:800}
+.exvz-s-허용{color:#2f6b33}
+.exvz-s-조건부{color:#7a5a1c}
+.exvz-s-불허{color:#a53a2a}
+.exvz-s-미확인{color:#6a7077}
+@media(max-width:700px){.exvzbox{overflow-x:auto}.exvzt{min-width:560px}}
