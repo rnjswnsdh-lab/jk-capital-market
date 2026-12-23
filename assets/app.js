@@ -2733,7 +2733,9 @@
         '<td class="tx st">' + esc(r.closing && r.closing !== '-' ? '클로징 ' + r.closing : '클로징 미정') +
           (note ? '<span class="zsub">' + esc(note) + '</span>' : '') +
           '<span class="zsub">' + esc(r.upd ? '기준 ' + r.upd : '기준일 미상') + (r.edD ? ' · 수정 ' + r.edD : '') + '</span></td>' +
-        '<td class="pinc"><button class="btn sm" type="button" data-pjedit="' + esc(r.key) + '">수정</button> ' +
+        '<td class="pinc">' +
+          (r.assetId && dealRoomMod(r.assetId) ? '<button class="btn sm" type="button" data-droomopen="' + esc(r.assetId) + '">📚 딜 자료실</button> ' : '') +
+          '<button class="btn sm" type="button" data-pjedit="' + esc(r.key) + '">수정</button> ' +
           '<button class="btn sm" type="button" data-pjdel="' + esc(r.key) + '">삭제</button></td></tr>';
       if (pick === r.key) tr += pjPickHTML(r);
       return tr;
@@ -3699,6 +3701,103 @@
     });
   }
 
+  /* ══ 📚 딜 자료실 (2026-12-23) — 종로플레이스(off-008) · 김포 고촌 KMTC물류센터(log-049) ══
+     데이터는 assets/jongno-place-data.js(window.JONGNO_PLACE_DATA) · assets/kmtc-gimpo-data.js(window.KMTC_GIMPO_DATA)의
+     room 스키마(tabs → blocks)를 그대로 그립니다. 두 모듈 모두 게이트(jkcm:gate:v1) 통과 후 app.html 에서만 로드됩니다.
+     블록 종류: callout · cards · kv · table(src 컬렉션 가능) · notes · images · sub. 값은 모두 텍스트로 이스케이프합니다. */
+  var DROOM_MODS = [];
+  if (window.JONGNO_PLACE_DATA && window.JONGNO_PLACE_DATA.room) DROOM_MODS.push(window.JONGNO_PLACE_DATA);
+  if (window.KMTC_GIMPO_DATA && window.KMTC_GIMPO_DATA.room) DROOM_MODS.push(window.KMTC_GIMPO_DATA);
+  function dealRoomMod(id) {
+    for (var i = 0; i < DROOM_MODS.length; i++) if (DROOM_MODS[i].room.assetId === id) return DROOM_MODS[i];
+    return null;
+  }
+  function drNumFmt(v, d) {
+    if (v === '' || v == null) return '';
+    var n = Number(v);
+    if (!isFinite(n)) return String(v);
+    try { return n.toLocaleString('ko-KR', { minimumFractionDigits: d || 0, maximumFractionDigits: d || 0 }); }
+    catch (e) { return String(v); }
+  }
+  function drCellHTML(v, col) {
+    if (v == null || v === '') return '';
+    if (col && col.n) return esc(drNumFmt(v, col.d));
+    return esc(String(v));
+  }
+  function drBlockHTML(mod, b) {
+    if (!b) return '';
+    var h = '';
+    if (b.t === 'callout') return '<p class="droom-call">' + esc(b.text) + '</p>';
+    if (b.t === 'sub') return '<h4 class="droom-sub">' + esc(b.h) + '</h4>';
+    if (b.t === 'cards') {
+      return '<div class="droom-cards">' + (b.items || []).map(function (it) {
+        return '<div class="droom-card"><span>' + esc(it.l) + '</span><b>' + esc(it.v) + '</b>' + (it.s ? '<em>' + esc(it.s) + '</em>' : '') + '</div>';
+      }).join('') + '</div>';
+    }
+    if (b.t === 'kv') {
+      h = '<div class="dsec2 droom-blk">' + (b.h ? '<h4>' + esc(b.h) + '</h4>' : '') + '<dl class="kv wide">' +
+        (b.rows || []).map(function (r) { return '<dt>' + esc(r[0]) + '</dt><dd>' + esc(r[1]) + '</dd>'; }).join('') + '</dl>';
+      if (b.note) h += '<p class="kv-note">' + esc(b.note) + '</p>';
+      return h + '</div>';
+    }
+    if (b.t === 'notes') {
+      return '<div class="dsec2 droom-blk">' + (b.h ? '<h4>' + esc(b.h) + '</h4>' : '') + '<ul class="droom-ul">' +
+        (b.items || []).map(function (s) { return '<li>' + esc(s) + '</li>'; }).join('') + '</ul></div>';
+    }
+    if (b.t === 'images') {
+      return '<div class="dsec2 droom-blk">' + (b.h ? '<h4>' + esc(b.h) + '</h4>' : '') + '<div class="droom-imgs">' +
+        (b.items || []).map(function (it) {
+          return '<figure class="droom-fig"><a href="' + esc(it.src) + '" target="_blank" rel="noopener"><img src="' + esc(it.src) + '" alt="' + esc(it.cap || '') + '" loading="lazy"></a>' +
+            (it.cap ? '<figcaption>' + esc(it.cap) + '</figcaption>' : '') + '</figure>';
+        }).join('') + '</div></div>';
+    }
+    if (b.t === 'table') {
+      var cols = b.cols || [];
+      var rows = b.rows;
+      if (!rows && b.src && Array.isArray(mod[b.src])) rows = mod[b.src];
+      rows = rows || [];
+      var tbl = '<div class="droom-tw"><table class="droom-t"><thead><tr>' + cols.map(function (c) {
+        return '<th' + (c.n ? ' class="num"' : '') + '>' + esc(c.l) + '</th>';
+      }).join('') + '</tr></thead><tbody>' +
+        rows.map(function (r) {
+          return '<tr>' + cols.map(function (c, i) {
+            var v = Array.isArray(r) ? r[i] : r[c.k];
+            return '<td' + (c.n ? ' class="num"' : '') + '>' + drCellHTML(v, c) + '</td>';
+          }).join('') + '</tr>';
+        }).join('') + '</tbody>' +
+        (b.foot ? '<tfoot><tr>' + cols.map(function (c, i) {
+          return '<td' + (c.n ? ' class="num"' : '') + '>' + drCellHTML(b.foot[i], c) + '</td>';
+        }).join('') + '</tr></tfoot>' : '') +
+        '</table></div>' + (b.note ? '<p class="kv-note">' + esc(b.note) + '</p>' : '');
+      if (b.fold) return '<details class="droom-fold"><summary>' + esc(b.h || '표 펼쳐 보기') + '</summary><div class="droom-foldin">' + tbl + '</div></details>';
+      return '<div class="dsec2 droom-blk">' + (b.h ? '<h4>' + esc(b.h) + '</h4>' : '') + tbl + '</div>';
+    }
+    return '';
+  }
+  function drTabHTML(mod, tabId) {
+    var tabs = (mod.room && mod.room.tabs) || [], tab = null;
+    for (var i = 0; i < tabs.length; i++) if (tabs[i].id === tabId) tab = tabs[i];
+    if (!tab) tab = tabs[0];
+    if (!tab) return '';
+    return (tab.blocks || []).map(function (b) { return drBlockHTML(mod, b); }).join('');
+  }
+  function dealRoomHTML(p) {
+    var mod = dealRoomMod(p.id);
+    if (!mod) return '';
+    var r = mod.room, tabs = r.tabs || [], cur = ((ST.droom || {})[p.id]) || (tabs[0] && tabs[0].id);
+    if (!tabs.length) return '';
+    var ok = false;
+    for (var i = 0; i < tabs.length; i++) if (tabs[i].id === cur) ok = true;
+    if (!ok) cur = tabs[0].id;
+    return '<div class="dsec droom" id="droom-' + esc(p.id) + '">' +
+      '<div class="droom-hd"><h3>📚 ' + esc(r.title) + ' <span class="sub2">' + esc(r.tag || '') + ' · ' + esc(r.asOf || '') + '</span></h3>' +
+      '<p class="kv-note">접속 게이트 통과 후에만 열리는 자료실입니다. 원문 엑셀·PDF에서 확인한 값 그대로이며 기준일·출처를 표에 병기했습니다. 넓은 표는 표 안에서 좌우로 스크롤됩니다. 확인되지 않은 값은 “미확인”으로 둡니다.</p></div>' +
+      '<div class="droom-bar">' + tabs.map(function (t) {
+        return '<button type="button" data-droomtab="' + esc(p.id) + '|' + esc(t.id) + '"' + (t.id === cur ? ' class="on"' : '') + '>' + esc(t.label) + '</button>';
+      }).join('') + '</div>' +
+      '<div class="droom-body" id="droombody-' + esc(p.id) + '">' + drTabHTML(mod, cur) + '</div></div>';
+  }
+
   function assetDetailHTML(p) {
     var a = assetX(p.id), c = capOf(p);
     var h = '<div class="dsum">' +
@@ -3712,6 +3811,9 @@
     if (window.JKCM_SCORE) { try { h += window.JKCM_SCORE.assetCardHTML(p); } catch (e) { /* noop */ } }
 
     h += anaHTML(p);
+
+    /* 📚 딜 자료실 — off-008(종로플레이스) · log-049(김포 고촌 KMTC물류센터) */
+    if (dealRoomMod(p.id)) h += dealRoomHTML(p);
 
     /* 예상매물 사전검토 후보 — 2026-12-23 지시: 분석 탭(개략설계→밸류에이션)의 결과를 보고 고르는 자리로, 탭 블록 바로 뒤에 둔다.
        밸류에이션을 보는 관리자 전용 입력 장치라 관리자 외에는 숨깁니다(2026-12-23). */
@@ -4989,6 +5091,34 @@
         ST.contacts[kk] = (ST.contacts[kk] || []).concat([{ n: n.trim(), t: ($('#cf-t') || {}).value || '' }]);
         save();
         var cl = $('#cfList'); if (cl) cl.innerHTML = contactListHTML(cf.getAttribute('data-cf'), cf.getAttribute('data-cfk'));
+        return;
+      }
+      /* 📚 딜 자료실 — 하위 탭 전환 · CM 프로젝트에서 바로 열기 */
+      var drt = e.target.closest('[data-droomtab]');
+      if (drt) {
+        e.preventDefault(); e.stopPropagation();
+        var dv = String(drt.getAttribute('data-droomtab')).split('|');
+        var did = dv[0], dtab = dv[1], dmod = dealRoomMod(did);
+        if (!dmod) return;
+        ST.droom = ST.droom || {}; ST.droom[did] = dtab; save();
+        var dbody = document.getElementById('droombody-' + did);
+        if (dbody) dbody.innerHTML = drTabHTML(dmod, dtab);
+        var dwrap = document.getElementById('droom-' + did);
+        if (dwrap) Array.prototype.forEach.call(dwrap.querySelectorAll('[data-droomtab]'), function (b) {
+          b.className = (b.getAttribute('data-droomtab') === did + '|' + dtab) ? 'on' : '';
+        });
+        return;
+      }
+      var dro = e.target.closest('[data-droomopen]');
+      if (dro) {
+        e.preventDefault(); e.stopPropagation();
+        var oid = dro.getAttribute('data-droomopen');
+        ST.open = ST.open || {}; ST.open['asset:' + oid] = 1; save();
+        if ((location.hash || '') === '#/asset/' + oid) { route(); } else { location.hash = '#/asset/' + oid; }
+        setTimeout(function () {
+          var del = document.getElementById('droom-' + oid);
+          if (del && del.scrollIntoView) del.scrollIntoView({ block: 'start' });
+        }, 120);
         return;
       }
       var at = e.target.closest('[data-anatab]');
