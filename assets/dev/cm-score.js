@@ -16,8 +16,9 @@
    · 수익률 계산은 사이트 밸류에이션 엔진(NAI_VAL_CORE.calc)을 그대로 호출합니다.
      가정 상수(오피스·물류): 아래 ASSUME. 화면에 그대로 표시합니다.
    · 값이 없는 물건은 추정하지 않고 사유(매입가 미공개·호텔 등)를 그대로 보입니다.
-   · 신한리츠운용 예상매물 엑셀(2026-12-23)의 미등재 3건은 데이터에 넣지 않고
-     이 파일의 SHINHAN_UNREG(표시 전용)에만 둡니다.
+   · 신한리츠운용 예상매물 엑셀(2026-12-23) 10건 중 9건은 CM 데이터에 등재
+     (트윈시티남산·캠브리지빌딩 2026-12-23 정식 등재)했고, 미등재 1건(삼성화재 역삼빌딩)만
+     이 파일의 SHINHAN_UNREG(표시 전용)에 둡니다.
    ========================================================================== */
 (function () {
   'use strict';
@@ -92,19 +93,14 @@
   var MAT_EXTRA = { 'deal-shilla-cheonan': '2027.09(대출)' };
   function matText(p) { return String((p && p.mat) || MAT_EXTRA[p && p.id] || ''); }
 
-  /* 신한리츠운용 예상매물 엑셀(2026-12-23 07:13 첨부) — CM 미등재 3건, 표시 전용 */
+  /* 신한리츠운용 예상매물 엑셀(2026-12-23 07:13 첨부) — CM 미등재 1건, 표시 전용
+     (트윈시티남산 off-rst-026 · 캠브리지빌딩 off-rst-027 은 2026-12-23 구두 청취 반영해 data.js 에 정식 등재) */
   var SHINHAN_UNREG = [
     { name: '삼성화재 역삼빌딩', sec: '오피스', region: 'GBD', where: '서울 강남구 테헤란로 114', area: 10557,
       zone: '일반상업 · 테헤란로 지구단위계획구역', allowed: 880, hotel: 960, cur: 902.72, mat: '2027.03',
-      note: '오피스 허용 880% · 호텔 960%(지구단위 고시 확인 필요) · 현황 902.72%(1996년 준공) · 공시상 전체 연면적 기준, 실제 매각 범위 확인 필요' },
-    { name: '캠브리지빌딩', sec: '오피스', region: 'GBD', where: '서울 강남구 테헤란로 110', area: 903,
-      zone: '일반상업 · 테헤란로 지구단위계획구역', allowed: 880, hotel: 960, cur: 327, mat: '',
-      note: '오피스 허용 880% · 호텔 960% · 현황 약 327% · 보유 구분소유 면적 기준' },
-    { name: '트윈시티남산', sec: '오피스', region: 'CBD', where: '서울 용산구 한강대로 366', area: 11360,
-      zone: '일반상업', allowed: 600, hotel: 720, cur: 999.84, mat: '2028.08',
-      note: '오피스 허용 600% · 호텔 720% · 현황 999.84%' }
+      note: '오피스 허용 880% · 호텔 960%(지구단위 고시 확인 필요) · 현황 902.72%(1996년 준공) · 공시상 전체 연면적 기준, 실제 매각 범위 확인 필요' }
   ];
-  /* 엑셀 10건 대출만기(대조 메모) */
+  /* 엑셀 10건 대출만기(대조 메모) — (미등재)는 CM 미등재분 */
   var SHINHAN_LOANMAT = '숭례 2028.09 · 신한L 2027.09 · 청계 2028.12 · GS서초 2027.06 · 신라스테이 2027.09 · 단천리 2027.09 · (미등재) 삼성화재 역삼 2027.03 · 트윈시티남산 2028.08 · 캠브리지 — · 패스트파이브 —';
 
   /* ─────────────── 표시 유틸 ─────────────── */
@@ -124,6 +120,7 @@
   function n2(v) { return (v == null || !isFinite(v)) ? '—' : (Math.round(v * 100) / 100).toFixed(2); }
   function sgn(v, d) { if (v == null || !isFinite(v)) return '—'; return (v > 0 ? '+' : '') + (Math.round(v * Math.pow(10, d)) / Math.pow(10, d)).toFixed(d) + '%'; }
   function num(v) { var x = Number(String(v == null ? '' : v).replace(/,/g, '')); return isFinite(x) ? x : 0; }
+  function pctp(h) { if (h == null || !isFinite(h)) return '—'; var a = Math.abs(h); return (h > 0 ? '+' : '') + (a < 1 ? n2(h) : n1(h)) + '%p'; }
 
   function propsAll() { return (window.JKCM && window.JKCM.props) || []; }
   function assetsMap() { return (window.JKCM_DATA && window.JKCM_DATA.assets) || {}; }
@@ -254,7 +251,7 @@
       : ((b.siteM2 > 0 && b.gfaM2 > 0) ? Math.round(b.gfaM2 / b.siteM2 * 1000) / 10 : null);
     var allowed = (p.sec === '호텔' && f.hotelFar > 0) ? Number(f.hotelFar)
       : ((f.officeFar > 0) ? Number(f.officeFar) : null);
-    var head = (cur != null && allowed != null) ? Math.round((allowed - cur) * 10) / 10 : null;
+    var head = (cur != null && allowed != null) ? Math.round((allowed - cur) * 100) / 100 : null;
     return {
       ok: true, cur: cur, allowed: allowed, headroom: head,
       zone: f.zone || '', grade: f.officeGrade || '', note: f.note || '',
@@ -518,7 +515,7 @@
     }
     var h = f.headroom;
     if (h >= 100) return '밸류애드 여지 +' + comma(h) + '%p';
-    if (h >= 0) return '잔여 +' + n1(h) + '%p';
+    if (h >= 0) return '잔여 ' + pctp(h);
     return '용적률 초과(' + n1(h) + '%p)';
   }
   function verdictOf(c, full) {
@@ -582,7 +579,7 @@
       return '<td>—<span class="scoremut">' + esc(why) + '</span></td>';
     }
     var cls = f.headroom >= 100 ? 'scoregood' : (f.headroom < 0 ? 'scorebad' : '');
-    return '<td><span class="' + cls + '">' + (f.headroom > 0 ? '+' : '') + n1(f.headroom) + '%p</span>' +
+    return '<td><span class="' + cls + '">' + pctp(f.headroom) + '</span>' +
       '<span class="scoremut">' + n1(f.cur) + ' / ' + comma(f.allowed) + '%</span></td>';
   }
   function statusCell(c) {
@@ -625,7 +622,7 @@
 
   /* ─────────────── ① 운용사 상세 — 순위 블록 ─────────────── */
   function unregHTML() {
-    var h = '<div class="unreg"><h5>미등재 자료 3건 <span>예상매물 엑셀(2026-12-23)에만 있음 · CM 데이터에는 넣지 않음</span></h5>' +
+    var h = '<div class="unreg"><h5>미등재 자료 ' + SHINHAN_UNREG.length + '건 <span>예상매물 엑셀(2026-12-23)에만 있음 · CM 데이터에는 넣지 않음</span></h5>' +
       '<div class="scorewrap"><table class="anat scoret"><thead><tr><th>물건</th><th class="num">면적(평)</th>' +
       '<th class="num">허용(오피스 / 호텔)</th><th class="num">현황</th><th class="num">잔여</th><th>만기</th><th>비고</th></tr></thead><tbody>';
     SHINHAN_UNREG.forEach(function (x) {
@@ -670,7 +667,7 @@
         '매입 원본가 기준으로 매수했을 때의 수익률이며 판단은 가정에 기반한 참고치입니다.</p>';
       if (String(owner).indexOf('신한리츠운용') >= 0) {
         h += unregHTML();
-        h += '<p class="ananote">예상매물 엑셀 10건 대조 — CM 등재 7건(그레이츠 숭례·신한L타워·그레이츠 청계·이천 단천리·GS서초타워·다동 패스트파이브타워·신라스테이 천안) · 미등재 3건(삼성화재 역삼빌딩·캠브리지빌딩·트윈시티남산) · CM에만 있는 신한리츠운용 자산 1건(나인트리 호텔 동대문 · 매각 완료). ' +
+        h += '<p class="ananote">예상매물 엑셀 10건 대조 — CM 등재 9건(그레이츠 숭례·신한L타워·그레이츠 청계·이천 단천리·GS서초타워·다동 패스트파이브타워·신라스테이 천안·트윈시티남산·캠브리지빌딩) · 미등재 1건(삼성화재 역삼빌딩) · CM에만 있는 신한리츠운용 자산 1건(나인트리 호텔 동대문 · 매각 완료). ' +
           '엑셀 대출만기: ' + esc(SHINHAN_LOANMAT) + '.</p>';
       }
     } else {
@@ -703,7 +700,7 @@
     var band = (c.levIrr != null && isFinite(c.levIrr))
       ? (c.levIrr >= c.req.opp ? '오퍼튜닉 충족' : (c.levIrr >= c.req.va ? '밸류애드 충족' : (c.levIrr >= c.req.core ? '코어 앤 코어플러스 충족' : '코어 미달')))
       : (c.entryCap != null ? (c.entryCap >= c.req.core ? '코어 기준 이상(entry cap)' : '코어 미달(entry cap)') : '—');
-    var farMain = c.far.headroom != null ? ((c.far.headroom > 0 ? '+' : '') + n1(c.far.headroom) + '%p') : '미확인';
+    var farMain = c.far.headroom != null ? pctp(c.far.headroom) : '미확인';
     var farSub = c.far.cur != null && c.far.allowed != null ? (n1(c.far.cur) + ' / ' + comma(c.far.allowed) + '%') : (c.far.reason || '');
     var gapTxt = (c.price && c.solve7 != null && isFinite(c.solve7)) ? '매입가 ' + ((c.price.v - c.solve7) / c.solve7 * 100 > 0 ? '+' : '') + ((c.price.v - c.solve7) / c.solve7 * 100).toFixed(0) + '%' : '';
     h += '<div class="scorekpis">' +
