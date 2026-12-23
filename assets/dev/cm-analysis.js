@@ -768,18 +768,11 @@
           '</tbody></table>' +
           '<p class="ananote">임대면적 5,857.27평 / 연면적 12,029.72평 = 48.7% · 주요 임차인(2026-05-27 스냅숏): 한화토탈에너지스 42.0% · 뉴발란스코리아 18.0% · 안락(L2) 8.2% · 헌법재판소 7.4% · KL파트너스 6.7% · WALE 5.30년(면적)/5.39년(수입). 현행 공실은 4층 1개 층(임대 1,305평, 빌딩로그인 2026-12-01)만 — 5월 스냅숏 공실 51.3%는 현재 상태가 아닙니다.</p></div>';
       }
-      /* 2026-12-24 — 제안서 기준(2025년) 임대 조건: 원문 NOC 직접 기재 아님·환산으로 병기 */
+      /* 2026-12-24 — 제안서·IM 원문 E.NOC(전용면적 평당) 3종: 원문 기재값·출처 페이지·원문 각주 산식으로 병기 */
       var pv = (window.JKCM_EXIT && window.JKCM_EXIT.proposal) ? window.JKCM_EXIT.proposal(p.id) : null;
       if (pv && ir.rr) {
-        h += '<div class="anafacts" id="anaProposal-' + esc(p.id) + '"><h5>제안서 기준(2025년) 임대 조건 vs 렌트롤 실적 — 원문 NOC 직접 기재 아님·환산</h5>' +
-          '<table class="anat"><thead><tr><th>구분</th><th>제안서 기준(2025년)</th><th>렌트롤 실적(2026-05-27)</th></tr></thead><tbody>' +
-          '<tr><th>임대면적 기준 임대료</th><td>' + nf(pv.face) + '원/평·월</td><td>Face ' + nf(R.faceWon) + ' · Effective <b>' + nf(pv.rrEff) + '</b>원/평·월</td></tr>' +
-          '<tr><th>관리비</th><td>' + nf(pv.mgmt) + '원/평·월</td><td>월 2.75억(연 33.0억)</td></tr>' +
-          '<tr><th>전용률</th><td>' + n2(pv.effRate) + '%</td><td>56.26%(전용 6,767.64평 / 연면적 12,029.67평)</td></tr>' +
-          '<tr><th>전용면적(NOC) 기준 환산</th><td><b>약 ' + nf(pv.nocConv) + '원/전용평·월</b> — (임대료 155,000 + 관리비 55,000) ÷ 58.96% 환산(임대료+관리비 합산)<br>임대료만 환산: 155,000 ÷ 58.96% = ' + nf(Math.round(pv.face / pv.effRate * 100)) + '원/전용평·월(산출)</td>' +
-          '<td><b>' + nf(pv.rrNocConv) + '원/전용평·월</b> — Effective 102,975원/평 ÷ 전용적 6,767.64평 환산(관리비 별도)</td></tr>' +
-          '</tbody></table>' +
-          '<p class="ananote">기준 차이 — 제안서 ' + nf(pv.nocConv) + '원은 <b>임대료+관리비 합산</b>(전용률 58.96%), 렌트롤 ' + nf(pv.rrNocConv) + '원은 <b>관리비 별도</b> Effective Rent의 환산값입니다. 임대 조건: ' + esc(pv.terms) + '. · EXECUTIVE SUMMARY(2025.12)(국문): 기준시점 ' + esc(pv.summaryAsOf) + ' · 원가 ' + esc(pv.summaryCost) + ' · 최종 가치구간 ' + esc(pv.summaryValue) + '. · ' + esc(pv.src) + '. 원문 NOC 표 확인 중 — NOC 기준 확인 중.</p></div>';
+        h += '<div class="anafacts" id="anaProposal-' + esc(p.id) + '"><h5>제안서·IM 원문 E.NOC vs 렌트롤 실적 — 원문 기재 E.NOC 3종</h5>' +
+          ((window.JKCM_EXIT && window.JKCM_EXIT.proposalBodyHTML) ? window.JKCM_EXIT.proposalBodyHTML(p.id) : '') + '</div>';
       }
       h += '<p class="ananote">' + (ir.basis === '명목(호가)' ? 'BSKit 임대료는 호가 기준 <b>명목</b>(렌트프리 미반영)입니다. 실질 임대료는 렌트롤·임대차계약 원문이 있어야 확인됩니다 — 추정하지 않습니다.' : (ir.rr ? '렌트롤 원문의 Effective Rent(2026-05-27 스냅숏)입니다.' : '직접 입력값입니다 — 기준(실질/명목)을 함께 적은 대로 표기합니다.')) + '</p>';
       if (ra && ra.kind !== 'hotel') {
@@ -1036,6 +1029,10 @@
     if (cfc && cfc.cases && cfc.cases.length) {
       var c0 = cfc.cases[0];
       h += '<p class="anawarn"><b>📄 외부 모델 병기(우리 역산 아님)</b> — ' + esc(cfc.src) + ' · 매입 ' + nf(c0.buy) + '억(평당 ' + n1(c0.perPy) + '만) 전제 → 매각가치 ' + nf(c0.exitValue) + '억(Exit Cap ' + n2(c0.exitExcl) + '%) · 1종 IRR ' + n2(c0.irr1) + '% / 합계 IRR ' + n2(c0.irrTotal) + '% · Project IRR ' + n2(c0.projIrr) + '%. 임대 가정(오피스 신규 164,440원/평·월 · 입주 80.45% · CAPEX 0원)이 우리 렌트롤 실적 기준(Effective 102,975원/평·월 · 현행 공실 10.85%)과 달라 우리 역산값으로 바꾸지 않고 가정 차이와 함께 병기합니다.</p>';
+    }
+    if (window.JKCM_EXIT && window.JKCM_EXIT.externalValHTML) {
+      var evh = window.JKCM_EXIT.externalValHTML(p);
+      if (evh) h += evh;
     }
     if (window.JKCM_EXIT && window.JKCM_EXIT.marketCompareHTML) {
       var mqh = window.JKCM_EXIT.marketCompareHTML(p);

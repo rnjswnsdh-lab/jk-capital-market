@@ -514,16 +514,49 @@
     }
   };
 
-  /* ─────────────── 제안서 기준(2025년) 임대 조건 — 원문 NOC 직접 기재 아님·환산 ───────────────
-     2026-12-24 제이 중간 공유('임대료 관련.txt' · EXECUTIVE SUMMARY(2025.12)(국문)) 기준.
-     원문에 NOC 숫자가 직접 적혀 있지 않아 환산값임을 표시하고 렌트롤 실적과 나란히 병기합니다. */
+  /* ─────────────── 제안서·IM 원문 E.NOC — 전용면적 평당 (2026-12-24 원문 확인) ───────────────
+     2026-12-24 @kwonjuno7 비서 원문 조회 회신(제안서 vFFF 2025.10 p.26·p.37 · IM '26.01·'26.06 p.48 · 다온 2025.06 보고서) 기준.
+     원문 각주 산식: Effective NOC = (임대료×(12−Rent Free)/12 + 관리비) / 전용률 (원/전용평·월).
+     제안서 p.37의 356,174원은 각주 산식과 달리 (155,000+55,000)÷58.96% = RF 0 기준 환산치로 추정 — 「추정」 표기, 확정 아님. */
   var PROPOSAL_2025 = {
     'off-061': {
-      src: '제안서 기준(2025년) — 임대료 관련.txt · EXECUTIVE SUMMARY(2025.12)(국문) · 원문 NOC 직접 기재 아님·환산',
-      face: 155000, mgmt: 55000, effRate: 58.96, nocConv: 356174,
+      src: '제안서 vFFF(2025.10) p.26·p.37 · IM \'26.01 p.48 · IM \'26.06 p.48 (각주 Effective NOC = (임대료×(12−Rent Free)/12 + 관리비) / 전용률)',
+      enoc: [
+        { src: '제안서 vFFF(2025.10) p.26', rent: 155000, cam: 55000, eff: 59.00, rf: '2', noc: 312147, note: '원문 기재 · 경쟁 평균 30.9만원(27~34만원)' },
+        { src: 'IM \'26.01 p.48', rent: 155000, cam: 55000, eff: 58.96, rf: '2.4', noc: 303106, note: '원문 기재 · 실제 체결가 기준 · 경쟁 평균 30.9만원' },
+        { src: 'IM \'26.06 p.48', rent: 164440, cam: 58350, eff: 58.96, rf: '2.5', noc: 319762, note: '원문 기재 · 최근 협의 조건 기준 · 경쟁 평균 30.7만원' },
+        { src: '제안서 vFFF(2025.10) p.37 — 리모델링 후', rent: null, cam: null, eff: null, rf: null, noc: 356174, est: true, note: '리모델링 전 190,626원 → 후 356,174원(+87%) · RF=0 환산 ((155,000+55,000)÷58.96%)으로 추정 — 확정 아님' }
+      ],
+      retailEnoc: 'CF Model \'26.06 리테일 E.NOC — B1 201,330 · 1F 274,182 · 2F 256,880원/전용평·월(원문 기재)',
+      face: 155000, mgmt: 55000, effRate: 58.96,
       terms: '렌트프리 연 2~2.2개월 · FO 6개월 · 60개월 계약 · TI 전용평당 100~200만원',
       summaryAsOf: '2025-12-31', summaryCost: '2,473~2,789억', summaryValue: '3,978~4,486억',
-      rrEff: 102975, rrNocConv: 89120
+      rrEff: 102975, rrNocConv: 89120,
+      vacancy: 'IM \'26.01 p.22 오피스 임대 41.25%(3,905.19평)·공실 58.75%(5,562.02평) → IM \'26.06 p.22 오피스 임대 86.20%(8,162.10평)·공실 13.80%(1,305.11평, 4F) — 전체 12,029.71평 중 임대 67.85%·공실 10.85%(기존 「현행 공실 10.85%」와 일치) → CF Model \'26.06 매입일 공실 2,351.31평(임대율 80.45%, WALE 5.53년 · 자연공실 3%·Lease-up 3개월·Downtime 2개월·재계약 90% 가정)'
+    }
+  };
+
+  /* ─────────────── 외부 가치추정 참고 — 제안서 vFFF(2025.10) p.30~33 · 다온(idab) 2025.06 ───────────────
+     밸류에이션 탭의 CF 모델 비교 옆에 외부 추정치 참고로 분리 병기합니다(우리 역산·CF 모델 값과 합산하지 않음).
+     제안서 p.30~33은 이미지 슬라이드 판독(첨부 PNG 4장 대조 완료) · 다온은 [국문] 2025.06기준 INNO88_최종본.pdf 본문. */
+  var EXT_VAL = {
+    'off-061': {
+      proposal: {
+        src: '제안서 vFFF(2025.10) p.30~33 — 이미지 슬라이드 판독(첨부 PNG 대조 완료)',
+        common: '오피스 임대료 140,000원/평·월 · 관리비 55,000원 · RF 2개월/년 · 상승률 3.0% · 리테일 임대료 90,000원/관리비 35,000원 · 운영비 26,000원/평·월 · 보유 5년 · Exit Cap 4.00% · 할인율(DCF) 표기는 p.30~33에 없음',
+        cases: [
+          { k: 'AMC 단일 트렌치 (p.30)', price: 4500, perPy: 3741, gic: 4.18, stab: 4.62, div: '5.71%', irr: '15.05%' },
+          { k: '우선주+보통주 (FI+SI, p.31)', price: 4700, perPy: 3907, gic: 4.00, stab: 4.42, div: '우선주 6.50% / 보통주 2.74%', irr: '우선주 9.15% / 보통주 16.34%' },
+          { k: 'Share Deal (FI+SI, p.32)', price: 4780, perPy: 3974, gic: 3.93, stab: 4.35, div: '우선주 6.50% / 보통주 2.94%', irr: '우선주 9.27% / 보통주 16.97%' }
+        ],
+        target: 'Target Price 평당 3,900만원 이상 (p.33)'
+      },
+      daon: {
+        src: '다온(idab) [국문] 2025.06기준 INNO88_최종본.pdf — 기준시점 2025-06-30',
+        rows: '업무시설 임대 평당 명목 142,000원 / 실질 112,000원 / 관리비 50,000원(p.19) · 공실·불량부채 1기 40% / 2기 이후 10% · OPEX EGI 대비 22~24% · 할인율 4.70% · Cap Rate 4.40%',
+        value: '3,946억 ~ 4,450억 원 (매매 50% + 임대 50%)',
+        diff: 'EXECUTIVE SUMMARY(2025.12)(국문)의 3,978~4,486억과는 기준시점(2025-12-31)·출처가 달라 구분해 표기'
+      }
     }
   };
 
@@ -1076,7 +1109,7 @@
       '<b>매입가 옆에는 매입 시점을 병기</b>했고, 시점이 확인되지 않으면 ‘매입시점 미확인’으로 둡니다. ' +
       '<b>지분 일부 매각(예: 카카오 판교아지트 — 지분 49.9% 매각 4,800억)</b>은 건물 전체 거래가 아니므로 전체 환산값(추산)으로 계산하고 ⚠ 경고를 붙였습니다. ' +
       '매입시점이 없어 IRR 산출이 안 되는 물건은 뒤로(시점 미확인), 매입원본이 없는 물건은 맨 뒤(원본 미확인)로 보냈습니다. ' +
-      '<b>지구단위계획 고시 검증</b> — 매도인 IRR 상위 오피스 20건은 2026-12-24 실제 지구단위계획·정비구역 고시, 숙박/데이터센터 허용 여부, 건축물대장 용적률(현황 vs 허용)을 확인해 반영(<b>🏛️ 고시 검증</b> 배지 · 상세 카드에 근거 표). 검증 결과 숙박 불허는 호텔 컨버전 비적합, <b>숙박 조건부·미확인은 조건부·참고(적용 매각가·순위 제외)</b>, 용적률 포화는 증축 비적합으로 반영했고, 확인되지 않은 항목·나머지 121건은 <b>고시 미확인(일괄 가정)</b>으로 표시했습니다. INNO88(off-061)의 케펠자산운용 CF 모델(2026-06-10)과 제안서 기준 임대 조건은 상세 카드에 외부 모델·환산값으로 병기했습니다.</p>' +
+      '<b>지구단위계획 고시 검증</b> — 매도인 IRR 상위 오피스 20건은 2026-12-24 실제 지구단위계획·정비구역 고시, 숙박/데이터센터 허용 여부, 건축물대장 용적률(현황 vs 허용)을 확인해 반영(<b>🏛️ 고시 검증</b> 배지 · 상세 카드에 근거 표). 검증 결과 숙박 불허는 호텔 컨버전 비적합, <b>숙박 조건부·미확인은 조건부·참고(적용 매각가·순위 제외)</b>, 용적률 포화는 증축 비적합으로 반영했고, 확인되지 않은 항목·나머지 121건은 <b>고시 미확인(일괄 가정)</b>으로 표시했습니다. INNO88(off-061)의 케펠자산운용 CF 모델(2026-06-10)과 제안서·IM 원문 E.NOC 3종(312,147·303,106·319,762원)·렌트롤 실적, 제안서 vFFF(2025.10)·다온(idab) 2025.06 외부 가치추정은 상세 카드·밸류에이션 탭에 참고로 분리 병기했습니다.</p>' +
       (adm ? ('<details class="exassume"><summary>가정 · 산식 자세히 (공통 상수 · Value-Add 전략 가정)</summary>' +
       '<div class="exassumeb">' +
       '<p class="ananote"><b>Core/Core+</b> — 사내 요구수익률 프로필(VA_PROFILE · 코어 앤 코어플러스): 레버드 IRR ' + n1(prof.coreIrr) + '% · 평균 CoC ' + n1(prof.coreCoc) + '%. ' +
@@ -1189,23 +1222,55 @@
       '<p class="ananote">공통 연결고리 — CF 모델의 Exit Cap 4.20%(보증금 제외)는 우리 CBD 26.3Q Exit Cap 4.2%와 같은 값입니다. CF의 매각가치 5,381.2억은 매입가(4,210.5억/4,000억)·임대료(164,440원)·TI 0 가정에서 나온 값이므로 우리 역산 매각가와 직접 비교하지 말고 가정 차이와 함께 읽으십시오.</p></div>';
     return h;
   }
+  function proposalBodyHTML(id) {
+    var q = PROPOSAL_2025[String(id)];
+    if (!q) return '';
+    var rrFace = 127772;
+    var rows = q.enoc.map(function (r) {
+      return '<tr><th>' + esc(r.src) + (r.est ? ' <span class="scoremut">[추정]</span>' : '') + '</th>' +
+        '<td class="num">' + (r.rent != null ? comma(r.rent) : '—') + '</td>' +
+        '<td class="num">' + (r.cam != null ? comma(r.cam) : '—') + '</td>' +
+        '<td class="num">' + (r.eff != null ? n2(r.eff) + '%' : '—') + '</td>' +
+        '<td class="num">' + (r.rf != null ? esc(r.rf) + '개월' : '—') + '</td>' +
+        '<td class="num"><b>' + comma(r.noc) + '</b></td>' +
+        '<td>' + esc(r.note || '') + '</td></tr>';
+    }).join('');
+    return '<div class="scorewrap"><table class="anat excft"><thead><tr><th>출처 (원문)</th><th class="num">임대료<br>원/평·월</th><th class="num">관리비<br>원/평·월</th><th class="num">전용률</th><th class="num">RF</th><th class="num">E.NOC 원/전용평·월</th><th>비고</th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
+      '<p class="ananote">각주 산식 — Effective NOC = (임대료×(12−Rent Free)/12 + 관리비) / 전용률. 원문 E.NOC 3종은 제안서 p.26 · IM \'26.01 p.48 · IM \'26.06 p.48에 직접 기재된 값이고, 제안서 p.37의 ' + comma(356174) + '원은 「리모델링 후 E.NOC(제안서 p.37) · RF=0 환산으로 추정」 — 확정이 아닙니다. ' + esc(q.retailEnoc) + '.</p>' +
+      '<div class="scorewrap"><table class="anat excft"><thead><tr><th>구분</th><th>제안서·IM 원문 (2025~26.06)</th><th>렌트롤 실적 (2026-05-27)</th></tr></thead><tbody>' +
+      '<tr><th>임대면적 기준 임대료</th><td>' + comma(q.face) + '원/평·월(제안서 p.26) → 164,440원(IM \'26.06 p.48)</td><td>Face ' + comma(rrFace) + ' · Effective <b>' + comma(q.rrEff) + '</b>원/평·월</td></tr>' +
+      '<tr><th>관리비</th><td>' + comma(q.mgmt) + '원/평·월(제안서 p.26) → 58,350원(IM \'26.06 p.48)</td><td>월 2.75억(연 33.0억)</td></tr>' +
+      '<tr><th>전용률</th><td>59.00%(제안서 p.26) · 58.96%(IM p.48)</td><td>56.26%(전용 6,767.64평 / 연면적 12,029.67평)</td></tr>' +
+      '<tr><th>전용면적(NOC) 기준</th><td><b>원문 E.NOC 312,147 · 303,106 · 319,762원/전용평·월</b> — 임대료+관리비 합산·RF 반영(상단 표)</td><td><b>' + comma(q.rrNocConv) + '원/전용평·월</b> — Effective 102,975원/평을 전용적 6,767.64평으로 나눈 환산 — 관리비 별도</td></tr>' +
+      '</tbody></table></div>' +
+      '<p class="ananote">기준 차이 — 원문 E.NOC는 <b>임대료+관리비 합산</b>(RF 반영) 기준이고, 렌트롤 ' + comma(q.rrNocConv) + '원은 <b>관리비 별도</b> Effective Rent(임대면적 102,975원)를 전용적 6,767.64평으로 나눈 환산값입니다. 임대 조건: ' + esc(q.terms) + '.</p>' +
+      '<p class="ananote"><b>공실·입주율 시계열</b> — ' + esc(q.vacancy) + '.</p>' +
+      '<p class="ananote">EXECUTIVE SUMMARY(2025.12)(국문) — 기준시점 ' + esc(q.summaryAsOf) + ' · 원가 ' + esc(q.summaryCost) + ' · 최종 가치구간 ' + esc(q.summaryValue) + '. 다온(idab) 2025.06 보고서의 3,946~4,450억(기준시점 2025-06-30·Cap 4.40%)과는 기준시점·출처가 달라 구분해 표기합니다.</p>';
+  }
   function proposalCompareHTML(p) {
     var q = PROPOSAL_2025[p.id];
     if (!q) return '';
-    var rrFace = 127772;
-    var h = '<div class="excfbox" id="exprop-' + esc(p.id) + '"><b>🏷️ 제안서 기준(2025년) 임대 조건 vs 렌트롤 실적 — 원문 NOC 직접 기재 아님·환산</b>' +
-      '<p class="kv-note">' + esc(q.src) + '. 전용면적(NOC) 기준은 원문에 직접 기재가 없어 아래와 같이 환산했습니다.</p>' +
-      '<div class="scorewrap"><table class="anat excft"><thead><tr><th>구분</th><th>제안서 기준(2025년)</th><th>렌트롤 실적(2026-05-27)</th></tr></thead><tbody>' +
-      '<tr><th>임대면적 기준 임대료</th><td>' + comma(q.face) + '원/평·월</td><td>Face ' + comma(rrFace) + ' · Effective <b>' + comma(q.rrEff) + '</b>원/평·월</td></tr>' +
-      '<tr><th>관리비</th><td>' + comma(q.mgmt) + '원/평·월</td><td>월 2.75억(연 33.0억)</td></tr>' +
-      '<tr><th>전용률</th><td>' + n2(q.effRate) + '%</td><td>56.26%(전용 6,767.64평 / 연면적 12,029.67평)</td></tr>' +
-      '<tr><th>전용면적 기준 환산</th><td><b>약 ' + comma(q.nocConv) + '원/전용평·월</b> <span class="scoremut">(임대료 155,000 + 관리비 55,000) ÷ 58.96% — 임대료·관리비 합산 환산값</span><br><span class="scoremut">임대료만 환산: 155,000 ÷ 58.96% = ' + comma(Math.round(q.face / q.effRate * 100)) + '원/전용평·월(산출)</span></td>' +
-      '<td><b>' + comma(q.rrNocConv) + '원/전용평·월</b> <span class="scoremut">Effective 102,975원/평을 전용적 6,767.64평으로 나눈 환산 — 관리비 별도</span></td></tr>' +
+    return '<div class="excfbox" id="exprop-' + esc(p.id) + '"><b>🏷️ 제안서·IM 원문 E.NOC vs 렌트롤 실적 — 원문 기재 E.NOC 3종</b> <span class="exvz exvz-ok">원문 E.NOC 기재</span>' +
+      '<p class="kv-note">' + esc(q.src) + '.</p>' + proposalBodyHTML(p.id) + '</div>';
+  }
+  function externalValHTML(p) {
+    var c = EXT_VAL[String(p && p.id)];
+    if (!c) return '';
+    var pr = c.proposal, dn = c.daon;
+    function row(label, f) {
+      return '<tr><th>' + esc(label) + '</th>' + pr.cases.map(function (x) { return '<td class="num">' + f(x) + '</td>'; }).join('') + '</tr>';
+    }
+    return '<div class="excfbox" id="exval-' + esc(p.id) + '"><b>🏷️ 외부 가치추정 참고 — 제안서 vFFF(2025.10) · 다온(idab) 2025.06</b> <span class="exvz exvz-yes">외부 추정치 · 우리 역산 아님</span>' +
+      '<p class="kv-note">우리 역산(렌트롤 실적 Effective 102,975원/평·월·현행 공실 10.85%·CBD Exit Cap 4.2%) · CF 모델(외부 모델 가정)과 가정이 달라 <b>어느 쪽 값과도 합산하지 않고 참고로만 분리 병기</b>합니다.</p>' +
+      '<p class="ananote"><b>제안서 vFFF(2025.10) p.30~33 밸류에이션 가정</b> — ' + esc(pr.src) + '. 공통: ' + esc(pr.common) + '.</p>' +
+      '<div class="scorewrap"><table class="anat excft"><thead><tr><th>제안서 p.30~33 (이미지 판독)</th>' + pr.cases.map(function (x) { return '<th>' + esc(x.k) + '</th>'; }).join('') + '</tr></thead><tbody>' +
+      row('총 매각가 (평당)', function (x) { return comma(x.price) + '억 (' + comma(x.perPy) + '만원)'; }) +
+      row('Going-in Cap (Stabilized)', function (x) { return n2(x.gic) + '% (' + n2(x.stab) + '%)'; }) +
+      row('Dividend Yield', function (x) { return esc(x.div); }) +
+      row('IRR', function (x) { return esc(x.irr); }) +
       '</tbody></table></div>' +
-      '<p class="ananote">기준 차이 — 제안서 환산값 ' + comma(q.nocConv) + '원은 <b>임대료+관리비 합산</b> 기준(전용률 58.96%)이고, 렌트롤 ' + comma(q.rrNocConv) + '원은 <b>관리비 별도</b> Effective Rent(임대면적 102,975원)를 전용적 6,767.64평으로 나눈 환산값입니다. 임대 조건: ' + esc(q.terms) + '.</p>' +
-      '<p class="ananote">EXECUTIVE SUMMARY(2025.12)(국문) — 기준시점 ' + esc(q.summaryAsOf) + ' · 원가 ' + esc(q.summaryCost) + ' · 최종 가치구간 ' + esc(q.summaryValue) + '.</p>' +
-      '<p class="ananote">원문 NOC 표(제안서·IM 본문) 확인 중 — NOC 기준 확인 중.</p></div>';
-    return h;
+      '<p class="ananote">' + esc(pr.target) + ' · Exit Cap 4.00% · 운영비 26,000원/평·월 · 상승률 3.0% · 5년 보유. 제안서 p.30~33에는 할인율(DCF) 표기가 없습니다(할인율 4.70%는 아래 다온 보고서 값).</p>' +
+      '<p class="ananote"><b>다온(idab) 가치추정</b> — ' + esc(dn.src) + ' · ' + esc(dn.rows) + ' → 최종 가치구간 <b>' + esc(dn.value) + '</b>. ' + esc(dn.diff) + '.</p></div>';
   }
   function scenarioHTML(p) {
     var sc = VA_SCENARIO[p.id];
@@ -1308,6 +1373,9 @@
     scenario: function (id) { return VA_SCENARIO[String(id)] || null; },
     cfModel: function (id) { return CF_MODEL[String(id)] || null; },
     proposal: function (id) { return PROPOSAL_2025[String(id)] || null; },
+    proposalBodyHTML: function (id) { return proposalBodyHTML(id); },
+    externalVal: function (id) { return EXT_VAL[String(id)] || null; },
+    externalValHTML: function (p) { return externalValHTML(typeof p === 'string' ? propById(p) : p); },
     marketCompareHTML: function (p) { return mktCompareHTML(typeof p === 'string' ? propById(p) : p); },
     _clear: function () { MEMO = {}; RANK = null; }
   };
