@@ -143,6 +143,9 @@
   function indivRent(p) {
     var bk = bskitOf(p), ov = (p && OVER[p.id]) || {};
     if (ov.rent) return { v: Number(ov.rent), mgmt: (bk && bk.mgmt) || null, src: ov.rentSrc || '직접 입력(이 화면)', basis: ov.rentBasis || '미표기', grade: '직접 입력', asOf: ov.at || '' };
+    /* 2026-12-24 — 렌트롤 실적(Effective Rent)이 확인되는 물건은 그 값을 먼저 씁니다(시세 가정보다 우선). */
+    var mk0 = (window.JKCM_SCORE && window.JKCM_SCORE.marketOf) ? window.JKCM_SCORE.marketOf(p) : null;
+    if (mk0 && mk0.actual) return { v: mk0.rentWon, basis: '실효(Effective) · 임대면적 기준', src: '케펠자산운용 INNO88 렌트롤 260527', grade: '확정(렌트롤)', asOf: mk0.asOf || '2026-05-27', rr: mk0 };
     if (bk && bk.rent) return { v: bk.rent, mgmt: bk.mgmt, noc: bk.noc, deposit: bk.deposit, vac: bk.vacancy, src: bk.source || 'BSKit', basis: '명목(호가)', grade: '확정(BSKit 매칭)', asOf: bk.asOf || '2026-11-30', name: bk.name };
     return null;
   }
@@ -533,7 +536,18 @@
         (ir.noc ? '<tr><th>NOC</th><td class="num">' + nf(ir.noc) + '원/평</td><td>기준층 보증금 기준</td><td class="srcq">' + esc(ir.src) + '</td><td>' + gbadge(ir.grade) + '</td></tr>' : '') +
         (ir.deposit ? '<tr><th>보증금</th><td class="num">' + nf(ir.deposit) + '원/평</td><td>기준층</td><td class="srcq">' + esc(ir.src) + '</td><td>' + gbadge(ir.grade) + '</td></tr>' : '') +
         '</tbody></table>';
-      h += '<p class="ananote">' + (ir.basis === '명목(호가)' ? 'BSKit 임대료는 호가 기준 <b>명목</b>(렌트프리 미반영)입니다. 실질 임대료는 렌트롤·임대차계약 원문이 있어야 확인됩니다 — 추정하지 않습니다.' : '직접 입력값입니다 — 기준(실질/명목)을 함께 적은 대로 표기합니다.') + '</p>';
+      if (ir.rr) {
+        var R = ir.rr;
+        h += '<div class="anafacts"><h5>렌트롤 실적 vs 시장가 가정 — 2026-05-27 스냅숏 (케펠자산운용 INNO88 렌트롤 260527)</h5>' +
+          '<table class="anat"><thead><tr><th>구분</th><th class="num">원/평·월</th><th>기준</th></tr></thead><tbody>' +
+          '<tr><th>Face (Monthly Rent)</th><td class="num">' + nf(R.faceWon) + '</td><td>임대면적 5,857.27평 기준 · 월 ' + nf(R.monthlyFace) + '원</td></tr>' +
+          '<tr><th>실효(Effective Rent)</th><td class="num"><b>' + nf(R.rentWon) + '</b></td><td>임대면적 기준 · 월 ' + nf(R.monthlyEff) + '원(연 72.4억)</td></tr>' +
+          '<tr><th>실효 — 연면적 기준</th><td class="num">' + nf(R.effGfaWon) + '</td><td>연면적 12,029.72평 기준 · 원문 50,137.96</td></tr>' +
+          '<tr><th>시장가 가정(실적 미확인)</th><td class="num">129,000</td><td>잣대 v2 · RSquare 2026 Q3 CBD 대형 — 실효(임대면적 기준) 대비 −20.2%</td></tr>' +
+          '</tbody></table>' +
+          '<p class="ananote">임대면적 5,857.27평 / 연면적 12,029.72평 = 48.7% · 주요 임차인(2026-05-27 스냅숏): 한화토탈에너지스 42.0% · 뉴발란스코리아 18.0% · 안락(L2) 8.2% · 헌법재판소 7.4% · KL파트너스 6.7% · WALE 5.30년(면적)/5.39년(수입). 현행 공실은 4층 1개 층(임대 1,305평, 빌딩로그인 2026-12-01)만 — 5월 스냅숏 공실 51.3%는 현재 상태가 아닙니다.</p></div>';
+      }
+      h += '<p class="ananote">' + (ir.basis === '명목(호가)' ? 'BSKit 임대료는 호가 기준 <b>명목</b>(렌트프리 미반영)입니다. 실질 임대료는 렌트롤·임대차계약 원문이 있어야 확인됩니다 — 추정하지 않습니다.' : (ir.rr ? '렌트롤 원문의 Effective Rent(2026-05-27 스냅숏)입니다.' : '직접 입력값입니다 — 기준(실질/명목)을 함께 적은 대로 표기합니다.')) + '</p>';
       if (ra && ra.kind !== 'hotel') {
         var sSrc = String(ra.src || '').split('·')[0].trim();
         h += '<p class="ananote">참고 — <b>' + esc(ra.label) + '</b> ' + esc(ra.text) + ' <span class="mut">(' + esc([ra.at || ra.asOf || '', ra.grade, sSrc].filter(Boolean).join(' · ')) + ')</span> — 개별값이 우선이며 평균은 참고값입니다.</p>';
@@ -761,9 +775,13 @@
     var B = window.JKCM_BUY || null;
     var h = '<div class="anacard"><h4>밸류에이션 <span>수익환원·IRR·민감도</span></h4>';
     var buyTxt = (p && (p.buy != null || (p.value != null && /매입|인수|취득/.test(String(p.basis || ''))))) ? (B ? B.buyLabel(p, p.buy != null ? p.buy : p.value) : '') : '';
-    h += '<p class="ananote">매입가·임대면적은 물건 시트 값' + (buyTxt ? ' — <b>매입가 ' + esc(buyTxt) + '</b>' : '') + ', 임대료는 이 물건 개별 임대료(BSKit 또는 직접 입력)가 있으면 그것으로, 없으면 권역 평균으로 시작합니다. 공실·Cap은 시장분석 원본의 최신값입니다. 원문 렌트롤·OPEX가 없으면 그 칸은 시장 가정치이니 실제 자료로 보정하십시오.</p>' +
+    var mkVal = (window.JKCM_SCORE && window.JKCM_SCORE.marketOf) ? window.JKCM_SCORE.marketOf(p) : null;
+    var rrVal = (mkVal && mkVal.actual)
+      ? ('임대료·면적·공실은 렌트롤 실적값으로 시작합니다 — ' + esc(mkVal.rentBasis) + ' · ' + esc(mkVal.vacBasis) + ' · ' + esc(mkVal.rrNote || '') + '.')
+      : '임대료는 시장 임대료 가정(실적 미확인)으로 시작합니다.';
+    h += '<p class="ananote">매입가·임대면적은 물건 시트 값' + (buyTxt ? ' — <b>매입가 ' + esc(buyTxt) + '</b>' : '') + ' · ' + rrVal + ' 공실·Cap은 시장분석 원본의 최신값입니다. 원문 렌트롤·OPEX가 없으면 그 칸은 시장 가정치이니 실제 자료로 보정하십시오.</p>' +
       ((B && B.stakeWarn(p)) ? '<p class="anawarn buywarn">' + esc(B.stakeWarn(p)) + '</p>' : '') +
-      (indivRent(p) ? '' : '<p class="anawarn">이 물건의 개별 임대료가 없어 임대료 칸을 권역 평균으로 채웠습니다 — 실제 임대료로 보정하십시오.</p>') +
+      (indivRent(p) || (mkVal && mkVal.actual) ? '' : '<p class="anawarn">이 물건의 개별 임대료가 없어 임대료 칸에 시장 임대료 가정(실적 미확인)을 채웠습니다 — 실제 임대료로 보정하십시오.</p>') +
       '<div id="valView" class="val-view"></div>';
     if (!(p && p.value)) h += '<p class="anawarn">물건 시트에 가격이 없어 매입가를 비워 두었습니다 — 밸류에이션 입력칸에 직접 넣으십시오(임의 기본값을 넣지 않습니다).</p>';
     if (d) h += '<p class="ananote">개략설계 산출 연면적 ' + n1(d.aboveGfa / PY) + '평 · 전용면적 ' + n1(d.effArea / PY) + '평을 임대면적 기준으로 넘겼습니다.</p>';
@@ -946,6 +964,15 @@
     else if (p && p.area) st.inp.area_py = Number(p.area);
     st.inp.price_eok = (p && p.value) ? Number(p.value) : 0;
     st.inp.name = (p && p.name) || st.inp.name;
+    /* 2026-12-24 — 렌트롤 실적이 있는 물건은 시장 가정 대신 임대면적 기준 실적 Effective 임대료·현행 공실로 채웁니다. */
+    var mk0 = (window.JKCM_SCORE && window.JKCM_SCORE.marketOf) ? window.JKCM_SCORE.marketOf(p) : null;
+    if (mk0 && mk0.actual) {
+      st.inp.area_py = Number(mk0.areaPy);
+      st.inp.rent_mode = 'pyeong';
+      st.inp.rent_per_py_month = Number(mk0.rentWon);
+      st.inp.vacancy_pct = Number(mk0.vacPct);
+      st.inp.exit_cap_pct = Number(mk0.capPct);
+    }
     var Bv = window.JKCM_BUY || null;
     st.inp.price_at = (p && p.buyAt) ? String(p.buyAt) : (Bv && Bv.whenOf ? (Bv.whenOf(p) || '') : '');
     st.inp.price_note = '';

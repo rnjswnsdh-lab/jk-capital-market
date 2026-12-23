@@ -1988,8 +1988,8 @@
         target_irr: 10, asset_id: a.id
       };
       toast(au.auction
-        ? ('경·공매 물건 — 최저입찰가 ' + (au.minBid ? au.minBid.toLocaleString('ko-KR') + '억원' : '미확인') + '을 매입가로 넣었습니다. 임대료·OPEX는 평당 시장 가정치이니 실제 자료로 보정하세요.')
-        : '이 물건은 아직 원문 수지 프리셋이 없습니다. 임대료·OPEX를 평당 시장 가정치로 채웠으니 실제 자료로 보정하세요.');
+        ? ('경·공매 물건 — 최저입찰가 ' + (au.minBid ? au.minBid.toLocaleString('ko-KR') + '억원' : '미확인') + '을 매입가로 넣었습니다. 임대료는 시장 임대료 가정(실적 미확인), OPEX는 평당 가정치이니 실제 자료로 보정하세요.')
+        : '이 물건은 아직 원문 수지 프리셋이 없습니다. 임대료는 시장 임대료 가정(실적 미확인), OPEX는 평당 가정치로 채웠으니 실제 자료로 보정하세요.');
     }
     S.inp.asset_id = a.id;
     pushRecent(a, 'income');

@@ -65,7 +65,7 @@
     '임대면적 = props.area(연면적) × 100%(계약면적≈연면적 — 종로플레이스 13,835평 확인, 70% 환산은 참고 토글) · ' +
     '순 OPEX 근거 = 종로플레이스 2025 OPEX 38.7억 vs 관리비수익 70.5억(순 −22.8%) · 한화리츠 −3.0% · 신한알파리츠 −1.9% · SK리츠 +4.3% / ESR켄달스퀘어 2기 6.2%·12.0% · 롯데리츠 4.5% · 코람코라이프 7.0% · 안성죽산 11.4% · 김포 KMTC 11.2% · 한라신선 3.9% → 렌트프리 미반영 보정 포함 오피스 5%·물류 10% · ' +
     'LTV·금리 = 자본구조 기록(없으면 LTV 60% · 금리 오피스 4.6%/물류 5.0%) · ' +
-    'NOI = 임대면적 × 명목임대료 × (1−공실) × (1−순 OPEX)';
+    'NOI = 임대면적 × 명목임대료 × (1−공실) × (1−순 OPEX) · 렌트롤·실적 자료가 확인된 물건은 렌트롤 Effective 임대료(임대면적 기준)·현행 공실로 대체, 그 외는 시장 임대료 가정(실적 미확인)';
 
   /* 요구수익률 — valuation.js 의 VA_PROFILE 을 그대로 읽습니다(사내 기준, 2026-12-23 대표 확정). */
   function reqProfiles() {
@@ -206,12 +206,49 @@
     if (c == null) return { cap: null, basis: '', src: '' };
     return { cap: c, basis: 'Exit Cap ' + n1(c) + '% · ' + reg + ' 26.3Q', src: '2026 3Q ' + reg + ' Cap ' + n1(c) + '%' };
   }
+  /* 2026-12-24 지시 — 렌트롤·실적 임대료가 확인되는 물건은 시세 가정 대신
+     임대면적 기준 실적(Effective) 임대료·현행 공실로 NOI·역산 매각가를 계산합니다.
+       rentWon : 렌트롤 Effective Rent(월) ÷ 임대면적(평) — 원/평·월
+       areaPy  : 렌트롤 연면적(임대면적 총계, 평) — props.area 대신 사용
+       vacPct  : 현행 공실(확인된 현행 공실 ÷ 연면적). 렌트롤 스냅숏 공실률은 쓰지 않습니다.
+     · off-061 INNO88 — 렌트롤 2026-05-27 스냅숏: 임대면적 5,857.27평 × Effective 102,975원/평·월
+       (월 603,145,664원, 연 72.4억). 현행 공실은 4층 1개 층(임대 1,305평, 빌딩로그인 2026-12-01)만
+       반영하고, 5월 이후 추가 임대면적(샤넬코리아 등)은 같은 실적 임대료를 가정합니다. */
+  var RENTROLL = {
+    'off-061': {
+      asOf: '2026-05-27', src: '케펠자산운용 INNO88 렌트롤 260527',
+      areaPy: 12029.72, leasedPy: 5857.27, rentWon: 102975,
+      faceWon: 127772, effGfaWon: 50138, monthlyFace: 748393710, monthlyEff: 603145664,
+      vacPy: 1305, vacPct: 10.85,
+      vacNote: '4층 1개 층(임대 1,305평) 즉시 입주 가능 · 빌딩로그인 2026-12-01',
+      note: '임대료 = 렌트롤 Effective 102,975원/평·월(2026-05-27 스냅숏, 임대면적 5,857.27평 기준 연 72.4억) · 면적 = 렌트롤 연면적 12,029.72평 × (1−현행 공실 10.85%) · 5월 이후 추가 임대면적은 같은 실적 임대료를 가정(5월 스냅숏 공실 51.3% 미적용)'
+    }
+  };
+  function rentrollOf(p) { return (p && RENTROLL[p.id]) ? RENTROLL[p.id] : null; }
+
   function marketOf(p) {
     if (!p) return null;
     if (p.sec === '오피스') {
       var reg = officeRegion(p);
       if (reg === '수도권') {
         return { blocked: true, regionLabel: '수도권', reason: '서울 권역 외(수도권) — RSquare 서울 기준 없음' };
+      }
+      var rro = rentrollOf(p);
+      if (rro) {
+        var rcp = officeCapOf(p, reg);
+        if (rcp.cap == null) return null;
+        return {
+          actual: true, areaPy: rro.areaPy, leasedPy: rro.leasedPy, asOf: rro.asOf,
+          rentWon: rro.rentWon, faceWon: rro.faceWon, effGfaWon: rro.effGfaWon,
+          monthlyFace: rro.monthlyFace, monthlyEff: rro.monthlyEff,
+          vacPct: rro.vacPct, capPct: rcp.cap,
+          regionLabel: reg, sizeClass: sizeClassOf(rro.areaPy),
+          rentBasis: '렌트롤 실적 Effective ' + comma(rro.rentWon) + '원/평·월(임대면적 기준 · ' + rro.asOf + ' 스냅숏 · ' + rro.src + ') · 임대 5,857.27평 연 72.4억, 현행 공실 외 추가 임대면적은 동일 실적 임대료 가정',
+          vacBasis: '현행 공실 ' + n2(rro.vacPct) + '% (' + rro.vacNote + ') — 렌트롤 ' + rro.asOf + ' 스냅숏 공실 미적용',
+          capBasis: rcp.basis, capSrc: rcp.src,
+          src: rro.src + ' Effective Rent · 빌딩로그인 2026-12-01 · ' + rcp.src,
+          rrNote: rro.note
+        };
       }
       var R = rentRef();
       var sc = sizeClassOf(p.area);
@@ -221,7 +258,7 @@
         return {
           rentWon: row.rent, vacPct: row.vac, capPct: cp.cap,
           regionLabel: reg, sizeClass: sc,
-          rentBasis: 'T3 · RSquare 26.3Q · ' + reg + ' ' + sc + ' ' + manwon(row.rent),
+          rentBasis: '시장 임대료 가정(실적 미확인) · T3 · RSquare 26.3Q · ' + reg + ' ' + sc + ' ' + manwon(row.rent),
           vacBasis: '공실 ' + n1(row.vac) + '%', capBasis: cp.basis, capSrc: cp.src,
           src: 'RSquare 2026 Q3 ' + reg + '×' + sc + ' 명목임대료·공실 · ' + cp.src
         };
@@ -230,7 +267,7 @@
       var rent = latestOf('office', 'rent', reg), vac = latestOf('office', 'vac', reg);
       if (rent == null || vac == null || cp.cap == null) return null;
       return { rentWon: rent * 1000, vacPct: vac, capPct: cp.cap, regionLabel: reg, sizeClass: sc,
-        rentBasis: 'T3(대체) · CM DA1 26.2Q · ' + reg + ' 평균 ' + manwon(rent * 1000), vacBasis: '공실 ' + n1(vac) + '%',
+        rentBasis: '시장 임대료 가정(실적 미확인) · T3(대체) · CM DA1 26.2Q · ' + reg + ' 평균 ' + manwon(rent * 1000), vacBasis: '공실 ' + n1(vac) + '%',
         capBasis: cp.basis, capSrc: cp.src,
         src: 'CM DA1 2026 2Q 임대료·공실 · 2026 3Q Cap · ' + reg };
     }
@@ -238,7 +275,7 @@
       var lr = latestOf('logistics', 'rent', '상온'), lv = latestOf('logistics', 'vac', '상온'), lc = latestOf('logistics', 'cap', '수도권');
       if (lr == null || lv == null || lc == null) return null;
       return { rentWon: lr * 10000, vacPct: lv, capPct: lc, regionLabel: '상온 · 수도권', sizeClass: '',
-        rentBasis: 'CM DA1 · 물류 상온 26.2Q ' + manwon(lr * 10000), vacBasis: '공실 ' + n1(lv) + '%',
+        rentBasis: '시장 임대료 가정(실적 미확인) · CM DA1 · 물류 상온 26.2Q ' + manwon(lr * 10000), vacBasis: '공실 ' + n1(lv) + '%',
         capBasis: 'Exit Cap ' + n1(lc) + '% · 물류 수도권 26.3Q', capSrc: '2026 3Q 물류 수도권 Cap',
         src: 'CM DA1 2026 2Q·Rsquare 25.4Q 임대료·공실 · 2026 3Q Cap · 물류 상온/수도권' };
     }
@@ -332,6 +369,11 @@
      70% 환산은 전용면적 오적용 시 참고용 토글(2026-12-23 정상화: 70% 기본은 이중 할인이었음). */
   function areaPctNow() { return Number(SIM.areaPct) === 70 ? 70 : 100; }
   function leasableArea(p) { return (Number(p.area) || 0) * areaPctNow() / 100; }
+  function areaTxtOf(mk) {
+    return (mk && mk.areaPy != null)
+      ? ('면적 렌트롤 연면적 ' + comma(Math.round(mk.areaPy)) + '평 기준(임대면적 기준 실적 임대료)')
+      : (areaPctNow() === 100 ? '면적 100%(연면적)' : '면적 70% 환산(참고)');
+  }
   function hasSim() { return Number(SIM.bulkPct) !== 0 || Object.keys(SIM.per).length > 0; }
   function pctLabel(v) {
     v = Number(v) || 0;
@@ -459,7 +501,7 @@
   function buildInp(p, px, mk, ltv, rate) {
     var sec = p.sec === '물류' ? 'logistics' : 'office';
     var acq = sec === 'logistics' ? ASSUME.acqCostPct.logistics : ASSUME.acqCostPct.office;
-    var area = leasableArea(p);   /* 임대면적 환산 토글(기본 100% 연면적) 적용 */
+    var area = (mk && mk.areaPy != null) ? Number(mk.areaPy) : leasableArea(p);   /* 렌트롤 실적 물건은 렌트롤 연면적, 그 외 임대면적 환산 토글(기본 100% 연면적) */
     var eff = area * mk.rentWon * 12 / 1e8;
     var income1 = eff * (1 - mk.vacPct / 100);
     var opexRatio = sec === 'logistics' ? ASSUME.opexRatio.logistics : ASSUME.opexRatio.office;
@@ -768,7 +810,7 @@
     if (adm && c.mk && c.mk.rentBasis) {
       h += '<span class="scoremut scorebasis">' + esc(c.mk.rentBasis) + '</span>' +
         '<span class="scoremut scorebasis">' + esc(c.mk.vacBasis + ' · ' + c.mk.capBasis) + '</span>' +
-        '<span class="scoremut scorebasis">' + (areaPctNow() === 100 ? '면적 100%(연면적)' : '면적 70% 환산(참고)') + '</span>';
+        '<span class="scoremut scorebasis">' + esc(areaTxtOf(c.mk)) + '</span>';
       if (p && p.sec === '오피스') {
         var R = rentRef();
         var dbr = R && R.dbritz && R.dbritz[p.id];
@@ -1001,7 +1043,7 @@
       if (c.hotel && c.entrySrc) h += '<p class="kv-note">산정 근거 — 호텔 entry cap 지표 · ' + esc(c.entrySrc) + '</p>';
       else if (c.mk && c.mk.rentBasis) {
         var dbro = (p.sec === '오피스' && rentRef() && rentRef().dbritz) ? rentRef().dbritz[p.id] : null;
-        h += '<p class="kv-note">산정 근거 — ' + esc(c.mk.rentBasis + ' · ' + c.mk.vacBasis + ' · ' + c.mk.capBasis + ' · ' + (areaPctNow() === 100 ? '면적 100%(연면적)' : '면적 70% 환산(참고)')) +
+        h += '<p class="kv-note">산정 근거 — ' + esc(c.mk.rentBasis + ' · ' + c.mk.vacBasis + ' · ' + c.mk.capBasis + ' · ' + areaTxtOf(c.mk)) +
           (dbro ? ' · DBRITZ 참고(임대료+관리비 합계, C등급·산식 미반영): ' + esc(dbro.range + ' · ' + dbro.note) : '') + '</p>';
       }
     }
