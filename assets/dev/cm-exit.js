@@ -11,8 +11,8 @@
    · 대상: window.JKCM.props 전체(141건) — 오피스 87 · 물류 30 · 호텔 10 · 골프 7 · 데이터센터 7.
    · 역산 매각가 = "이 물건을 사려는 매수자가 요구수익률을 맞추는 최대 매수 가능 가격".
        Core/Core+  : 사내 요구수익률 프로필 NAI_VAL_CORE.VA_PROFILE['코어 앤 코어플러스']
-                     = IRR 7.0% · CoC 4.0% (2026-12-23 통합 — 코어·코어플러스 7%)
-                     · IRR 기준 역산(레버드 IRR 7.0%)과 CoC 기준 역산(평균 CoC 4.0%)을 각각 풀고
+                     = IRR 7.0% · CoC 5.5% (2026-12-23 통합 — 코어·코어플러스 7% · CoC 5.5%)
+                     · IRR 기준 역산(레버드 IRR 7.0%)과 CoC 기준 역산(평균 CoC 5.5%)을 각각 풀고
                        보수적(작은 값)을 Core/Core+ 역산 매각가로 씁니다.
        Value-Add   : 밸류애드 IRR 12.0% (같은 프로필) · 전략 가정은 valuation.js VA_STRAT
                      (증축 · 오피스→호텔 · 오피스→데이터센터 · 물류→데이터센터) 기본값을 그대로 씁니다.
@@ -87,7 +87,7 @@
   /* ─────────────── 요구수익률 프로필 ─────────────── */
   function profile() {
     var P = VC() && VC().VA_PROFILE;
-    var core = (P && P['코어 앤 코어플러스']) || { irr: 7.0, coc: 4.0 };
+    var core = (P && P['코어 앤 코어플러스']) || { irr: 7.0, coc: 5.5 };
     var va = (P && P['밸류애드']) || { irr: 12.0, coc: 7.5 };
     return { coreIrr: Number(core.irr), coreCoc: Number(core.coc), vaIrr: Number(va.irr) };
   }
@@ -569,10 +569,10 @@
     if (!st) st = ast || '미기재';
     return '<td class="exst">' + grayBadge(r.gray) + '<span class="scoremut">' + esc(st) + '</span></td>';
   }
-  function tableHead(adm) {
+  function tableHead(adm, prof) {
     return '<thead><tr>' +
       '<th>순위</th><th>물건</th><th class="num">매도인 매입원본<br>(부대비용 포함)</th>' +
-      '<th class="num">Core/Core+ 역산 매각가' + (adm ? '<br>(IRR 7% · CoC 4% 보수)' : '') + '</th>' +
+      '<th class="num">Core/Core+ 역산 매각가' + (adm ? '<br>(IRR ' + n1(prof.coreIrr) + '% · CoC ' + n1(prof.coreCoc) + '% 보수)' : '') + '</th>' +
       '<th class="num">Value-Add 역산 매각가' + (adm ? '<br>(IRR 12% · 최적 전략)' : '') + '</th>' +
       '<th>적용 전략</th><th class="num">매도인 IRR<br>(매입원본 → 매각가)</th><th>상태</th></tr></thead>';
   }
@@ -599,7 +599,7 @@
       sumHTML(c) +
       '<div class="exctl"><label class="exhide"><input type="checkbox" data-ex-hidegray="1"> 회색톤(자문사 선정·거래 완료) ' + (c.grayAdv + c.grayDone) + '건 제외하고 보기</label>' +
       '<span class="exlegend">회색톤 = 거래 완료(매각 완료·종결) 또는 자문사 선정·매각 주관 진행(티저·마케팅 이후 단계) — 클릭·상세·딜 자료실은 그대로 열립니다.</span></div>' +
-      '<div class="scorewrap exitwrap"><table class="anat scoret exitt">' + tableHead(adm) + '<tbody>' + rows + '</tbody></table></div>' +
+      '<div class="scorewrap exitwrap"><table class="anat scoret exitt">' + tableHead(adm, prof) + '<tbody>' + rows + '</tbody></table></div>' +
       '<p class="ananote"><b>읽는 법</b> — 역산 매각가 = 요구수익률' + (adm ? ('(Core/Core+ IRR ' + n1(prof.coreIrr) + '%·CoC ' + n1(prof.coreCoc) + '% / 밸류애드 IRR ' + n1(prof.vaIrr) + '%)') : '') + '을 맞추는 매수자의 <b>최대 매수 가능 가격</b>입니다. ' +
       '적용 매각가 = 산출 가능한 전략(Core/Core+ · 증축 · 호텔 컨버전 · 데이터센터 컨버전) 중 가장 높은 역산 매각가입니다. ' +
       '매도인 IRR = (적용 매각가 ÷ 매도인 매입원본)^(1/보유연수) − 1 — <b>가격 차익 기준 연환산</b>(운영 현금흐름 제외) · 보유연수 = 매입시점 → 2026.4Q(현재) · 연도만 확인된 매입시점은 2분기 기준. ' +
