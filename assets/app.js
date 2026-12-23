@@ -207,6 +207,16 @@
   var ST = (function () { try { return JSON.parse(localStorage.getItem(SKEY) || '{}'); } catch (e) { return {}; } })();
   ST.pin = ST.pin || {}; ST.st = ST.st || {}; ST.log = ST.log || {}; ST.f = ST.f || {}; ST.contacts = ST.contacts || {}; ST.proj = ST.proj || {}; ST.moved = ST.moved || {}; ST.sict = ST.sict || {};
   function save() { try { localStorage.setItem(SKEY, JSON.stringify(ST)); } catch (e) {} }
+  /* 자산 판단 상태 — 2026-12-24 지시로 '수임 추진'·'패스'·'미정' 3개로 축소.
+     옛 값('review'·'검토'·'me'·'내가 할 가능성 있음')은 읽을 때 'none'(미정)으로 정규화합니다. */
+  var JUDGE_OPTS = [['go', '수임 추진'], ['pass', '패스'], ['none', '미정']];
+  function judgeNorm(v) {
+    v = String(v == null ? '' : v).trim();
+    if (v === 'go' || v === '수임 추진') return 'go';
+    if (v === 'pass' || v === '패스') return 'pass';
+    return 'none';
+  }
+  function judgeLabel(v) { var k = judgeNorm(v); return k === 'go' ? '수임 추진' : k === 'pass' ? '패스' : '미정'; }
   /* ── 일반 모드 — 이메일 인증으로 들어온 캐피탈마켓 팀원(NBL 본인 인증 구조와 같음) ──
      · 접속코드(관리자)로 들어오면 그대로 관리자 모드.
      · 이메일 인증(gate.who 가 메일)으로 들어오면 이름+회사 메일로 본인을 밝힙니다.
@@ -3859,14 +3869,14 @@
         : esc(p.src || '-')) + '</dd>' +
       '</dl></div>';
 
-    /* 판단 층 — 딜브릿지 cm2027 과 같은 값 */
+    /* 판단 층 — 딜브릿지 cm2027 과 같은 값. 2026-12-24 지시로 '수임 추진·패스·미정' 3개만 둡니다. */
     h += '<div class="dsec"><h3>② 판단 <span class="sub2">회의에서 정하는 값 · 이 브라우저에 저장</span></h3>' +
-      '<div class="chips">' + [['go', '수임 추진'], ['review', '검토'], ['me', '내가 할 가능성 있음'], ['pass', '패스'], ['none', '미정']].map(function (s) {
-        var on = ((ST.judge || {})[p.id] || 'none') === s[0];
+      '<div class="chips">' + JUDGE_OPTS.map(function (s) {
+        var on = judgeNorm((ST.judge || {})[p.id]) === s[0];
         return '<button type="button" class="chip' + (on ? ' on' : '') + '" data-judge="' + esc(p.id) + '|' + s[0] + '">' + esc(s[1]) + '</button>';
       }).join('') + '</div>' +
       '<p class="kv-note">상태를 정하고 아래 기록에 근거를 남기면 회의 탭·운용사 카드에 함께 뜹니다. 딜브릿지가 시트에 남긴 값(CM·상태·CM·메모)이 있으면 여기에 표시합니다' +
-      ((a.cm && a.cm['상태']) ? ' — 현재 <b>' + esc(a.cm['상태']) + '</b>' : ' — 아직 시트에 저장된 판단 없음') + '.</p></div>';
+      ((a.cm && a.cm['상태']) ? ' — 현재 <b>' + esc(judgeLabel(a.cm['상태'])) + '</b>' : ' — 아직 시트에 저장된 판단 없음') + '.</p></div>';
 
     h += '<div class="dsec"><h3>③ 자본구조</h3>' + capHTML(p) + '</div>';
     h += '<div class="dsec"><h3>④ 판단 근거</h3>' + analysisHTML(p, a) + '</div>';
@@ -5043,7 +5053,7 @@
       if (jg) {
         e.preventDefault(); e.stopPropagation();
         var jj = String(jg.getAttribute('data-judge')).split('|');
-        ST.judge = ST.judge || {}; ST.judge[jj[0]] = jj[1]; save();
+        ST.judge = ST.judge || {}; ST.judge[jj[0]] = judgeNorm(jj[1]); save();
         var yy0 = window.scrollY; route(); window.scrollTo(0, yy0); return;
       }
       var pb = e.target.closest('[data-pin]');
