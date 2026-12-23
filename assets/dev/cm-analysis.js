@@ -502,9 +502,229 @@
     }
     return rows;
   }
+  /* ─────────────── 4-1. 최근 거래사례 — 물건별 권역 정렬 (2026-12-24 지시) ───────────────
+     지금까지는 섹터 전체 거래사례를 날짜 최신순으로만 잘라, CBD 물건에도 YBD·GBD 사례가
+     섞여 나왔습니다. 물건별로 같은 권역 사례가 먼저 오도록 정렬합니다.
+       · office: 물건 주소(구·동·도로)로 세부권역(zone)을 판정하고, 거래사례의
+         region(CBD/YBD/GBD/BBD/Others)·sub(광화문·을지로·동여의도·역삼 등)를 같은
+         권역표로 묶어 비교합니다. 물건 데이터(props)에는 sub 필드가 없어 세부권역은
+         주소 기준 분류이며, 건물명이 거래사례와 같은 경우는 원본의 region·sub를 그대로
+         씁니다(동일 건물).
+         순서: ① 동일 건물 → ② 같은 세부권역 → ③ 같은 권역 → ④ 인접·기타.
+         같은 세부권역 사례가 6건이 안 되면 다음 단계로 채우고 행에 단계를 표시합니다.
+       · 물류·호텔·DC·골프·리테일: 거래사례 sub(주소)와 물건 주소에서 시군구·시도를 뽑아
+         ① 같은 시군구 → ② 같은 시도 → ③ 수도권 인접 → ④ 그 외.
+     수치는 원본(market_dash_2026q3.js)에 있는 값만 씁니다 — 없는 칸은 '—'이며 추정하지 않습니다. */
+  var OFF_SUB_ZONE = {
+    'CBD|광화문': 'cbd-west', 'CBD|종로': 'cbd-west', 'CBD|종각': 'cbd-west', 'CBD|종묘': 'cbd-west',
+    'CBD|안국': 'cbd-west', 'CBD|서대문': 'cbd-west', 'CBD|동대문': 'cbd-west',
+    'CBD|을지로': 'cbd-mid', 'CBD|시청': 'cbd-mid', 'CBD|명동': 'cbd-mid', 'CBD|회현': 'cbd-mid',
+    'CBD|서울역': 'cbd-south', 'CBD|용산': 'cbd-south',
+    'YBD|동여의도': 'ybd-island', 'YBD|서여의도': 'ybd-island', 'YBD|샛강': 'ybd-island', 'YBD|': 'ybd-island',
+    'YBD|영등포': 'ybd-ydp', 'YBD|문래': 'ybd-ydp', 'YBD|당산': 'ybd-ydp',
+    'GBD|역삼': 'gbd-teh', 'GBD|삼성': 'gbd-teh', 'GBD|선릉': 'gbd-teh',
+    'GBD|강남': 'gbd-gangnam', 'GBD|신논현': 'gbd-gangnam', 'GBD|': 'gbd-gangnam',
+    'GBD|신사': 'gbd-dosan', 'GBD|논현': 'gbd-dosan', 'GBD|청담': 'gbd-dosan', 'GBD|학동': 'gbd-dosan', 'GBD|언주': 'gbd-dosan',
+    'GBD|양재': 'gbd-seocho', 'GBD|서초': 'gbd-seocho', 'GBD|수서': 'gbd-seocho',
+    'BBD|판교': 'bbd-pangyo', 'BBD|분당': 'bbd-bundang',
+    'Others|성수': 'oth-seongsu', 'Others|마포·공덕': 'oth-mapo', 'Others|상암': 'oth-sangam',
+    'Others|잠실·송파': 'oth-jamsil', 'Others|잠실역': 'oth-jamsil', 'Others|문정': 'oth-jamsil',
+    'Others|용산': 'oth-yongsan', 'Others|양천': 'oth-mokdong', 'Others|': 'oth-mokdong',
+    'Others|신도림': 'oth-guro', 'Others|구로': 'oth-guro', 'Others|광명': 'oth-gwangmyeong',
+    'Others|마곡': 'oth-other', 'Others|등촌': 'oth-other', 'Others|은평': 'oth-other',
+    'Others|신설동': 'oth-other', 'Others|분당': 'oth-other', 'Others|서초': 'oth-seocho'
+  };
+  var OFF_ZONE_LABEL = {
+    'cbd-west': 'CBD 서부(광화문·종로)', 'cbd-mid': 'CBD 중부(을지로·시청·명동)', 'cbd-south': 'CBD 남부(서울역·용산)',
+    'ybd-island': 'YBD 여의도', 'ybd-ydp': 'YBD 영등포·문래·당산',
+    'gbd-teh': 'GBD 테헤란로(역삼·삼성·선릉)', 'gbd-gangnam': 'GBD 강남역·신논현',
+    'gbd-dosan': 'GBD 도산대로(신사·논현·청담)', 'gbd-seocho': 'GBD 서초·양재·수서',
+    'bbd-pangyo': 'BBD 판교', 'bbd-bundang': 'BBD 분당',
+    'oth-seongsu': 'Others 성수·성동', 'oth-mapo': 'Others 마포·공덕', 'oth-sangam': 'Others 상암',
+    'oth-jamsil': 'Others 잠실·송파·강동', 'oth-yongsan': 'Others 용산', 'oth-mokdong': 'Others 목동·양천',
+    'oth-guro': 'Others 구로·신도림', 'oth-gwangmyeong': 'Others 광명', 'oth-seocho': 'Others 서초', 'oth-other': 'Others 기타 서울'
+  };
+  function normKey(s) { return String(s == null ? '' : s).toLowerCase().replace(/[^0-9a-z가-힣]/g, ''); }
+  function officeZoneOfComp(c) {
+    var k = String((c && c.region) || '') + '|' + String((c && c.sub) || '');
+    if (OFF_SUB_ZONE[k]) return OFF_SUB_ZONE[k];
+    if (c && c.region === 'CBD') return 'cbd-mid';
+    if (c && c.region === 'YBD') return 'ybd-island';
+    if (c && c.region === 'GBD') return 'gbd-gangnam';
+    if (c && c.region === 'BBD') return 'bbd-bundang';
+    return 'oth-other';
+  }
+  function officeCompsList() { return (((dash().sectors || {}).office || {}).comps || []); }
+  /* 물건의 세부권역 — ① 건물명이 같은 거래사례가 있으면 그 region·sub, ② 없으면 주소 규칙 */
+  function officePlaceOf(p) {
+    var w = String((p && p.where) || ''), nm = normKey(p && p.name), cs = officeCompsList();
+    for (var i = 0; i < cs.length; i++) {
+      var cn = normKey(cs[i].name);
+      if (cn.length >= 4 && nm && (nm.indexOf(cn) >= 0 || cn.indexOf(nm) >= 0)) {
+        return { region: cs[i].region || '', zone: officeZoneOfComp(cs[i]), sub: cs[i].sub || '', how: '건물명 일치' };
+      }
+    }
+    if (/성남|분당|판교/.test(w)) return { region: 'BBD', zone: /백현동|삼평동|판교로|수정구|창업로/.test(w) ? 'bbd-pangyo' : 'bbd-bundang', sub: '', how: '주소' };
+    if (/광명/.test(w)) return { region: 'Others', zone: 'oth-gwangmyeong', sub: '광명', how: '주소' };
+    if (/강남구|서초구/.test(w)) {
+      if (/강남역|역삼동\s*8[23]\d/.test(w) && !/테헤란로\s*\d/.test(w)) return { region: 'GBD', zone: 'gbd-gangnam', sub: '강남', how: '주소' };
+      if (/테헤란로/.test(w)) return { region: 'GBD', zone: 'gbd-teh', sub: '', how: '주소' };
+      if (/양재|매헌로|남부순환로|반포|수서|광평로|서초구/.test(w)) {
+        if (/서초대로|강남대로|서초동/.test(w)) return { region: 'GBD', zone: 'gbd-gangnam', sub: '강남', how: '주소' };
+        return { region: 'GBD', zone: 'gbd-seocho', sub: '', how: '주소' };
+      }
+      if (/논현동|신사동|압구정|청담동|학동|도산대로|언주로/.test(w)) return { region: 'GBD', zone: 'gbd-dosan', sub: '', how: '주소' };
+      if (/대치동|도곡동|삼성동|삼성로|영동대로/.test(w)) return { region: 'GBD', zone: 'gbd-teh', sub: '', how: '주소' };
+      if (/역삼동/.test(w)) return { region: 'GBD', zone: 'gbd-teh', sub: '역삼', how: '주소' };
+      return { region: 'GBD', zone: 'gbd-teh', sub: '', how: '주소' };
+    }
+    if (/여의도동/.test(w)) return { region: 'YBD', zone: 'ybd-island', sub: '', how: '주소' };
+    if (/영등포구/.test(w)) return { region: 'YBD', zone: 'ybd-ydp', sub: '', how: '주소' };
+    if (/용산구/.test(w)) {
+      if (/동자동|한강대로\s*366/.test(w)) return { region: 'CBD', zone: 'cbd-south', sub: '서울역', how: '주소' };
+      return { region: 'Others', zone: 'oth-yongsan', sub: '용산', how: '주소' };
+    }
+    if (/종로구|서대문구/.test(w)) {
+      if (/새문안로|사직로|삼봉로|적선동|신문로|당주동|무교로|종로1길|서대문구|통일로|충정로/.test(w)) return { region: 'CBD', zone: 'cbd-west', sub: '광화문', how: '주소' };
+      if (/청진동|공평동|종로1가|종로2가|효제동/.test(w)) return { region: 'CBD', zone: 'cbd-west', sub: '종각', how: '주소' };
+      if (/인의동|종로3가|종로4가|종로5가|창경궁로|연지동|종로5길|종로11길|율곡로\s*194/.test(w)) return { region: 'CBD', zone: 'cbd-west', sub: '종로', how: '주소' };
+      if (/운니동|안국동|계동|원서동|율곡로\s*88/.test(w)) return { region: 'CBD', zone: 'cbd-west', sub: '안국', how: '주소' };
+      if (/종로\s*400|신설동/.test(w)) return { region: 'CBD', zone: 'cbd-west', sub: '동대문', how: '주소' };
+      return { region: 'CBD', zone: 'cbd-west', sub: '', how: '주소' };
+    }
+    if (/중구/.test(w)) {
+      if (/한강대로|후암로|남대문로5가|소월로2길|퇴계로\s*(18|24)\b|동자동|세종대로\s*(1[0-9]|2[0-9])\b|청파로|중림동/.test(w)) return { region: 'CBD', zone: 'cbd-south', sub: '서울역', how: '주소' };
+      if (/회현동/.test(w)) return { region: 'CBD', zone: 'cbd-mid', sub: '회현', how: '주소' };
+      if (/서소문로|세종대로7길|세종대로9길|세종대로\s*73|순화동|태평로|칠패로|남대문로\s*55|소월로\s*3|정동|서소문동/.test(w)) return { region: 'CBD', zone: 'cbd-mid', sub: '시청', how: '주소' };
+      if (/을지로|수표로|다동|삼일대로|마른내로|청계천로|초동|입정동|충무로9길/.test(w)) return { region: 'CBD', zone: 'cbd-mid', sub: '을지로', how: '주소' };
+      if (/소공로|충무로|퇴계로|명동/.test(w)) return { region: 'CBD', zone: 'cbd-mid', sub: '명동', how: '주소' };
+      return { region: 'CBD', zone: 'cbd-mid', sub: '', how: '주소' };
+    }
+    if (/성동구/.test(w)) return { region: 'Others', zone: 'oth-seongsu', sub: '성수', how: '주소' };
+    if (/마포구/.test(w)) return { region: 'Others', zone: /상암동/.test(w) ? 'oth-sangam' : 'oth-mapo', sub: /상암동/.test(w) ? '상암' : '마포·공덕', how: '주소' };
+    if (/송파구|강동구/.test(w)) return { region: 'Others', zone: 'oth-jamsil', sub: '잠실·송파', how: '주소' };
+    if (/양천구/.test(w)) return { region: 'Others', zone: 'oth-mokdong', sub: '양천', how: '주소' };
+    if (/구로구|금천구/.test(w)) return { region: 'Others', zone: 'oth-guro', sub: '구로', how: '주소' };
+    if (/은평구|강서구/.test(w)) return { region: 'Others', zone: 'oth-other', sub: '은평', how: '주소' };
+    var pr = String((p && p.region) || '');
+    if (/^CBD|^GBD|^YBD|^BBD$/.test(pr)) return { region: pr, zone: pr === 'CBD' ? 'cbd-mid' : (pr === 'GBD' ? 'gbd-gangnam' : (pr === 'YBD' ? 'ybd-island' : 'bbd-bundang')), sub: '', how: '등록 권역' };
+    return { region: 'Others', zone: 'oth-other', sub: '', how: '주소' };
+  }
+  /* 비(非)오피스 — 주소에서 시도·시군구 뽑기 */
+  function normAddr(s) {
+    return String(s == null ? '' : s)
+      .replace(/서울특별시|서울시/g, '서울').replace(/부산광역시/g, '부산').replace(/인천광역시/g, '인천').replace(/대구광역시/g, '대구')
+      .replace(/대전광역시/g, '대전').replace(/광주광역시/g, '광주').replace(/울산광역시/g, '울산').replace(/세종특별자치시/g, '세종')
+      .replace(/경기도/g, '경기').replace(/강원특별자치도|강원도/g, '강원').replace(/충청북도/g, '충북').replace(/충청남도/g, '충남')
+      .replace(/경상북도/g, '경북').replace(/경상남도/g, '경남').replace(/전라북도|전북특별자치도/g, '전북').replace(/전라남도/g, '전남')
+      .replace(/제주특별자치도|제주도/g, '제주').replace(/\s+/g, ' ').trim();
+  }
+  var SIDO_RE = /^(서울|부산|대구|인천|광주|대전|울산|세종|경기|강원|충북|충남|경북|경남|전북|전남|제주|일본)$/;
+  function sidoOfAddr(a) { var t = normAddr(a).split(' ')[0] || ''; return SIDO_RE.test(t) ? t : ''; }
+  function cityStem(tok) { var t = String(tok || '').replace(/[()]/g, ' ').trim(); return t.length > 2 ? t.replace(/(시|군|구)$/, '') : t.replace(/[()]/g, ''); }
+  function cityOfAddr(a) {
+    var s = normAddr(a), m = s.match(/([가-힣]{1,4}(?:시|군|구))/);
+    if (m) return cityStem(m[1]);
+    var parts = s.split(' ');
+    if (parts.length > 1 && SIDO_RE.test(parts[0])) {
+      var tok = parts[1].split(/[·,\/]/)[0];
+      if (/^[가-힣]{2,4}$/.test(tok) && !/(읍|면|동|리)$/.test(tok)) return cityStem(tok);
+    }
+    return '';
+  }
+  function isCapitalSido(s) { return /^(서울|경기|인천|수도권)$/.test(String(s || '')); }
+  function propSidoOf(p) {
+    var s = sidoOfAddr(p && p.where);
+    if (s) return s;
+    var r = String((p && p.region) || '');
+    if (/수도권/.test(r)) return '수도권';
+    if (/^서울/.test(r)) return '서울';
+    if (/^부산/.test(r)) return '부산';
+    if (/^지방|^강원|^충북|^충남|^경북|^경남|^전북|^전남/.test(r)) return r;
+    return '';
+  }
+  function placeOther(p) {
+    var sido = propSidoOf(p), city = cityOfAddr(p && p.where);
+    return { sido: sido, city: city, label: [sido || String((p && p.region) || ''), city].filter(Boolean).join(' ') || '미확인' };
+  }
+  var TIER_LABEL = {
+    office: ['동일 건물', '같은 세부권역', '같은 권역', '인접·기타'],
+    other: ['같은 시군구', '같은 시도', '수도권 인접', '그 외']
+  };
+  /* 정렬된 거래사례 목록 — [{ c: 원본 사례, tier: 0~3, tierLabel }] */
+  function compsRanked(p, n) {
+    var sec = sectorKey(p), s = ((dash().sectors || {})[sec] || {}), all = s.comps || [];
+    var isOff = sec === 'office';
+    var place = isOff ? officePlaceOf(p) : placeOther(p);
+    var rows = all.map(function (c, i) {
+      var tier;
+      if (isOff) {
+        var cn = normKey(c.name), pn = normKey(p && p.name);
+        if (cn.length >= 4 && pn && (pn.indexOf(cn) >= 0 || cn.indexOf(pn) >= 0)) tier = 0;
+        else if (officeZoneOfComp(c) === place.zone) tier = 1;
+        else if (String(c.region || '') === String(place.region || '')) tier = 2;
+        else tier = 3;
+      } else {
+        var csido = sidoOfAddr(c.sub || c.addr || ''), ccity = cityOfAddr(c.sub || c.addr || '');
+        if (ccity && place.city && ccity === place.city) tier = 0;
+        else if (csido && place.sido && csido === place.sido) tier = 1;
+        else if (isCapitalSido(csido) && isCapitalSido(place.sido)) tier = 2;
+        else tier = 3;
+      }
+      return { c: c, tier: tier, _i: i };
+    });
+    rows.sort(function (a, b) {
+      if (a.tier !== b.tier) return a.tier - b.tier;
+      var d = String(b.c.date || '').localeCompare(String(a.c.date || ''));
+      return d !== 0 ? d : (a._i - b._i);
+    });
+    var cnt = [0, 0, 0, 0];
+    rows.forEach(function (r) { cnt[r.tier]++; });
+    var pick = rows.slice(0, n || 6);
+    pick.forEach(function (r) {
+      r.tierLabel = isOff ? TIER_LABEL.office[r.tier] : (r.tier === 2 && !isCapitalSido(place.sido) ? '인접 지역' : TIER_LABEL.other[r.tier]);
+    });
+    var diffNote = '';
+    if (isOff) {
+      var reg = String((p && p.region) || '');
+      if (/^(CBD|GBD|YBD|BBD)$/.test(reg) && place.region !== reg) diffNote = '등록 권역 ' + reg + '와 주소 기준이 달라 주소 기준으로 분류했습니다';
+    }
+    return {
+      rows: pick, all: rows, counts: cnt, place: place,
+      zoneLabel: isOff ? (OFF_ZONE_LABEL[place.zone] || place.zone) : place.label,
+      how: isOff ? (place.how || '주소') : '주소',
+      diffNote: diffNote
+    };
+  }
   function compsOf(p, n) {
-    var s = ((dash().sectors || {})[sectorKey(p)] || {});
-    return (s.comps || []).slice().sort(function (x, y) { return String(y.date || '').localeCompare(String(x.date || '')); }).slice(0, n || 6);
+    return compsRanked(p, n).rows.map(function (r) { return r.c; });
+  }
+  function compCapHTML(c) {
+    var a = (c && c.cap !== null && c.cap !== undefined && c.cap !== '' && isFinite(Number(c.cap))) ? Number(c.cap) : null;
+    var b = (c && c.capStab !== null && c.capStab !== undefined && c.capStab !== '' && isFinite(Number(c.capStab))) ? Number(c.capStab) : null;
+    if (a === null && b === null) return '—';
+    var out = (a === null ? '—' : n2(a) + '%');
+    if (b !== null) out += '<div class="mut">안정화 ' + n2(b) + '%</div>';
+    return out;
+  }
+  function compRateHTML(c) {
+    var v = c && c.loanRate;
+    if (v === null || v === undefined || v === '' || !isFinite(Number(v))) return '—';
+    var out = n2(Number(v)) + '%';
+    var note = String((c && c.note) || '');
+    var j = note.indexOf('금리');
+    if (j >= 0) {
+      var snip = note.slice(j, j + 40).split(/\//)[0].split(/\s{2,}/)[0].trim();
+      if (snip) out += '<div class="mut" title="' + esc(note) + '">' + esc(snip) + '</div>';
+    } else if (note) out += '<span title="' + esc(note) + '"></span>';
+    return out;
+  }
+  function compNochHTML(c) {
+    var noc = c && c.noc, opex = c && c.opex;
+    if ((noc === null || noc === undefined || noc === '') && (opex === null || opex === undefined || opex === '')) return '—';
+    var out = esc(noc ? noc : '—');
+    if (opex) out += '<div class="mut">OPEX ' + esc(opex) + '</div>';
+    return out;
   }
   function mktSrc(p) {
     var r = marketRows(p)[0];
@@ -582,7 +802,7 @@
   }
 
   function marketHTML(p, a) {
-    var rows = marketRows(p), comps = compsOf(p, 6);
+    var rows = marketRows(p), CR = compsRanked(p, 6), comps = CR.rows;
     var h = indivRentHTML(p);
     h += '<div class="anacard"><h4>시장 지표 <span>권역 평균(참고) — 이 물건의 임대료가 아닙니다</span></h4>';
     if (rows.length) {
@@ -595,14 +815,33 @@
       h += '<p class="ananote">이 섹터는 시계열(임대료·공실률·Cap) 원본이 없습니다 — 추정으로 채우지 않았습니다. 아래 거래사례로 봅니다.</p>';
     }
     h += '</div>';
-    h += '<div class="anacard"><h4>최근 거래사례 <span>' + esc((USE_LABEL[sectorKey(p)] || '')) + '</span></h4>';
+    h += '<div class="anacard"><h4>최근 거래사례 <span>' + esc((USE_LABEL[sectorKey(p)] || '')) + ' · 권역 기준 ' + esc(CR.zoneLabel) + '</span></h4>';
     if (comps.length) {
-      h += '<table class="anat"><thead><tr><th>물건</th><th class="num">연면적(평)</th><th class="num">금액(억)</th><th class="num">평당(만)</th><th>시점</th><th>출처</th></tr></thead><tbody>' +
-        comps.map(function (c) {
-          return '<tr><th>' + esc(c.name || '-') + '</th><td class="num">' + (c.py ? nf(c.py) : '—') + '</td>' +
+      var isOff = sectorKey(p) === 'office';
+      var ruleTxt = isOff
+        ? '① 동일 건물 → ② 같은 세부권역 → ③ 같은 권역(CBD·GBD·YBD·BBD·Others) → ④ 인접·기타 순. 물건 데이터에 세부권역(sub) 필드가 없어 주소로 분류했습니다' + (CR.how === '건물명 일치' ? ' (거래사례와 건물명이 같아 그 사례의 권역을 따름)' : '') + '.'
+        : '① 같은 시군구 → ② 같은 시도 → ③ 수도권 인접 → ④ 그 외 순. 거래사례·물건 주소를 기준으로 분류했습니다.';
+      var cntTxt = isOff
+        ? ('동일 건물 ' + CR.counts[0] + ' · 같은 세부권역 ' + CR.counts[1] + ' · 같은 권역 ' + CR.counts[2] + ' · 그 외 ' + CR.counts[3])
+        : ('같은 시군구 ' + CR.counts[0] + ' · 같은 시도 ' + CR.counts[1] + ' · 수도권 인접 ' + CR.counts[2] + ' · 그 외 ' + CR.counts[3]);
+      h += '<p class="ananote"><b>기준 권역 — ' + esc(CR.zoneLabel) + '</b>' + (isOff && CR.place.sub ? ' · ' + esc(CR.place.sub) : '') +
+        (CR.diffNote ? ' <span class="mut">(' + esc(CR.diffNote) + ')</span>' : '') + '<br>' + esc(ruleTxt) +
+        '<br>전체 거래사례 ' + CR.all.length + '건 분류: ' + esc(cntTxt) + ' — 이 카드에는 상위 6건. 같은 권역 사례가 6건이 안 되면 다음 단계 사례로 채우고 행에 단계를 붙입니다.</p>';
+      h += '<div class="anasw"><table class="anat comptab"><thead><tr><th>물건</th><th>권역</th><th class="num">연면적(평)</th><th class="num">금액(억)</th><th class="num">평당(만)</th><th class="num">Cap</th><th>임대료</th><th>NOC · OPEX</th><th class="num">금리</th><th>시점</th><th>출처</th></tr></thead><tbody>' +
+        comps.map(function (r) {
+          var c = r.c;
+          var tcls = r.tier <= 1 ? 'g-conf' : (r.tier === 2 ? 'g-meas' : 'g-none');
+          return '<tr><th>' + esc(c.name || '-') + (c.status ? '<div class="mut">' + esc(c.status) + '</div>' : '') + '</th>' +
+            '<td>' + esc(c.region || '') + (c.region && c.sub ? ' · ' : '') + esc(c.sub || '—') + '<div><span class="g ' + tcls + '">' + esc(r.tierLabel) + '</span></div></td>' +
+            '<td class="num">' + (c.py ? nf(c.py) : '—') + '</td>' +
             '<td class="num">' + (c.price ? nf(c.price) : '미공개') + '</td><td class="num">' + (c.ppp ? nf(c.ppp) : '—') + '</td>' +
-            '<td>' + esc(c.date || '') + '</td><td class="srcq">' + esc(String(c.src || '').slice(0, 40)) + '</td></tr>';
-        }).join('') + '</tbody></table>';
+            '<td class="num">' + compCapHTML(c) + '</td>' +
+            '<td>' + (c.rent ? esc(c.rent) : '—') + '</td>' +
+            '<td>' + compNochHTML(c) + '</td>' +
+            '<td class="num">' + compRateHTML(c) + '</td>' +
+            '<td>' + esc(c.date || '—') + '</td><td class="srcq">' + esc(String(c.src || '').slice(0, 40)) + '</td></tr>';
+        }).join('') + '</tbody></table></div>';
+      h += '<p class="ananote">Cap = 원문 Cap rate · 안정화 = capStab · 임대료·NOC·OPEX = 원문에 적힌 표기 그대로 · 금리 = 원문 대출금리(loanRate). 원본에 없는 칸은 「—」이며 추정으로 채우지 않았습니다. 출처: ' + esc(String((comps[0].c && comps[0].c.src) || mktSrc(p) || '시장분석 원본')) + '</p>';
     } else {
       h += '<p class="ananote">같은 섹터 거래사례가 원본에 없습니다.</p>';
     }
@@ -1152,6 +1391,7 @@
     asset: assetFor,
     marketRows: marketRows,
     comps: compsOf,
+    compsRank: compsRanked,
     bind: bind,
     showTabFor: showTabFor,
     refresh: refresh,
