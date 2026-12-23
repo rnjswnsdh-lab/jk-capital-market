@@ -310,3 +310,17 @@ table.exstratt tr.exok th{color:var(--ink)}
 .exvz-s-불허{color:#a53a2a}
 .exvz-s-미확인{color:#6a7077}
 @media(max-width:700px){.exvzbox{overflow-x:auto}.exvzt{min-width:560px}}
+/* 조건부·참고(적용 매각가·순위 제외) · 외부 CF 모델 · 검토 시나리오 (2026-12-24) */
+.excondc b{color:#7a5a1c}
+table.exstratt tr.excond th{color:#7a5a1c;font-weight:700}
+.excondtag{display:inline-block;border-radius:2px;padding:1px 5px;font-size:10px;font-weight:700;white-space:nowrap;background:#f6efe0;color:#7a5a1c;border:1px solid #e3d2ad;line-height:1.4;margin-left:3px}
+.excondtxt{color:#7a5a1c !important}
+.excondwarn{border:1px solid #e3d2ad;background:#fbf6ea;border-radius:3px;padding:6px 9px;font-size:11.5px;color:#5d4614;line-height:1.5}
+.excfbox{margin-top:10px;border:1px solid var(--line2);border-radius:3px;padding:8px 10px;background:#f9f8f4;font-size:11.5px;color:var(--ink2)}
+.excfbox>b{font-size:12px;color:var(--ink)}
+.excft{margin-top:6px;width:100%;font-size:11px}
+.excft th,.excft td{padding:3px 6px 3px 0;vertical-align:top;line-height:1.45}
+.excft thead th{white-space:nowrap;color:var(--muted);font-weight:700;text-align:left}
+.excft td.num{text-align:right;white-space:nowrap}
+.exscbox{background:#f9f8f4}
+@media(max-width:700px){.excfbox{overflow-x:auto}.excft{min-width:560px}}
