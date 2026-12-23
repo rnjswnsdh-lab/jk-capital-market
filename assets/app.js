@@ -2172,7 +2172,7 @@
   /* 사업계획 항목 — 덱 12건을 기준으로 하되, 확정 전 물건명은 제목에서 빼고 메모로 내립니다.
      예상매물 사전검토는 섹터별로 각각 별개 항목(오피스 / 물류 / 호텔)으로 세웁니다. */
   var PLAN_MEMO = {
-    p3: '선정된 물건 없음 — 섹터 단위로만 검토합니다. 아래 「물건분석 사전검토 후보」에서 물건 상세의 [사전검토 후보]로 지정한 물건이 여기로 올라옵니다.',
+    p3: '오피스 섹터 물건은 아래 「물건분석 사전검토 후보」에 자동으로 올라갑니다(2026-12-24). 호텔 전환·데이터센터 전환만 물건 상세에서 지정합니다.',
     p5: '대상·규모만 표기합니다. 물건·협업처는 후보·검토 중(미확정).',
     p6: '대상 호텔 자산·협업처 모두 후보·검토 중(미확정).'
   };
@@ -2213,7 +2213,7 @@
       push({ id: 'p3-' + i, q: '1Q', task: sec + ' 예상매물 사전검토', owner: '권준오 상무',
         status: '미착수', next: '', block: '', main: true, due: '2027-01 말', pred: '① 이후',
         src: '덱 7쪽 1Q · 덱 11쪽', seed: sec === '오피스', precheck: sec,
-        memo: sec === '호텔' ? '보조 항목의 「호텔 예상매물 사전검토」를 이 항목으로 통합했습니다(2026-12-22).' : (sec === '오피스' ? PLAN_MEMO.p3 : '물건 상세의 [사전검토 후보]에서 이 섹터로 지정한 물건이 여기로 올라옵니다.') });
+        memo: sec === '호텔' ? '보조 항목의 「호텔 예상매물 사전검토」를 이 항목으로 통합했습니다(2026-12-22). 호텔 전환이 가능한 물건만 물건 상세의 「호텔 전환」으로 지정합니다.' : (sec === '오피스' ? PLAN_MEMO.p3 : '물류 섹터 물건은 아래 「물건분석 사전검토 후보」에 자동으로 올라갑니다(2026-12-24).') });
     });
     /* ⑤ 물류 화주 TFT — ②~④ 뒤 · NBL 진행 상황 연결 */
     push({ id: 'p4', q: '1Q', task: '물류 화주 TFT 출범 · 파일럿 딜 3~5건', owner: '권준오 상무(TFT 총괄)',
@@ -2227,7 +2227,7 @@
       task = task.replace(/\s*\(신한L타워·오투타워\)\s*/, '').replace(/\s*—\s*페블스톤 인천 원창동·켄달스퀘어 2~3건\s*/, ' ').replace(/\s*\(KPMG 협업\)\s*/, '').replace(/\s*—\s*딜로이트 강동남 상무 협업체계\s*/, '');
       var o = { id: p.id, q: p.q, task: task, owner: p.owner, status: p.status, next: p.next,
         block: p.block, src: p.src, last: p.last, memo: PLAN_MEMO[p.id] || '', due: p.q === '1Q' ? '2027-03 말' : (p.q === '상시' ? '상시' : '2027-12 말'), pred: '', main: false };
-      if (p.id === 'p7') { o.precheck = 'DC'; o.memo = '물건 상세의 [사전검토 후보]에서 DC로 지정한 물건이 여기로 올라옵니다.'; }
+      if (p.id === 'p7') { o.precheck = 'DC'; o.memo = '물건 상세의 [사전검토 후보]에서 「데이터센터 전환」으로 지정한 물건이 여기로 올라옵니다.'; }
       if (p.id === 'p8') { o.advisors = true; o.rev = true; o.memo = '자문사 협업 기록(기 만남·예정)과 LP 예상매물 선점 계획을 이 자리에 씁니다. LP 는 아직 만난 곳이 없어 계획으로만 입력합니다.'; }
       if (p.id === 'p9') { o.rev = true; o.closing = true; }
       if (p.id === 'p11') { o.exec = true; o.memo = '예산이 아니라 실행 기록 칸입니다 — 앞 항목들과 연결해 일정을 잡고 무엇을 어떻게 실행했는지 적습니다. 같은 직급·연배 고객·자문사 정기 만남은 주니어 팀원 실행 영역으로 AI 활용도 제고와 연계합니다.'; }
@@ -2242,13 +2242,29 @@
     return ST.planOwners;
   }
   function planOwner(id, dflt) { return (ST.planOwner || {})[id] || dflt || ''; }
-  /* 사전검토 후보 — 물건 상세에서 지정한 섹터(ST.precheck[assetId] = '오피스'|'물류'|'호텔'|'DC') */
+  /* 사전검토 후보 — 2026-12-24 지시: 오피스·물류는 섹터가 같으면 자동으로 그 섹터 후보에 올라갑니다.
+     호텔 전환·데이터센터 전환(ST.precheck[assetId] = '호텔'|'DC')만 물건 상세에서 지정합니다.
+     옛 브라우저에 남은 ST.precheck = '오피스'|'물류' 지정도 그대로 인정합니다. */
+  var PRECHECK_AUTO = { '오피스': 1, '물류': 1 };
+  var PRECHECK_CHIPS = [['호텔', '호텔 전환'], ['DC', '데이터센터 전환']];
+  function precheckName(v) { return v === 'DC' ? '데이터센터 전환' : v === '호텔' ? '호텔 전환' : v; }
+  function precheckAutoOf(p) { return (p && PRECHECK_AUTO[p.sec]) ? p.sec : ''; }
+  function precheckStored(id) {
+    var v = String((ST.precheck || {})[id] || '');
+    if (!v) return '';
+    var p = PROPS.filter(function (x) { return x.id === id; })[0];
+    if (p && precheckAutoOf(p) === v) return '';   /* 섹터 자동과 같은 값은 따로 지정한 것으로 보지 않음 */
+    return v;
+  }
   function precheckList(sec) {
-    var out = [];
+    var out = [], seen = {};
+    if (PRECHECK_AUTO[sec]) {
+      PROPS.forEach(function (p) { if (p.sec === sec) { out.push(p); seen[p.id] = 1; } });
+    }
     Object.keys(ST.precheck || {}).forEach(function (id) {
-      if (String(ST.precheck[id]) !== sec) return;
+      if (seen[id] || String(ST.precheck[id]) !== sec) return;
       var p = PROPS.filter(function (x) { return x.id === id; })[0];
-      if (p) out.push(p);
+      if (p) { out.push(p); seen[id] = 1; }
     });
     return out;
   }
@@ -2309,14 +2325,16 @@
   }
   function precheckBlockHTML(p) {
     var list = precheckList(p.precheck);
-    var h = '<div class="dsec"><h3>물건분석 사전검토 후보 ' + lang(list.length) + '건 <span class="sub2">' + esc(p.precheck) + ' · 물건 상세 [사전검토 후보]와 연동</span></h3>';
-    if (!list.length) h += '<p class="kv-note">아직 지정한 물건이 없습니다. 물건 탭에서 물건 상세를 펼쳐 물건 분석 바로 아래에서 「사전검토 후보」를 누르면 이 목록으로 올라옵니다.</p>';
+    var isAuto = !!PRECHECK_AUTO[p.precheck];
+    var h = '<div class="dsec"><h3>물건분석 사전검토 후보 ' + lang(list.length) + '건 <span class="sub2">' + esc(p.precheck) + (isAuto ? ' 섹터 자동 포함' : ' · 물건 상세 [사전검토 후보]') + '</span></h3>';
+    if (!list.length) h += '<p class="kv-note">' + (isAuto ? '해당 섹터 물건이 없습니다.' : '아직 지정한 물건이 없습니다. 물건 탭에서 물건 상세를 펼쳐 물건 분석 바로 아래에서 「사전검토 후보」를 누르면 이 목록으로 올라옵니다.') + '</p>';
     else h += '<div class="lst">' + list.map(function (x) {
+      var stored = precheckStored(x.id);
       return '<div class="li stripe"><div class="c-nm"><b><a class="lnk" href="#/asset/' + esc(x.id) + '">' + esc(x.name) + '</a></b>' +
-        '<span class="sub">' + esc(x.sec) + ' · ' + esc(x.owner || '') + ' · ' + esc(x.mat || '') + '</span></div>' +
-        '<div class="c-pin"><button class="btn sm" type="button" data-punpre="' + esc(x.id) + '">해제</button></div></div>';
+        '<span class="sub">' + esc(x.sec) + ' · ' + esc(x.owner || '') + ' · ' + esc(x.mat || '') + (stored ? ' · ' + esc(precheckName(stored)) : '') + '</span></div>' +
+        (stored ? '<div class="c-pin"><button class="btn sm" type="button" data-punpre="' + esc(x.id) + '">해제</button></div>' : '') + '</div>';
     }).join('') + '</div>';
-    h += '<div class="tools"><a class="btn sm" href="#/assets">물건 탭에서 지정 →</a><span class="cnt">지정한 물건은 이 브라우저에 남고, 물건 상세에도 표시됩니다.</span></div></div>';
+    h += '<div class="tools"><a class="btn sm" href="#/assets">물건 탭에서 지정 →</a><span class="cnt">' + (isAuto ? '오피스·물류는 섹터가 같으면 자동으로 올라갑니다 · ' : '') + '지정한 물건은 이 브라우저에 남고, 물건 상세에도 표시됩니다.</span></div></div>';
     return h;
   }
   function nblBlockHTML() {
@@ -3834,15 +3852,22 @@
 
     /* 예상매물 사전검토 후보 — 2026-12-23 지시: 분석 탭(개략설계→밸류에이션)의 결과를 보고 고르는 자리로, 탭 블록 바로 뒤에 둔다.
        밸류에이션을 보는 관리자 전용 입력 장치라 관리자 외에는 숨깁니다(2026-12-23). */
-    var pcCur = (ST.precheck || {})[p.id] || '';
+    /* 예상매물 사전검토 후보 — 2026-12-24 지시: 오피스·물류는 섹터가 같으면 자동 후보. 칩은 호텔 전환·데이터센터 전환만. */
+    var pcAuto = precheckAutoOf(p);
+    var pcStored = precheckStored(p.id);
     if (isAdminMode()) {
+      var pcLabs = [];
+      if (pcAuto) pcLabs.push(esc(pcAuto) + '(자동)');
+      if (pcStored) pcLabs.push(esc(precheckName(pcStored)));
       var pcBlock = '<div id="precheck-' + esc(p.id) + '" style="margin-top:8px">' +
-        '<h3 style="margin:0 0 6px;font-size:13px;font-weight:700;color:var(--ink)">예상매물 사전검토 후보 <span class="sub2" style="font-weight:400">밸류에이션 비교를 보고 정합니다 — 2027 사업계획의 섹터 사전검토·지방 DC 수임 항목으로 올라갑니다</span></h3><div class="chips">' +
-        [['오피스', '오피스'], ['물류', '물류'], ['호텔', '호텔'], ['DC', '지방 DC']].map(function (c) {
-          return '<button type="button" class="chip' + (pcCur === c[0] ? ' on' : '') + '" data-precheck="' + esc(p.id) + '|' + esc(c[0]) + '">' + esc(c[1]) + '</button>';
+        '<h3 style="margin:0 0 6px;font-size:13px;font-weight:700;color:var(--ink)">예상매물 사전검토 후보 <span class="sub2" style="font-weight:400">오피스·물류는 섹터가 같으면 자동으로 올라갑니다 — 호텔 전환·데이터센터 전환이 가능할 때만 누르십시오</span></h3><div class="chips">' +
+        PRECHECK_CHIPS.map(function (c) {
+          return '<button type="button" class="chip' + (pcStored === c[0] ? ' on' : '') + '" data-precheck="' + esc(p.id) + '|' + esc(c[0]) + '">' + esc(c[1]) + '</button>';
         }).join('') +
-        (pcCur ? '<button type="button" class="chip x" data-precheck="' + esc(p.id) + '|">해제</button>' : '') +
-        '</div>' + (pcCur ? '<p class="kv-note">현재 <b>' + esc(pcCur === 'DC' ? '지방 DC' : pcCur) + ' 예상매물 사전검토</b> 후보로 지정돼 있습니다 — 2027 사업계획 탭 해당 항목에 표시됩니다.</p>' : '<p class="kv-note">지정하지 않았습니다. 사전검토 대상으로 볼 물건만 고르십시오.</p>') + '</div>';
+        (pcStored ? '<button type="button" class="chip x" data-precheck="' + esc(p.id) + '|">해제</button>' : '') +
+        '</div>' + (pcLabs.length
+          ? '<p class="kv-note">현재 사전검토 후보 — <b>' + pcLabs.join(' · ') + '</b> — 2027 사업계획 탭의 해당 섹터 사전검토 항목에 표시됩니다.</p>'
+          : '<p class="kv-note">오피스·물류는 섹터가 같으면 자동으로 그 섹터 사전검토 후보에 올라갑니다. 호텔 전환·데이터센터 전환이 가능한 물건만 위 칩을 누르십시오.</p>') + '</div>';
       h += '<div class="dsec pcsec">' + pcBlock + '</div>';
     }
 
