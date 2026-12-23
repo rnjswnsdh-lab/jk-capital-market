@@ -985,7 +985,9 @@
     if (!rows.length) return '<div class="nodata">조건에 맞는 물건이 없습니다. 필터를 풀어 보십시오.</div>';
     return '<div class="lst">' + rows.map(function (p) {
       var c = capOf(p), open = isOpen('asset', p.id);
-      return '<div class="liwrap' + (open ? ' open' : '') + '" id="w-asset-' + esc(p.id) + '">' +
+      /* 2026-12-23 — 자문사 선정·거래 완료 물건은 회색톤(클릭·상세는 그대로) */
+      var exg = (window.JKCM_EXIT && window.JKCM_EXIT.grayOf) ? window.JKCM_EXIT.grayOf(p) : null;
+      return '<div class="liwrap' + (open ? ' open' : '') + (exg && exg.tone ? ' exgraywrap exgraywrap-' + exg.tone : '') + '" id="w-asset-' + esc(p.id) + '">' +
         '<div class="li asset" data-kind="asset" data-id="' + esc(p.id) + '">' +
           '<div class="c-sec">' + secTag(p.sec) + '</div>' +
           '<div class="c-nm"><b>' + esc(p.name) + '</b>' +
@@ -997,6 +999,7 @@
             '<span class="k">금액</span>' + (p.value ? num(p.value) + '억' : '미확보') + '</div>' +
           '<div class="c-st">' + (c ? '<span class="badge ' + capClass(c.grade) + '">' + esc(capGrade(c.grade)) + '</span>' : '<span class="badge b-priv">자본구조 미확보</span>') +
             (c && (c.ltv || c.rate) ? '<span class="sub">' + (c.ltv ? 'LTV ' + esc(shortName(c.ltv, 12)) + ' ' : '') + (c.rate ? '금리 ' + esc(shortName(c.rate, 12)) : '') + '</span>' : '') +
+            (exg && exg.tone ? '<span class="exbadge exb-' + exg.tone + '" title="' + esc(exg.note || exg.label) + '">' + esc(exg.label) + '</span>' : '') +
             '<span class="sub">' + esc(p.status || '-') + '</span></div>' +
           '<div class="c-pin">' + pinBtn(p.id) + '<span class="chev">' + (open ? '닫기' : '상세') + '</span></div>' +
         '</div>' +
@@ -1483,6 +1486,8 @@
       ' · 면적 미기재 ' + nf.format(list.filter(function (p) { return p.area == null; }).length) + '건</span></div>';
 
     h += pinBoxHTML(pins, '우선 탭핑 대상');
+    /* 2026-12-23 — 역산 매각가 · 매도인 IRR 우선순위 141건 전체 (cm-exit.js) — 기본 보기 */
+    if (st.sec === 'ALL' && window.JKCM_EXIT) { try { h += window.JKCM_EXIT.rankBlockHTML(PROPS); } catch (e) { /* noop */ } }
     /* 전체 물건에 같은 잣대 — 매입가 기준 수익성 · 밸류애드 순위 (cm-score.js) */
     if (st.sec === 'ALL' && window.JKCM_SCORE) { try { h += window.JKCM_SCORE.rankBlockHTML(PROPS); } catch (e) { /* noop */ } }
     h += '<div class="lsttools">' + propSortSel(st, null) + '<span class="note">행을 누르면 그 자리에서 상세가 펼쳐집니다.</span></div>';
@@ -3809,6 +3814,8 @@
 
     /* 매입가 기준 수익성 · 밸류애드 가능성 카드 (잣대 v1 · cm-score.js) */
     if (window.JKCM_SCORE) { try { h += window.JKCM_SCORE.assetCardHTML(p); } catch (e) { /* noop */ } }
+    /* 2026-12-23 — 역산 매각가 · 매도인 IRR 카드 (하단에 매도인 매입원본 고정 표시) */
+    if (window.JKCM_EXIT) { try { h += window.JKCM_EXIT.assetCardHTML(p); } catch (e) { /* noop */ } }
 
     h += anaHTML(p);
 

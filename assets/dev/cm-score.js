@@ -1366,6 +1366,13 @@
     ownerProps: ownerProps,
     solve: solveOf,
     verdict: verdictOf,
+    /* 2026-12-23 — 역산 매각가 모듈(cm-exit.js)이 같은 가정·시장값을 쓰도록 내부 함수를 엽니다. */
+    marketOf: marketOf,
+    capInfo: capInfoOf,
+    buildInp: buildInp,
+    farOf: farOf,
+    priceOf: priceOf,
+    acqPct: function (p) { return (p && p.sec === '물류') ? ASSUME.acqCostPct.logistics : ASSUME.acqCostPct.office; },
     ownerBlockHTML: ownerBlockHTML,
     assetCardHTML: assetCardHTML,
     rankBlockHTML: rankBlockHTML,

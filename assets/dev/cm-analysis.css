@@ -248,3 +248,48 @@ table.scoret td b{display:block}
 .unreg h5 span{font-weight:400;color:var(--muted);font-size:11px;margin-left:6px}
 @media(max-width:1180px){.scorekpis{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:640px){.scorekpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* ── 역산 매각가 · 매도인 IRR 우선순위 (cm-exit.js · 2026-12-23) ──
+   Core/Core+ CoC·IRR 역산 매각가 + Value-Add(증축·호텔·DC 컨버전) IRR 역산 매각가,
+   매도인 매입원본(부대비용 포함) 대비 IRR 순위 141건 · 자문사 선정·거래 완료 회색톤 */
+.exsum{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:6px 0 8px}
+.exsumc{border:1px solid var(--line2);border-radius:3px;padding:6px 9px;background:#fcfbf8}
+.exsumc b{display:block;font-size:16px;color:var(--ink);font-variant-numeric:tabular-nums}
+.exsumc span{display:block;font-size:10.5px;color:var(--muted);line-height:1.35}
+.exsumc.exgrayc b{color:#7a7f85}
+.exctl{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:4px 0 6px}
+.exhide{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;font-weight:700;color:var(--ink2);cursor:pointer}
+.exlegend{font-size:10.5px;color:var(--muted)}
+.exitwrap{max-height:76vh}
+table.exitt{min-width:1180px}
+table.exitt td.exprice{min-width:152px}
+table.exitt td.exstrategy{white-space:nowrap}
+table.exitt td.exirr{min-width:92px}
+table.exitt td.exst{min-width:112px}
+table.exitt td.exname{min-width:168px}
+.exmut{display:block;color:var(--faint);font-size:11.3px;font-weight:600;white-space:normal}
+.exbadge{display:inline-block;border-radius:2px;padding:1px 5px;font-size:10px;font-weight:700;white-space:nowrap;border:1px solid transparent;margin:0 0 2px;line-height:1.4}
+.exb-adv{background:#eef0f2;color:#5d646b;border-color:#d8dde1}
+.exb-done{background:#e4e6e8;color:#4a5158;border-color:#c9ced3}
+/* 회색톤 — 자문사 선정 · 거래 완료 (클릭·상세는 그대로) */
+tr.exgray{filter:grayscale(1);opacity:.55}
+tr.exgray:hover{opacity:.82}
+.exgraywrap > .li{filter:grayscale(1);opacity:.58}
+.exgraywrap > .li:hover{opacity:.86}
+.exgraywrap > .detail{filter:none;opacity:1}
+.exhidegray tr.exgray{display:none}
+.exassume{margin-top:8px}
+.exassume>summary{cursor:pointer;font-size:12px;font-weight:700;color:var(--ink2);padding:4px 0}
+.exassumeb{border:1px solid var(--line2);border-radius:3px;background:#fcfbf8;padding:6px 10px 10px}
+.exbottom{margin-top:10px;border-top:1px dashed var(--line2);padding-top:8px;font-size:12px;color:var(--ink2);line-height:1.55}
+.exbottom .exbl{display:inline-block;font-size:10.5px;font-weight:700;color:var(--muted);margin-right:6px}
+.exbottom b{font-size:14px;color:var(--ink)}
+.exitcard{margin:10px 0 0;border:1px solid var(--line2);border-radius:3px;padding:10px 12px;background:#fcfbf8}
+.exitcard h3{margin:0 0 8px;font-size:13px}
+.exitcard h3 .sub2{font-weight:400;color:var(--muted);font-size:11.5px;margin-left:6px}
+.exgraycard h3{color:#6d7379}
+.exitstrat{margin-top:8px;max-height:none}
+table.exstratt td{font-size:11.5px}
+table.exstratt tr.exno th,table.exstratt tr.exna th{color:var(--muted);font-weight:600}
+table.exstratt tr.exok th{color:var(--ink)}
+@media(max-width:900px){.exsum{grid-template-columns:repeat(2,minmax(0,1fr))}}

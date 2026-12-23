@@ -2022,7 +2022,7 @@
   }
 
   /* 노드 테스트용 코어 노출 */
-  window.NAI_VAL_CORE = { calc: calc, derive: derive, irr: irr, PRESETS: PRESETS, devCalc: devCalc, isDev: isDev, VA_PROFILE: VA_PROFILE };
+  window.NAI_VAL_CORE = { calc: calc, derive: derive, irr: irr, PRESETS: PRESETS, devCalc: devCalc, isDev: isDev, VA_PROFILE: VA_PROFILE, VA_STRAT: VA_STRAT };
   window.NAI_VAL = {
     show: show,
     openForAsset: openForAsset,
