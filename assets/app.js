@@ -3957,7 +3957,7 @@
       return '<div class="capchip"><span>' + esc(r[0]) + '</span><b>' + esc(r[1]) + '</b></div>';
     }).join('') + '</div>' +
       '<p class="kv-val">' + esc(c.txt || '') + '</p>' +
-      '<p class="kv-note">등급 <span class="badge ' + capClass(c.grade) + '">' + esc(capGrade(c.grade)) + '</span>' + (c.src ? ' · 출처 ' + esc(c.src) : '') + '</p>';
+      '<p class="kv-note">' + ((c.ltv || c.rate) ? '기록입니다 — 밸류에이션·역산·순위 계산에는 <b>LTV 60% · 금리 5.7% 일괄 가정</b>을 씁니다(전 물건 · 자본구조 기록 금리·LTV 승계 안 함, 2026-12-24). ' : '') + '등급 <span class="badge ' + capClass(c.grade) + '">' + esc(capGrade(c.grade)) + '</span>' + (c.src ? ' · 출처 ' + esc(c.src) : '') + '</p>';
   }
   function analysisHTML(p, a) {
     var h = '';

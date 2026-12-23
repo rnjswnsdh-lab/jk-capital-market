@@ -54,7 +54,10 @@
     exitCostPct: 0.5,         /* 매각 부대비용 0.5% */
     acqCostPct: { office: 6.4, logistics: 4.6 },   /* 취득세·부대비 — 사이트 밸류에이션 관행 */
     ltvDefault: 60,
-    rateDefault: { office: 4.6, logistics: 5.0 },
+    /* 2026-12-24 지시(07:25~07:27) — 금리 가정 5.7% · LTV 60% 일괄 가정으로 통일.
+       자본구조 기록의 금리·LTV(33건)는 승계하지 않습니다(예전 인수 당시 금리는 지금 차환 금리를
+       대표하지 못함). 종전: 오피스 4.6% · 물류 5.0%, LTV는 기록값 우선. */
+    rateDefault: { office: 5.7, logistics: 5.7 },
     weights: { profit: 40, va: 25, progress: 20, cap: 15 }
   };
   var ASSUME_TXT = '오피스·물류 가정 상수(' + VER + '): 임대면적 100% · 관리비 별도 수령 가정(순 OPEX 오피스 5%·물류 10%) · 임대료 상승 2%/년 · 보유 3년 · ' +
@@ -64,7 +67,7 @@
     '물류 임대료·공실·Cap = CM DA1 2026 2Q · Rsquare 물류 25.4Q · 2026 3Q Cap · ' +
     '임대면적 = props.area(연면적) × 100%(계약면적≈연면적 — 종로플레이스 13,835평 확인, 70% 환산은 참고 토글) · ' +
     '순 OPEX 근거 = 종로플레이스 2025 OPEX 38.7억 vs 관리비수익 70.5억(순 −22.8%) · 한화리츠 −3.0% · 신한알파리츠 −1.9% · SK리츠 +4.3% / ESR켄달스퀘어 2기 6.2%·12.0% · 롯데리츠 4.5% · 코람코라이프 7.0% · 안성죽산 11.4% · 김포 KMTC 11.2% · 한라신선 3.9% → 렌트프리 미반영 보정 포함 오피스 5%·물류 10% · ' +
-    'LTV·금리 = 자본구조 기록(없으면 LTV 60% · 금리 오피스 4.6%/물류 5.0%) · ' +
+    'LTV·금리 = LTV 60% · 금리 5.7% 일괄 가정(전 물건 · 자본구조 기록 승계 안 함) · ' +
     'NOI = 임대면적 × 명목임대료 × (1−공실) × (1−순 OPEX) · 렌트롤·실적 자료가 확인된 물건은 렌트롤 Effective 임대료(임대면적 기준)·현행 공실로 대체, 그 외는 시장 임대료 가정(실적 미확인)';
 
   /* 요구수익률 — valuation.js 의 VA_PROFILE 을 그대로 읽습니다(사내 기준, 2026-12-23 대표 확정). */
@@ -596,11 +599,13 @@
       else if (!window.NAI_VAL_CORE || !window.NAI_VAL_CORE.calc) res.reason = '밸류에이션 엔진 미로드';
       else {
         var secKey = p.sec === '물류' ? 'logistics' : 'office';
-        var ltv = res.cap.ltv != null ? res.cap.ltv : ASSUME.ltvDefault;
-        var rate = res.cap.rate != null ? res.cap.rate : ASSUME.rateDefault[secKey];
+        /* 2026-12-24 지시 — 금리 5.7% · LTV 60% 일괄 가정. res.cap(자본구조 기록)은 정보로만 남깁니다. */
+        var ltv = ASSUME.ltvDefault;
+        var rate = ASSUME.rateDefault[secKey];
         res.ltv = ltv; res.rate = rate;
-        res.ltvAssumed = res.cap.ltv == null;
-        res.rateAssumed = res.cap.rate == null;
+        res.ltvAssumed = true;
+        res.rateAssumed = true;
+        res.finRecord = res.cap;
         res.acqPct = secKey === 'logistics' ? ASSUME.acqCostPct.logistics : ASSUME.acqCostPct.office;
         var inp = buildInp(p, res.price.v, mk, ltv, rate);
         var r = coreCalc(inp);
@@ -1038,7 +1043,7 @@
     }
     h += '<p class="kv-note">판단 — ' + esc(verdictOf(c, adm)) +
       (adm ? (' · 점수 ' + n1(s.total) + '점 (수익성 ' + n1(s.profit) + ' · 밸류애드 ' + n1(s.va) + ' · 진행도 ' + n1(s.progress) + ' · 자본구조 ' + s.cap + ')' +
-        (c.ltvAssumed || c.rateAssumed ? ' · LTV·금리 일부 가정(' + (c.ltvAssumed ? 'LTV ' + n1(c.ltv) + '%' : '') + (c.rateAssumed ? (c.ltvAssumed ? ', ' : '') + '금리 ' + n2(c.rate) + '%' : '') + ')' : '')) : '') + '</p>';
+        (c.ltvAssumed || c.rateAssumed ? ' · LTV ' + n1(c.ltv) + '% · 금리 ' + n2(c.rate) + '% 일괄 가정(전 물건 · 자본구조 기록 승계 안 함)' : '')) : '') + '</p>';
     if (adm) {
       if (c.hotel && c.entrySrc) h += '<p class="kv-note">산정 근거 — 호텔 entry cap 지표 · ' + esc(c.entrySrc) + '</p>';
       else if (c.mk && c.mk.rentBasis) {

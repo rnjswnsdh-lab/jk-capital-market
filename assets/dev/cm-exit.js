@@ -641,11 +641,9 @@
 
   /* ─────────────── 계산 공통 ─────────────── */
   function capParams(p) {
-    var sc = SC();
-    var ci = sc && sc.capInfo ? sc.capInfo(p) : { ltv: null, rate: null };
-    var ltv = ci.ltv != null ? Number(ci.ltv) : 60;
-    var rate = ci.rate != null ? Number(ci.rate) : (p.sec === '물류' ? 5.0 : 4.6);
-    return { ltv: ltv, rate: rate, ltvAssumed: ci.ltv == null, rateAssumed: ci.rate == null };
+    /* 2026-12-24 지시 — LTV 60% · 금리 5.7% 일괄 가정(전 물건 · 자본구조 기록 승계 안 함).
+       자본구조 기록(sc.capInfo)은 카드에 기록 텍스트로만 남기고 계산에는 쓰지 않습니다. */
+    return { ltv: 60, rate: 5.7, ltvAssumed: true, rateAssumed: true };
   }
   function calcAt(p, x, mk, ltv, rate, over) {
     var sc = SC(), V = VC();
@@ -1115,7 +1113,7 @@
       '<p class="ananote"><b>Core/Core+</b> — 사내 요구수익률 프로필(VA_PROFILE · 코어 앤 코어플러스): 레버드 IRR ' + n1(prof.coreIrr) + '% · 평균 CoC ' + n1(prof.coreCoc) + '%. ' +
       '입력: 시장 임대료·공실·Exit Cap은 잣대 v2와 같음(오피스 RSquare 2026 Q3 권역×규모 명목임대료·공실 · BBD Cap 대용치 4.2% / 물류 CM DA1 2026 2Q · 3Q Cap), ' +
       '임대면적 = props.area(연면적) × 100%(계약면적≈연면적 — 종로플레이스 13,835평 확인, 70% 환산은 참고 토글), 임대면적 100% · 관리비 별도 수령 가정(순 OPEX 오피스 5%·물류 10% — 실측 보정, 잣대 v2 가정 상수 참조), 임대료 상승 2%/년, 보유 3년, 매각 부대비용 0.5%, 취득 부대비용 6.4%(오피스)/4.6%(물류), ' +
-      'LTV·금리 = 자본구조 기록(없으면 LTV 60% · 오피스 4.6%/물류 5.0% 가정). IRR 기준(레버드 IRR ' + n1(prof.coreIrr) + '%)과 CoC 기준(평균 CoC ' + n1(prof.coreCoc) + '%)을 각각 역산해 <b>작은 값(보수적)</b>을 씁니다.</p>' +
+      'LTV·금리 = LTV 60% · 금리 5.7% 일괄 가정(전 물건 · 자본구조 기록 승계 안 함 — 기록 금리·LTV는 자본구조 카드의 기록으로만 남김). IRR 기준(레버드 IRR ' + n1(prof.coreIrr) + '%)과 CoC 기준(평균 CoC ' + n1(prof.coreCoc) + '%)을 각각 역산해 <b>작은 값(보수적)</b>을 씁니다.</p>' +
       '<p class="ananote"><b>Value-Add</b> — 밸류애드 IRR ' + n1(prof.vaIrr) + '% · 전략 가정은 valuation.js 밸류애드 전략(VA_STRAT) 기본값 그대로: ' +
       '① 증축 = 임대료 +12% · 공실 −1%p · CapEx 700만원/평 · Exit Cap −0.2%p · 성장 2.3% ' +
       '② 호텔 컨버전 = 임대료 +45% · 공실 0 · CapEx 500만원/평 · Exit Cap +0.8%p · 성장 4% ' +
