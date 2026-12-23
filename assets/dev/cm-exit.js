@@ -568,14 +568,38 @@
     'off-031': { label: '시장 비교(시장 임대료 가정 — 실적 렌트롤 미확인)' }
   };
   function vzOf(id) { return VA_ZONING_VERIFIED[String(id)] || null; }
+  /* 2026-12-24 지시 — 조사본(JKCM_FAR.gosiStatus)이 있는 물건은 상태를 제대로 씁니다.
+     지구단위계획구역 해당 없음 = '지구단위 미해당 · 조례 적용'(고시 미확인 아님)
+     구역은 있고 결정고시가 없음 = '고시 미확보' · 고시 있음 = '고시 확인' · 조사본 없음 = '지구단위 미조회' */
+  function farItemOf(id) { var F = window.JKCM_FAR || {}; return ((F.items || {})[String(id)]) || null; }
+  function farUnresOf(id) { var F = window.JKCM_FAR || {}; return ((F.unresolved || {})[String(id)]) || null; }
+  function farBadge(id) {
+    var it = farItemOf(id);
+    if (it) {
+      var gs = String(it.gosiStatus || '');
+      var av = (Number(it.allowed) > 0) ? Number(it.allowed) : (Number(it.officeFar) > 0 ? Number(it.officeFar) : null);
+      var farTxt = av ? '허용 ' + n1(av) + '%' : '';
+      if (/비해당/.test(gs)) return { cls: 'exvz-na', txt: '지구단위 미해당 · 조례 적용', title: '지구단위계획구역·정비구역 해당 없음(토지이음 2026-12-24 확인) — 용도지역 조례 용적률 적용' + (farTxt ? ' · ' + farTxt : '') };
+      if (/미확보/.test(gs)) return { cls: 'exvz-no', txt: '고시 미확보 · 조례 적용', title: '구역 해당은 확인, 결정고시 허용 용적률은 미확보 — ' + (it.gosiNote || '') + (farTxt ? ' · ' + farTxt : '') };
+      if (/고시 확인/.test(gs)) return { cls: 'exvz-ok', txt: '고시 확인', title: '지구단위계획·정비계획 고시 확인 — ' + (it.gosiNo || '') + (it.gosiNote ? ' · ' + it.gosiNote : '') + (farTxt ? ' · ' + farTxt : '') };
+      return { cls: 'exvz-no', txt: gs || '미확인', title: it.gosiNote || '' };
+    }
+    var un = farUnresOf(id);
+    if (un) return { cls: 'exvz-no', txt: '지구단위 미조회', title: un.note || un.where || '토지이음 조회 불가' };
+    return null;
+  }
   function vzFarTxt(vz) {
     if (!vz || !vz.far) return '';
     var f = vz.far;
     var s = '현황 ' + (f.cur != null ? n1(f.cur) + '%' : '미확인') + ' / 허용 ' + (f.allowed != null ? n1(f.allowed) + '%' : '미확인');
     return s;
   }
-  function vzBadgeHTML(vz, small) {
-    if (!vz) return '<span class="exvz exvz-no" title="지구단위계획·허용용도 고시 미확인 — 기존 일괄 가정(조례·용도지역)으로 산출">고시 미확인(일괄 가정)</span>';
+  function vzBadgeHTML(vz, small, id) {
+    if (!vz) {
+      var fb = (id != null) ? farBadge(id) : null;
+      if (fb) return '<span class="exvz ' + fb.cls + '" title="' + esc(fb.title) + '">' + esc(fb.txt) + '</span>';
+      return '<span class="exvz exvz-no" title="용도지역·지구단위 조사본 없음 — 토지이음 조회 전">지구단위 미조회</span>';
+    }
     var s = vz.lodging ? vz.lodging.s : '미확인';
     var cls = (vz.expand === '가능' || s === '허용' || s === '조건부') ? 'exvz exvz-ok' : 'exvz exvz-yes';
     var t = '지구단위계획 고시 검증(2026-12-24) — ' + (vz.district || '구역 미확인') + (vz.gosi && vz.gosi !== '—' ? ' · ' + vz.gosi : '') + ' · 숙박 ' + s + ' · DC ' + (vz.dc ? vz.dc.s : '미확인') + ' · ' + vzFarTxt(vz) + ' · 증축 ' + vz.expand;
@@ -893,6 +917,7 @@
     }
     r.core = coreOf(p);
     r.va = { exp: vaExp(p, prof), hotel: vaHotel(p, prof), dc: vaDc(p, prof) };
+    ['exp', 'hotel', 'dc'].forEach(function (k) { r.va[k].id = p.id; });
     var cands = [];
     if (r.core.price != null) cands.push({ key: 'core', label: 'Core/Core+', price: r.core.price });
     ['exp', 'hotel', 'dc'].forEach(function (k) {
@@ -1039,7 +1064,7 @@
       if (o.price != null && !o.cond && (best == null || o.price > best)) { best = o.price; bk = k; }
     });
     var cb = condBestOf(r);
-    var vzb = vzBadgeHTML(vzOf(r.id), true);
+    var vzb = vzBadgeHTML(vzOf(r.id), true, r.id);
     if (!adm) {
       if (best == null) return '<td class="num"><span class="exmut">—</span>' + (cb ? '<span class="scoremut excondtxt">조건부·참고 ' + esc(cb.label) + ' ' + comma(cb.price) + '억</span>' : '') + vzb + '</td>';
       return '<td class="num exprice"><b>' + comma(best) + '억</b><span class="scoremut">' + esc(r.va[bk].label) + '</span>' + (cb ? '<span class="scoremut excondtxt">조건부·참고 ' + esc(cb.label) + ' ' + comma(cb.price) + '억</span>' : '') + vzb + '</td>';
@@ -1107,7 +1132,7 @@
       '<b>매입가 옆에는 매입 시점을 병기</b>했고, 시점이 확인되지 않으면 ‘매입시점 미확인’으로 둡니다. ' +
       '<b>지분 일부 매각(예: 카카오 판교아지트 — 지분 49.9% 매각 4,800억)</b>은 건물 전체 거래가 아니므로 전체 환산값(추산)으로 계산하고 ⚠ 경고를 붙였습니다. ' +
       '매입시점이 없어 IRR 산출이 안 되는 물건은 뒤로(시점 미확인), 매입원본이 없는 물건은 맨 뒤(원본 미확인)로 보냈습니다. ' +
-      '<b>지구단위계획 고시 검증</b> — 매도인 IRR 상위 오피스 20건은 2026-12-24 실제 지구단위계획·정비구역 고시, 숙박/데이터센터 허용 여부, 건축물대장 용적률(현황 vs 허용)을 확인해 반영(<b>🏛️ 고시 검증</b> 배지 · 상세 카드에 근거 표). 검증 결과 숙박 불허는 호텔 컨버전 비적합, <b>숙박 조건부·미확인은 조건부·참고(적용 매각가·순위 제외)</b>, 용적률 포화는 증축 비적합으로 반영했고, 확인되지 않은 항목·나머지 121건은 <b>고시 미확인(일괄 가정)</b>으로 표시했습니다. INNO88(off-061)의 케펠자산운용 CF 모델(2026-06-10)과 제안서·IM 원문 E.NOC 3종(312,147·303,106·319,762원)·렌트롤 실적, 제안서 vFFF(2025.10)·다온(idab) 2025.06 외부 가치추정은 상세 카드·밸류에이션 탭에 참고로 분리 병기했습니다.</p>' +
+      '<b>지구단위계획 고시 검증</b> — 매도인 IRR 상위 오피스 20건은 2026-12-24 실제 지구단위계획·정비구역 고시, 숙박/데이터센터 허용 여부, 건축물대장 용적률(현황 vs 허용)을 확인해 반영(<b>🏛️ 고시 검증</b> 배지 · 상세 카드에 근거 표). 검증 결과 숙박 불허는 호텔 컨버전 비적합, <b>숙박 조건부·미확인은 조건부·참고(적용 매각가·순위 제외)</b>, 용적률 포화는 증축 비적합으로 반영했고, 20건 밖은 토지이음 조사본(JKCM_FAR) 상태에 따라 <b>고시 확인</b>·<b>고시 미확보 · 조례 적용</b>·<b>지구단위 미해당 · 조례 적용</b>·<b>지구단위 미조회</b>로 구분해 표시합니다. INNO88(off-061)의 케펠자산운용 CF 모델(2026-06-10)과 제안서·IM 원문 E.NOC 3종(312,147·303,106·319,762원)·렌트롤 실적, 제안서 vFFF(2025.10)·다온(idab) 2025.06 외부 가치추정은 상세 카드·밸류에이션 탭에 참고로 분리 병기했습니다.</p>' +
       (adm ? ('<details class="exassume"><summary>가정 · 산식 자세히 (공통 상수 · Value-Add 전략 가정)</summary>' +
       '<div class="exassumeb">' +
       '<p class="ananote"><b>Core/Core+</b> — 사내 요구수익률 프로필(VA_PROFILE · 코어 앤 코어플러스): 레버드 IRR ' + n1(prof.coreIrr) + '% · 평균 CoC ' + n1(prof.coreCoc) + '%. ' +
@@ -1121,7 +1146,7 @@
       '보유 5년 · CapEx = 연면적 × 단가 · 적용 조건: 증축은 허용 용적률 여유(현황 ÷ 허용)가 5%p 이상이고, 호텔 컨버전은 용도지역이 관광숙박을 허용(서울 조례 §51②1호)하며, 데이터센터 컨버전은 전력(MW) 근거가 있을 때만 산출했습니다. ' +
       '그 밖에는 <b>비적합</b>(여유 용적률 없음·용도지역 불허·이미 해당 용도) 또는 <b>검토 불가</b>(근거 미확인)로 사유를 그대로 보입니다.</p>' +
       '<p class="ananote"><b>지구단위계획 고시 검증(2026-12-24)</b> — 상위 오피스 20건(VA_ZONING_VERIFIED)은 물건별 지구단위계획구역·고시번호, 용도지역, 숙박시설·데이터센터 허용 여부, 건축물대장 용적률(현황)과 허용·상한 용적률을 고시·공공자료로 확인한 값입니다. ' +
-      '숙박이 허용이면 전략을 유지하고, <b>조건부·미확인은 가격을 조건부·참고로만 표시하고 적용 매각가·순위에서 제외</b>하며, 불허·용적률 포화(여유 5%p 미만 포함)는 해당 전략을 <b>비적합</b>으로 바꿉니다. 확인되지 않은 항목과 20건 외 121건은 추정하지 않고 <b>고시 미확인(일괄 가정)</b>으로 표시합니다.</p>' +
+      '숙박이 허용이면 전략을 유지하고, <b>조건부·미확인은 가격을 조건부·참고로만 표시하고 적용 매각가·순위에서 제외</b>하며, 불허·용적률 포화(여유 5%p 미만 포함)는 해당 전략을 <b>비적합</b>으로 바꿉니다. 20건 밖은 추정하지 않고 토지이음 조사본(JKCM_FAR) 상태 그대로 — <b>고시 확인</b>·<b>고시 미확보 · 조례 적용</b>·<b>지구단위 미해당 · 조례 적용</b>·<b>지구단위 미조회</b> — 로 구분해 표시합니다. 지구단위계획구역 해당이 없는 물건은 고시 미확인이 아니라 <b>지구단위 미해당</b>입니다.</p>' +
       '<p class="ananote"><b>호텔(섹터)</b> — 임대·OPEX 모델이 없어 entry cap 지표가 확인되는 건(나인트리 호텔 동대문 7.0% · 신라스테이 천안 6.05%)만 entry cap → Core ' + n1(prof.coreIrr) + '% 기준으로 역산했습니다. ' +
       '골프·데이터센터는 역산 매각가 모델이 없어 산출 제외입니다.</p>' +
       '</div></details>') : '') +
@@ -1135,14 +1160,28 @@
     var cls = o.status === 'ok' ? (o.cond ? 'excond' : 'exok') : (o.status === 'no' ? 'exno' : 'exna');
     var val = o.price != null ? ('<b>' + comma(o.price) + '억</b>' + (o.cond ? ' <span class="excondtag">조건부·참고 · 적용 제외</span>' : '')) : ('<span class="exmut">' + esc(statusWord(o.status)) + '</span>');
     var why = adm ? (o.status === 'ok' ? ((o.cond ? '⚠ ' + (o.condNote || '조건부') + ' — 적용 매각가·순위 제외 · ' : '') + (o.note || '')) : (o.reason || '')) : (o.status === 'ok' && !o.cond ? '' : (o.cond ? '조건부·참고 · 적용 매각가·순위 제외' : statusWord(o.status)));
-    var badge = vzBadgeHTML(o.vz, true);
+    var badge = vzBadgeHTML(o.vz, true, o.id);
     return '<tr class="' + cls + '"><th>' + esc(o.label) + '</th><td class="num">' + val + '</td><td>' + esc(why) + ' ' + badge + '</td></tr>';
   }
   function vzCardHTML(p) {
     var vz = vzOf(p.id);
     if (!vz) {
-      return '<div class="exvzbox exvzbox-no"><b>🏛️ 지구단위계획 고시 검증</b> ' + vzBadgeHTML(null, false) +
-        '<p class="kv-note">매도인 IRR 상위 오피스 20건(2026-12-24 검증 대상) 밖입니다 — 지구단위계획·숙박/DC 허용 여부·건축물대장 용적률을 개별 고시로 확인하지 않았고, 기존 일괄 가정(용도지역 조례 §51②1호·허용 용적률 조사본)으로 산출했습니다.</p></div>';
+      var fi = farItemOf(p.id), fu = farUnresOf(p.id);
+      var b2 = vzBadgeHTML(null, false, p.id);
+      var kv;
+      if (fi) {
+        var av2 = (Number(fi.allowed) > 0) ? Number(fi.allowed) : (Number(fi.officeFar) > 0 ? Number(fi.officeFar) : null);
+        kv = '용도지역 ' + esc(fi.zone || '') + ' · ' + esc(fi.gosiStatus || '') + (fi.gosiNo ? ' · ' + esc(fi.gosiNo) : '') +
+          (fi.gosiNote ? '<br>' + esc(fi.gosiNote) : '') +
+          (av2 ? '<br>허용 용적률 ' + n1(av2) + '%' + (Number(fi.allowedBase) > 0 ? ' (조례 ' + n1(Number(fi.allowedBase)) + '%)' : '') + ' · ' + esc(fi.src || '토지이음') : '');
+      } else if (fu) {
+        kv = esc(fu.note || fu.where || '토지이음 조회 불가');
+      } else {
+        kv = '토지이음 조사본이 아직 없는 물건입니다(용도지역·용적률 미조회).';
+      }
+      return '<div class="exvzbox' + (fi && /고시 확인/.test(String(fi.gosiStatus || '')) ? '' : ' exvzbox-no') + '"><b>🏛️ 지구단위계획·고시</b> ' + b2 +
+        '<p class="kv-note">' + kv + '</p>' +
+        '<p class="kv-note">숙박/데이터센터 허용 여부·증축 여유는 매도인 IRR 상위 오피스 20건만 개별 고시로 검증했습니다 — 이 물건은 용도지역 조례·조사본 허용 용적률로 산출했습니다.</p></div>';
     }
     var lod = vz.lodging || {}, dc = vz.dc || {};
     function sw(s) { return s || '미확인'; }

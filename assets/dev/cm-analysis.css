@@ -298,6 +298,7 @@ table.exstratt tr.exok th{color:var(--ink)}
 .exvz-ok{background:#e8f1e6;color:#2f6b33;border-color:#c5dcc2}
 .exvz-yes{background:#f6efe0;color:#7a5a1c;border-color:#e3d2ad}
 .exvz-no{background:#f1f2f4;color:#6a7077;border-color:#d9dde1}
+.exvz-na{background:#eaf1f8;color:#2b547e;border-color:#c6d6e6}
 .exvzbox{margin-top:10px;border:1px solid var(--line2);border-radius:3px;padding:8px 10px;background:#f7f9f5;font-size:11.5px;color:var(--ink2)}
 .exvzbox-no{background:#fafafa}
 .exvzbox>b{font-size:12px;color:var(--ink)}
