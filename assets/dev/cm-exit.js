@@ -330,6 +330,7 @@
     if (fc.allowed == null) { o.status = 'na'; o.reason = '검토 불가 — 허용 용적률 미확인'; return o; }
     if (fc.cur == null) { o.status = 'na'; o.reason = '검토 불가 — 현황 용적률·대지면적 미확인(허용 ' + n1(fc.allowed) + '%)'; return o; }
     if (fc.head <= 0) { o.status = 'no'; o.reason = '비적합 — 여유 용적률 없음(현황 ' + n1(fc.cur) + '% / 허용 ' + n1(fc.allowed) + '%)'; return o; }
+    if (fc.head < 5) { o.status = 'no'; o.reason = '비적합 — 여유 용적률 미미(' + pctp(fc.head) + ', 현황 ' + n1(fc.cur) + '% / 허용 ' + n1(fc.allowed) + '%)'; return o; }
     var sc = SC(), mk = sc && sc.marketOf ? sc.marketOf(p) : null;
     if (!mk || mk.blocked || !(Number(p.area) > 0)) { o.status = 'na'; o.reason = '검토 불가 — 시장 임대료·면적 근거 없음'; return o; }
     var st = vaStrat('증축');
@@ -614,7 +615,7 @@
       '① 증축 = 임대료 +12% · 공실 −1%p · CapEx 700만원/평 · Exit Cap −0.2%p · 성장 2.3% ' +
       '② 호텔 컨버전 = 임대료 +45% · 공실 0 · CapEx 500만원/평 · Exit Cap +0.8%p · 성장 4% ' +
       '③ 데이터센터 컨버전 = 임대료 +150% · 공실 0 · CapEx 600만원/평(물류 650) · Exit Cap +0.5%p · 성장 3.5%. ' +
-      '보유 5년 · CapEx = 연면적 × 단가 · 적용 조건: 증축은 허용 용적률 여유(현황 ÷ 허용)가 있고, 호텔 컨버전은 용도지역이 관광숙박을 허용(서울 조례 §51②1호)하며, 데이터센터 컨버전은 전력(MW) 근거가 있을 때만 산출했습니다. ' +
+      '보유 5년 · CapEx = 연면적 × 단가 · 적용 조건: 증축은 허용 용적률 여유(현황 ÷ 허용)가 5%p 이상이고, 호텔 컨버전은 용도지역이 관광숙박을 허용(서울 조례 §51②1호)하며, 데이터센터 컨버전은 전력(MW) 근거가 있을 때만 산출했습니다. ' +
       '그 밖에는 <b>비적합</b>(여유 용적률 없음·용도지역 불허·이미 해당 용도) 또는 <b>검토 불가</b>(근거 미확인)로 사유를 그대로 보입니다.</p>' +
       '<p class="ananote"><b>호텔(섹터)</b> — 임대·OPEX 모델이 없어 entry cap 지표가 확인되는 건(나인트리 호텔 동대문 7.0% · 신라스테이 천안 6.05%)만 entry cap → Core ' + n1(prof.coreIrr) + '% 기준으로 역산했습니다. ' +
       '골프·데이터센터는 역산 매각가 모델이 없어 산출 제외입니다.</p>' +
