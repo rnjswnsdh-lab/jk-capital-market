@@ -46,7 +46,9 @@
 
   /* ─────────────── 가정 상수 (화면 표시용 문자열 포함) ─────────────── */
   var ASSUME = {
-    opexRatio: 0.25,          /* 관리비·운영비 = 유효임대수입의 25% (NOI = 75%) */
+    /* 2026-12-23 정상화 — 관리비 별도 수령 가정: 순 OPEX(= OPEX − 관리비 수익) = 유효임대수입 × 비율.
+       오피스 5% · 물류 10% (실측 보정: OWNERS.md 20261223z 참조 — 종로플레이스 2025 OPEX 38.68억 vs 관리비수익 70.47억 등). */
+    opexRatio: { office: 0.05, logistics: 0.10 },   /* 이전: 0.25 일괄 차감(관리비 수입 0) → 이중 할인 */
     rentGrowthPct: 2.0,       /* 임대료·운영비 상승 2.0%/년 */
     holdYears: 3,             /* 보유 3년 */
     exitCostPct: 0.5,         /* 매각 부대비용 0.5% */
@@ -55,14 +57,15 @@
     rateDefault: { office: 4.6, logistics: 5.0 },
     weights: { profit: 40, va: 25, progress: 20, cap: 15 }
   };
-  var ASSUME_TXT = '오피스·물류 가정 상수(' + VER + '): 관리비·운영비 25% · 임대료 상승 2%/년 · 보유 3년 · ' +
+  var ASSUME_TXT = '오피스·물류 가정 상수(' + VER + '): 임대면적 100% · 관리비 별도 수령 가정(순 OPEX 오피스 5%·물류 10%) · 임대료 상승 2%/년 · 보유 3년 · ' +
     '취득 부대비 6.4%(오피스)/4.6%(물류) · 매각 부대비 0.5% · ' +
-    '오피스 임대료·공실 = RSquare 2026 Q3 권역×5규모 명목임대료(원/평·월, 임대면적 평)·공실률(T3) · ' +
+    '오피스 임대료·공실 = RSquare 2026 Q3 권역×5규모 명목임대료(원/평·월, 계약면적 평)·공실률(T3) · ' +
     'Exit Cap = 2026 Q3 권역 Cap( BBD는 젠스타 서울 4.2% — BBD 대용치(젠스타 서울 2026 Q3)) · ' +
     '물류 임대료·공실·Cap = CM DA1 2026 2Q · Rsquare 물류 25.4Q · 2026 3Q Cap · ' +
-    '임대면적 = props.area(연면적) × 70% 환산(기본, 토글 100%) · ' +
+    '임대면적 = props.area(연면적) × 100%(계약면적≈연면적 — 종로플레이스 13,835평 확인, 70% 환산은 참고 토글) · ' +
+    '순 OPEX 근거 = 종로플레이스 2025 OPEX 38.7억 vs 관리비수익 70.5억(순 −22.8%) · 한화리츠 −3.0% · 신한알파리츠 −1.9% · SK리츠 +4.3% / ESR켄달스퀘어 2기 6.2%·12.0% · 롯데리츠 4.5% · 코람코라이프 7.0% · 안성죽산 11.4% · 김포 KMTC 11.2% · 한라신선 3.9% → 렌트프리 미반영 보정 포함 오피스 5%·물류 10% · ' +
     'LTV·금리 = 자본구조 기록(없으면 LTV 60% · 금리 오피스 4.6%/물류 5.0%) · ' +
-    'NOI = 임대면적 × 명목임대료 × (1−공실) × 75%';
+    'NOI = 임대면적 × 명목임대료 × (1−공실) × (1−순 OPEX)';
 
   /* 요구수익률 — valuation.js 의 VA_PROFILE 을 그대로 읽습니다(사내 기준, 2026-12-23 대표 확정). */
   function reqProfiles() {
@@ -319,10 +322,11 @@
      매입가만 바꿔 NAI_VAL_CORE.calc 를 다시 호출합니다 — Entry Cap · Levered IRR ·
      수익성 점수 · 판정 · 역산 매수가 대비 갭이 즉시 다시 계산됩니다.
      역산 매수가(핵심 요구수익률)는 매입가와 무관한 값이라 기준 계산 결과를 그대로 씁니다. */
-  var SIM = { bulkPct: 0, per: {}, resort: false, areaPct: 70 };
+  var SIM = { bulkPct: 0, per: {}, resort: false, areaPct: 100 };
   var SIMCACHE = {};
-  /* 임대면적 환산 — props.area(연면적 기반 혼재) × areaPct%. 기본 70% 환산, 토글로 100% 연면적 그대로. */
-  function areaPctNow() { return Number(SIM.areaPct) === 100 ? 100 : 70; }
+  /* 임대면적 환산 — props.area(연면적) × areaPct%. 기본 100%(연면적 그대로 — 계약면적≈연면적),
+     70% 환산은 전용면적 오적용 시 참고용 토글(2026-12-23 정상화: 70% 기본은 이중 할인이었음). */
+  function areaPctNow() { return Number(SIM.areaPct) === 70 ? 70 : 100; }
   function leasableArea(p) { return (Number(p.area) || 0) * areaPctNow() / 100; }
   function hasSim() { return Number(SIM.bulkPct) !== 0 || Object.keys(SIM.per).length > 0; }
   function pctLabel(v) {
@@ -451,10 +455,11 @@
   function buildInp(p, px, mk, ltv, rate) {
     var sec = p.sec === '물류' ? 'logistics' : 'office';
     var acq = sec === 'logistics' ? ASSUME.acqCostPct.logistics : ASSUME.acqCostPct.office;
-    var area = leasableArea(p);   /* 임대면적 환산 토글(기본 70%) 적용 */
+    var area = leasableArea(p);   /* 임대면적 환산 토글(기본 100% 연면적) 적용 */
     var eff = area * mk.rentWon * 12 / 1e8;
     var income1 = eff * (1 - mk.vacPct / 100);
-    var opex = income1 * ASSUME.opexRatio;
+    var opexRatio = sec === 'logistics' ? ASSUME.opexRatio.logistics : ASSUME.opexRatio.office;
+    var opex = income1 * opexRatio;   /* 관리비 별도 수령 가정 — 순 OPEX만 차감(오피스 5%·물류 10%) */
     return {
       name: p.name, sector: sec, area_py: area, hold_years: ASSUME.holdYears,
       anchor: 'price', price_eok: px, entry_cap: 0, acq_cost_pct: acq,
@@ -750,7 +755,7 @@
     if (adm && c.mk && c.mk.rentBasis) {
       h += '<span class="scoremut scorebasis">' + esc(c.mk.rentBasis) + '</span>' +
         '<span class="scoremut scorebasis">' + esc(c.mk.vacBasis + ' · ' + c.mk.capBasis) + '</span>' +
-        '<span class="scoremut scorebasis">면적 ' + areaPctNow() + '% 환산</span>';
+        '<span class="scoremut scorebasis">' + (areaPctNow() === 100 ? '면적 100%(연면적)' : '면적 70% 환산(참고)') + '</span>';
       if (p && p.sec === '오피스') {
         var R = rentRef();
         var dbr = R && R.dbritz && R.dbritz[p.id];
@@ -969,7 +974,7 @@
       if (c.hotel && c.entrySrc) h += '<p class="kv-note">산정 근거 — 호텔 entry cap 지표 · ' + esc(c.entrySrc) + '</p>';
       else if (c.mk && c.mk.rentBasis) {
         var dbro = (p.sec === '오피스' && rentRef() && rentRef().dbritz) ? rentRef().dbritz[p.id] : null;
-        h += '<p class="kv-note">산정 근거 — ' + esc(c.mk.rentBasis + ' · ' + c.mk.vacBasis + ' · ' + c.mk.capBasis + ' · 면적 ' + areaPctNow() + '% 환산') +
+        h += '<p class="kv-note">산정 근거 — ' + esc(c.mk.rentBasis + ' · ' + c.mk.vacBasis + ' · ' + c.mk.capBasis + ' · ' + (areaPctNow() === 100 ? '면적 100%(연면적)' : '면적 70% 환산(참고)')) +
           (dbro ? ' · DBRITZ 참고(임대료+관리비 합계, C등급·산식 미반영): ' + esc(dbro.range + ' · ' + dbro.note) : '') + '</p>';
       }
     }
@@ -1123,8 +1128,8 @@
     var btns = [-10, -5, 0, 5, 10].map(function (v) {
       return '<button type="button" class="simq' + (bp === v ? ' on' : '') + '" data-sim-bulk="' + v + '">' + pctLabel(v) + '</button>';
     }).join('');
-    var abtns = [70, 100].map(function (v) {
-      return '<button type="button" class="simq' + (ap === v ? ' on' : '') + '" data-area-pct="' + v + '">' + (v === 70 ? '70% 환산' : '100% 연면적') + '</button>';
+    var abtns = [100, 70].map(function (v) {
+      return '<button type="button" class="simq' + (ap === v ? ' on' : '') + '" data-area-pct="' + v + '">' + (v === 70 ? '70% 환산(참고)' : '100% 연면적(기본)') + '</button>';
     }).join('');
     return '<div class="scoresim" role="group" aria-label="매입가 조정 시뮬레이션">' +
       '<div class="scoresim-row">' +
@@ -1138,7 +1143,7 @@
       '<div class="scoresim-row simarea-row">' +
         '<span class="simtitle">임대면적 환산</span>' +
         '<span class="simqbtns" role="group" aria-label="임대면적 환산">' + abtns + '</span>' +
-        '<span class="simarea-note">props.area(연면적 기반 혼재) × 70% = 임대면적 환산 가정(기본) · 100%는 연면적 그대로 — 토글하면 전체 순위·점수가 바로 재계산됩니다</span>' +
+        '<span class="simarea-note">props.area(연면적)를 임대면적 100%로 그대로 적용(기본 — 오피스 계약면적≈연면적, 종로플레이스 13,835평 확인 · RSquare 명목임대료는 계약면적 평 기준) · 70% 환산은 전용면적 오적용 참고용 — 토글하면 전체 순위·점수가 바로 재계산됩니다</span>' +
       '</div>' +
       '<div class="scoresim-note"><span class="siminfo">' + esc(simInfoText()) + '</span> · 행의 −/+ (10억 단위) 또는 숫자 입력으로 개별 매입가를 바꾸면 Entry Cap·IRR·역산 갭·점수·판정이 즉시 다시 계산됩니다. 일괄 조정을 바꾸면 개별 조정은 지워집니다.</div>' +
     '</div>';
@@ -1280,7 +1285,7 @@
     var rst = t.getAttribute('data-sim-reset');
     var apv = t.getAttribute('data-area-pct');
     if (apv != null) {
-      var np = Number(apv) === 100 ? 100 : 70;
+      var np = Number(apv) === 70 ? 70 : 100;
       if (areaPctNow() !== np) {
         SIM.areaPct = np;
         clearCalcCaches();
