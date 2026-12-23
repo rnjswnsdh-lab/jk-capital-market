@@ -4321,7 +4321,7 @@
     var grade = {};
     list.forEach(function (p) { grade[p.cg] = (grade[p.cg] || 0) + 1; });
 
-    var h = '<div class="phead"><div><h1>지도</h1>' +
+    var h = '<div class="mapshell"><div class="phead"><div><h1>지도</h1>' +
       '<p class="lead">물건을 지도에서 바로 봅니다. 왼쪽 목록이나 마커를 누르면 그 자리로 이동하고, 물건 상세·카카오맵으로 이어집니다.</p></div>' +
       '<span class="sp"></span><div class="asof">기준 ' + esc(COMETA.asOf || META.asof || '-') + '<br>좌표 ' + nf.format(coordN()) + '건 · 미확보 ' + nf.format(noCoordN()) + '건</div></div>';
     h += '<div class="tools"><div class="chips">' +
@@ -4356,7 +4356,7 @@
       '<button class="btn sm" type="button" id="map3d" title="딜브릿지와 같은 3D 지도(입체 건물·섹터 색 핀)로 봅니다">🧊 3D</button><button class="btn sm" type="button" id="mapFit">전체 보기</button></span></div>' +
       '<p class="kv-note">마커는 자산 DB에 등록된 좌표에 찍습니다. 좌표 등급은 ' + Object.keys(grade).sort(function (a, b) { return grade[b] - grade[a]; }).map(function (k) { return esc(k) + ' ' + grade[k]; }).join(' · ') +
       '입니다. 같은 자리에 여러 건이 있으면 숫자로 묶어 보여 줍니다. 좌표 미확보 ' + nf.format(missing.length) + '건은 목록 아래쪽에 회색으로 두었습니다.</p>' +
-      '</div><div class="mapside" id="mapside"></div></div>';
+      '</div><div class="mapside" id="mapside"></div></div></div>';
     if (missing.length) {
       h += '<details class="block"><summary>좌표 미확보 ' + missing.length + '건 — 주소만 확인된 물건</summary>' +
         '<p class="hint">주소·지번으로 위치를 확인할 수 있지만 자산 DB에 좌표가 없습니다. 추정 좌표를 넣지 않았습니다.</p>' +
@@ -4368,6 +4368,7 @@
         }).join('') + '</tbody></table></div></details>';
     }
     view.innerHTML = h;
+    fitMapScreen(); setTimeout(fitMapScreen, 80);
     var host = $('#kmap');
     var fitNow = !!st.fitNext; st.fitNext = false;
     if (host && window.JKMap) {
@@ -4522,7 +4523,7 @@
     var totalPy = sumPy(GNB), totalParcels = GNB.reduce(function (s, b) { return s + Number(b.parcels || 0); }, 0);
     var sel = GNB.filter(function (b) { return b.no === gst.sel; })[0] || null;
 
-    var h = '<div class="phead"><div><h1>Project GD</h1>' +
+    var h = '<div class="mapshell"><div class="phead"><div><h1>Project GD</h1>' +
       '<p class="lead">강남 대치동·삼성동 ' + GNB.length + '개 블록(' + nf.format(totalParcels) + '필지)의 위치와 필지 경계를 3D 지도에서 봅니다. 왼쪽 목록이나 필지·번호를 누르면 그 블록으로 이동합니다. 2D 지적도는 [2D] 버튼으로 볼 수 있습니다.</p></div>' +
       '<span class="sp"></span><div class="asof">기준 ' + esc(GNM.asOf || META.asof || '-') + '<br>' + GNB.length + '블록 · ' + nf.format(totalParcels) + '필지 · 대지 ' + nf.format(totalPy) + '평</div></div>';
     h += '<div class="tools"><div class="chips">' +
@@ -4548,7 +4549,7 @@
       (is3d
         ? '<p class="kv-note">3D 지도입니다. 선으로 그린 지적도 필지 경계(브이월드 연속지적도 강남구, 2026-11 기준)를 그대로 돌출했습니다. 돌출 높이는 용도지역 법정 상한 용적률 기준 개략 매스(용적률 ÷ 건폐율 × 층고 4.0m — 지구단위계획·일조권·사선제한·공개공지 완화 미반영)로, 실제 건물 높이나 확정 계획이 아닙니다. 배경은 OpenFreeMap 벡터 타일(딜브릿지 3D와 같은 구성)입니다. 드래그=이동, 오른쪽 드래그=회전·기울기, 휠=확대. 필지 또는 번호를 누르면 3D 지도 위에 요약 카드가 뜨고 오른쪽/아래 상세 패널이 열립니다.</p>'
         : '<p class="kv-note">마커는 통합 자산 DB에 등록된 블록 좌표이고, 선으로 그린 필지 경계는 브이월드 연속지적도(강남구, 2026-11 기준)입니다. 경계 또는 마커를 누르면 해당 블록이 선택됩니다.</p>') +
-      '</div><div class="mapside" id="gnside"></div></div>';
+      '</div><div class="mapside" id="gnside"></div></div></div>';
     h += '<div class="block"><h2>블록 목록</h2><p class="hint">' + GNB.length + '개 블록 · ' + nf.format(totalParcels) + '필지 · 대지 ' + nf.format(totalPy) + '평. 지번·면적·용도지역·현황은 블록별 정리자료 기준이며, 가격·소유자 정보는 싣지 않았습니다.</p>' +
       '<div class="tablewrap"><table class="gn18"><thead><tr><th>No</th><th>블록</th><th>지번</th><th class="num">대지면적</th><th>용도지역</th><th>현황</th></tr></thead><tbody>' +
       GNB.map(function (b) {
@@ -4556,6 +4557,7 @@
           '<td class="num">' + esc(b.area) + '</td><td>' + esc(b.zone) + '</td><td class="tx">' + esc(b.status) + '</td></tr>';
       }).join('') + '</tbody></table></div></div>';
     view.innerHTML = h;
+    fitMapScreen(); setTimeout(fitMapScreen, 80);
 
     if (window.JKCM_BLOCKS3D) { try { window.JKCM_BLOCKS3D.destroy(); } catch (eD) { /* noop */ } }
     var host = $('#kmap');
@@ -4879,6 +4881,29 @@
   }
 
   /* ── 라우팅 ── */
+  /* 헤더 실제 높이를 CSS 변수(--hdr-real)로 넘깁니다 — 모바일에서 헤더가 두 줄로 늘어나도 지도 화면 높이 계산이 맞도록. */
+  function syncHdrH() {
+    try {
+      var hh = document.querySelector('.hdr');
+      if (hh) document.documentElement.style.setProperty('--hdr-real', Math.round(hh.getBoundingClientRect().height) + 'px');
+    } catch (e) { /* noop */ }
+  }
+  /* 좁은 화면의 지도 화면 — 필터 바·지도 버튼 줄 아래 남은 첫 화면 높이를 지도(#kmap)가 그대로 채우게 합니다.
+     넓은 화면은 CSS(flex)가 높이를 잡으므로 인라인 높이를 지웁니다. (2026-12-23) */
+  function fitMapScreen() {
+    try {
+      var km = document.querySelector('#view.mapwide #kmap');
+      if (!km) return;
+      if (window.innerWidth > 1100) { km.style.height = ''; return; }
+      var box = km.parentNode;
+      var bar = box ? box.querySelector('.kmapbar') : null;
+      var note = box ? box.querySelector('.kv-note') : null;
+      var top = km.getBoundingClientRect().top + (window.pageYOffset || 0);
+      var extra = (bar ? bar.offsetHeight + 8 : 0) + (note ? note.offsetHeight + 4 : 0) + 16;
+      var h = Math.round(window.innerHeight - top - extra);
+      km.style.height = Math.max(340, h) + 'px';
+    } catch (e) { /* noop */ }
+  }
   function route() {
     if (memLoginPending()) { memLoginView(); return; }
     var h = (location.hash || '#/').replace(/^#\/?/, '').split('?')[0];
@@ -4886,6 +4911,9 @@
     var cur = { '': 'home', 'assets': 'assets', 'log': 'assets', 'hotel': 'assets', 'market': 'market', 'owners': 'customers', 'si': 'customers', 'customers': 'customers', 'dc': 'assets', 'plan': 'plan', 'meeting': 'meeting', 'co': 'customers', 'asset': 'assets', 'advisors': 'advisors', 'map': 'map', 'gn18': 'gn18', 'gov': 'gov' }[parts[0]] || 'home';
     if (cur !== 'gn18' && window.JKCM_BLOCKS3D) { try { window.JKCM_BLOCKS3D.destroy(); } catch (eG3) { /* noop */ } }
     $('#nav').innerHTML = navHTML(cur);
+    /* 지도 화면(지도·Project GD)은 딜브릿지처럼 전체 폭·화면 높이를 그대로 채웁니다 (2026-12-23). 다른 화면은 기존 폭 그대로입니다. */
+    if (view) view.className = 'wrap' + ((cur === 'map' || cur === 'gn18') ? ' mapwide' : '');
+    syncHdrH();
     $('#who').innerHTML = (function () {
       var s = sessGet();
       if (s && s.role === 'member') return '<span class="badge b-team">' + esc(s.name) + ' · 일반 모드</span>';
@@ -4975,6 +5003,8 @@
     if (fa && META.asof) fa.textContent = META.asof.replace(/-/g, '.');
     ctBoot();                       /* 사내 세션이면 담당자 메일 주소를 서버에서 받아 둡니다(화면 표시 없음) */
     window.addEventListener('hashchange', route);
+    window.addEventListener('resize', function () { syncHdrH(); fitMapScreen(); });
+    syncHdrH();
     if (memLoginPending()) { memLoginView(); }
     document.body.addEventListener('click', function (e) {
       if (e.target.closest('[data-close]')) { closeModal(); return; }

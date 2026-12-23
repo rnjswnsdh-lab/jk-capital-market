@@ -156,7 +156,7 @@
     S.core = core;
     var coreNote = core.label ? '<span style="color:#cfe1f5">' + esc(core.label) + '</span> · ' : '';
     var bar = '<div style="display:flex;align-items:center;gap:10px;padding:8px 12px;background:#0e1c2c;border-bottom:1px solid #22344a;font-size:13px;flex-wrap:wrap">' +
-      '<b>🧊 3D 지도</b><span style="color:#9fb0c4">물건 ' + pts.length + '건 · ' + coreNote + '핀을 누르면 물건 내용이 뜹니다 · 드래그=이동, 오른쪽 드래그=회전·기울기, 휠=확대</span>' +
+      '<b>🧊 3D 지도</b><span class="p3bar-info" style="color:#9fb0c4">물건 ' + pts.length + '건 · ' + coreNote + '핀을 누르면 물건 내용이 뜹니다 · 드래그=이동, 오른쪽 드래그=회전·기울기, 휠=확대</span>' +
       '<span style="flex:1"></span>' +
       '<button type="button" data-p3gov aria-pressed="false" style="border:1px solid #2b4159;background:#14263a;color:#fff;border-radius:8px;padding:5px 10px;cursor:pointer">🏛️ 종전부동산 / 공공기관</button>' +
       (core.label ? '<button type="button" data-p3all style="border:1px solid #2b4159;background:#14263a;color:#fff;border-radius:8px;padding:5px 10px;cursor:pointer">전체 보기</button>' : '') +

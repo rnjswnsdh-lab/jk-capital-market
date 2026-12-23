@@ -1237,3 +1237,62 @@ table.droom-t tbody tr:nth-child(even) td:first-child{background:#fcfbf8}
   table.droom-t{font-size:12px}
   table.droom-t th,table.droom-t td{padding:5px 7px}
 }
+
+/* ── 지도 화면 확대 — 딜브릿지처럼 지도가 화면 대부분을 채웁니다 (2026-12-23) ──
+   지도 탭(메인 2D/3D 지도)과 Project GD 탭에만 main.mapwide 가 붙습니다(assets/app.js route()).
+   · 데스크톱: 최대 폭(1320px)을 풀고, 헤더 실제 높이(--hdr-real)를 뺀 화면 높이를 .mapshell 이 그대로 씁니다.
+   · 모바일: 지도를 목록 위로 올리고(목록은 지도 아래로), 필터 칩·지도 버튼 줄을 가로 스크롤 한 줄로 압축합니다. */
+main.mapwide{max-width:none;padding:10px 18px 16px}
+main.mapwide .mapshell{display:flex;flex-direction:column;height:calc(100vh - var(--hdr-real,var(--hdr)) - 26px);height:calc(100dvh - var(--hdr-real,var(--hdr)) - 26px);min-height:600px}
+main.mapwide .mapshell>.phead{margin-bottom:6px;flex:0 0 auto;align-items:center}
+main.mapwide .mapshell>.phead h1{font-size:22px}
+main.mapwide .mapshell>.phead .lead{display:none}
+main.mapwide .mapshell>.tools{margin-bottom:6px;flex:0 0 auto}
+main.mapwide .mapshell>.jgeo-results{flex:0 0 auto;max-height:170px;overflow:auto}
+main.mapwide .mapgrid{flex:1 1 auto;min-height:0;align-items:stretch;gap:12px}
+main.mapwide .mapgrid>.maplist{max-height:none;height:100%;min-height:0}
+main.mapwide .mapbox{display:flex;flex-direction:column;min-height:0;height:100%}
+main.mapwide .mapbox>.kmap{flex:1 1 auto;height:auto;min-height:400px}
+main.mapwide .mapbox>.kmapbar{flex:0 0 auto}
+main.mapwide .mapbox>.kv-note{flex:0 0 auto;margin:4px 0 0;font-size:12px}
+@media(min-width:1101px){
+  main.mapwide .mapgrid{grid-template-columns:240px minmax(0,1fr) minmax(280px,340px)}
+  main.mapwide .mapgrid.noside{grid-template-columns:240px minmax(0,1fr)}
+  main.mapwide .mapside{max-height:none;height:100%;overflow:auto}
+}
+@media(max-width:1100px){
+  main.mapwide{padding:8px 10px 14px}
+  main.mapwide .mapshell{height:auto;min-height:0}
+  main.mapwide .mapshell>.phead{margin-bottom:4px;flex-wrap:nowrap;gap:8px}
+  main.mapwide .mapshell>.phead h1{font-size:20px}
+  main.mapwide .mapshell>.phead .asof{font-size:10.5px;line-height:1.35}
+  main.mapwide .mapshell>.tools{flex-wrap:wrap;gap:6px;margin-bottom:6px}
+  main.mapwide .mapshell>.tools .chips{flex-wrap:nowrap;overflow-x:auto;width:100%;padding-bottom:2px;-webkit-overflow-scrolling:touch;scrollbar-width:none}
+  main.mapwide .mapshell>.tools .chips::-webkit-scrollbar{display:none}
+  main.mapwide .mapshell>.tools .chips>.chip{flex:0 0 auto;white-space:nowrap;padding:4px 9px;font-size:12px}
+  main.mapwide .mapshell>.tools select{flex:0 1 auto;min-width:0;max-width:42%}
+  main.mapwide .mapshell>.tools input[type=search]{flex:1 1 110px;min-width:0}
+  main.mapwide .mapshell>.tools .cnt{display:none}
+  main.mapwide .mapbox>.kv-note{font-size:10.5px;line-height:1.4}
+  main.mapwide .mapgrid{display:flex;flex-direction:column;gap:8px}
+  main.mapwide .mapgrid>.mapbox{order:1;flex:1 1 auto;min-height:360px}
+  main.mapwide .mapgrid>.maplist{order:2;flex:0 0 auto;max-height:36vh;height:auto}
+  main.mapwide .mapbox>.kmap{flex:1 1 auto;height:auto;min-height:360px}
+  main.mapwide .mapbox>.kmapbar{flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none;gap:8px}
+  main.mapwide .mapbox>.kmapbar::-webkit-scrollbar{display:none}
+  main.mapwide .mapbox>.kmapbar .kbtns{order:1;flex:0 0 auto;flex-wrap:nowrap;margin-left:0}
+  main.mapwide .mapbox>.kmapbar .kmap-cap{order:2;flex:0 0 auto}
+  main.mapwide .mapbox>.kmapbar .lg{order:3;flex:0 0 auto;flex-wrap:nowrap}
+  main.mapwide .mapbox>.kmapbar .btn{font-size:11px;padding:4px 8px}
+  main.mapwide .mapbox>.kmapbar .btn.kz{min-width:28px;padding:3px 8px}
+}
+@media(max-width:640px){
+  main.mapwide .mapshell>.phead .asof br{display:none}
+}
+
+/* 전체 화면 3D 지도(🧊 3D) 상단 줄 — 좁은 화면에서는 안내문을 숨겨 지도 높이를 더 줍니다 (2026-12-23) */
+@media(max-width:760px){
+  .p3wrap>.p3bar-info,.p3wrap>div:first-child>.p3bar-info{display:none}
+  .p3wrap>div:first-child{padding:6px 10px!important;gap:6px!important;font-size:12px!important}
+  .p3wrap>div:first-child button{padding:4px 8px!important;font-size:11.5px!important}
+}
