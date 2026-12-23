@@ -5,8 +5,8 @@
   "source": {
     "repo": "rnjswnsdh-lab/Jk-asset--map",
     "ref": "main",
-    "commit": "43290c1b93076f82432205417156f3d8f1c5c575",
-    "mode": "local:/workspace/work_kic_jkmap_repo",
+    "commit": "df13201c64dc8ecac967775f3ccb2504b0c3d805",
+    "mode": "local:/workspace/repos/Jk-asset--map",
     "files": [
       "shell.js#MK-MODULE:BEGIN",
       "shell.css#MK-CSS:BEGIN",
@@ -14,25 +14,25 @@
       "market_report_2026q3.js"
     ]
   },
-  "generatedAt": "2026-12-22 22:38:26 +0900",
+  "generatedAt": "2026-12-24 07:44:18 +0900",
   "data": {
     "sectors": 6,
     "series": 12,
-    "comps": 286,
+    "comps": 284,
     "asOf": "2026-12-22"
   },
   "files": {
     "market-analytics.js": {
-      "sha256": "a59ab5b2527e68a66cbc4eafe5e20dc8d0bad22d3d9afd68ca36eb1bb39e831a",
-      "bytes": 21041
+      "sha256": "83f4eea5bac4ecd3351f030170c98385e7ce4cdfd24e145f91b54cc3ca28b1dc",
+      "bytes": 21050
     },
     "market-analytics.css": {
       "sha256": "489e9d106e07ad4db68832325d291db1e3ef185d74dd9becc17c58efd161ef02",
       "bytes": 8833
     },
     "market_dash_2026q3.js": {
-      "sha256": "c518b64f664edd8737a4affea0edacdba7f41858de48e03b4641b80f4e42a5cb",
-      "bytes": 138428
+      "sha256": "7dc67a56db5462a0e4f7682c2a0a935d4f0a76a8ab5762cd5741c129d8c6db93",
+      "bytes": 139864
     },
     "market_report_2026q3.js": {
       "sha256": "0e391322984cacc50ad4c95b20b2db8bd8ca4527f1cb43706431edd5c53e126f",

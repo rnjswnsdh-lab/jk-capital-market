@@ -1,5 +1,5 @@
 /*! 시장분석 공통 모듈 — 자동 생성 파일입니다. 직접 고치지 마세요.
- *  원본  rnjswnsdh-lab/Jk-asset--map main @ 43290c1  (shell.js MK-MODULE:BEGIN 구간)
+ *  원본  rnjswnsdh-lab/Jk-asset--map main @ df13201  (shell.js MK-MODULE:BEGIN 구간)
  *  생성  scripts/sync_market.sh  ·  모듈 1.1.0  ·  스키마 mk-dash@1
  *  같은 원본이면 몇 번을 돌려도 같은 바이트가 나옵니다(생성 시각은 VERSION.json 에만 기록).
  */
@@ -255,7 +255,7 @@
         '<h3 class="sh-h3">거래사례 <span class="mk-cnt">' + mkNum((s.comps || []).length, 0) + '건</span>' +
         ' <span class="mk-cnt">— 전체 ' + mkNum(totalComps, 0) + '건 중</span></h3>' +
         mkCompsTable(s) +
-        '<div class="mk-caution">행을 누르면 상세가 펼쳐집니다. 매도인·매수인·Cap rate·임대료·NOC·렌트프리·대출금리는 사내 원본 시트와 공개 보도에서 확인된 값을 그대로 표시합니다. 값이 없는 칸은 <b>미공개</b>이며 추정으로 채우지 않았습니다.</div>' +
+        '<div class="mk-caution">행을 누르면 상세가 펼쳐집니다. 매도인·매수인·Cap rate·임대료·NOC·렌트프리·대출금리는 공개 보도와 공개된 시장 자료에서 확인된 값을 그대로 표시합니다. 값이 없는 칸은 <b>미공개</b>이며 추정으로 채우지 않았습니다.</div>' +
         '</div>';
     });
 
@@ -275,12 +275,12 @@
     }).join('');
 
     var cover = [
-      ['오피스', '5종(공실률·임대료·관리비·Cap·거래규모)', (count.office || 0) + '건', 'CM DA1 Market Data/Deal Status(2026-10)', '정본 확보'],
-      ['물류센터', '4종(임대료·공실률·관리비·Cap)', (count.logistics || 0) + '건', 'Rsquare 물류 DB 25.4Q + 공개 보도', '정본 확보'],
-      ['호텔', '3종(서울 OCC·ADR·RevPAR 2015~2024)', (count.hotel || 0) + '건', '호텔업 운영현황 + 공개 보도', '거래사례는 보도 의존'],
-      ['리테일', '없음', (count.retail || 0) + '건', '공개 보도만', '사내 정본 없음'],
-      ['데이터센터', '없음(사내 구로DC 시장조사 PDF 별도)', (count.dc || 0) + '건', '알스퀘어·뉴스핌·파이낸셜뉴스', '지표 미확보'],
-      ['골프장', '없음', (count.golf || 0) + '건', '사내 IM 3건 + 보도', '가격은 희망가/우협가']
+      ['오피스', '5종(공실률·임대료·관리비·Cap·거래규모)', (count.office || 0) + '건', '통합 리서치 시장 집계·거래사례', '시장 집계 확보'],
+      ['물류센터', '4종(임대료·공실률·관리비·Cap)', (count.logistics || 0) + '건', 'Rsquare 물류 DB 25.4Q + 공개 보도', '시장 집계 확보'],
+      ['호텔', '3종(서울 OCC·ADR·RevPAR 2015~2024)', (count.hotel || 0) + '건', '호텔업 운영현황(한국호텔업협회) + 공개 보도', '거래사례는 공개 보도'],
+      ['리테일', '없음', (count.retail || 0) + '건', '공개 보도만', '시장지표 미확보'],
+      ['데이터센터', '없음', (count.dc || 0) + '건', '알스퀘어·뉴스핌·파이낸셜뉴스', '지표 미확보'],
+      ['골프장', '없음', (count.golf || 0) + '건', '공개 보도 3건', '가격은 우협가·보도 기준']
     ];
     var rows = cover.map(function (r) {
       return '<tr><td><b>' + mkEsc(r[0]) + '</b></td><td>' + mkEsc(r[1]) + '</td><td>' + mkEsc(r[2]) + '</td><td>' + mkEsc(r[3]) + '</td><td>' + mkEsc(r[4]) + '</td></tr>';
@@ -293,7 +293,7 @@
       mkAllCompsTable(secs) +
       '<h3 class="sh-h3">자료 커버리지</h3><div class="sh-table-wrap"><table class="sh-table"><thead><tr>' +
       '<th>섹터</th><th>시계열 지표</th><th>사례</th><th>출처</th><th>비고</th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
-      '<div class="mk-caution">공실률·임대료·Cap·거래량 같은 <b>시장 집계값은 공개</b>입니다. 개별 딜의 매도인·매수인·Cap·임대료·NOC·렌트프리·대출금리는 사내 원본 시트와 공개 보도에서 확인된 값을 그대로 표시하며, 확인되지 않은 칸은 <b>미공개</b>로 두었습니다(추정으로 채우지 않음). 미공표 분기는 빈 칸으로 두었습니다.</div>';
+      '<div class="mk-caution">공실률·임대료·Cap·거래량 같은 <b>시장 집계값은 공개</b>입니다. 개별 딜의 매도인·매수인·Cap·임대료·NOC·렌트프리·대출금리는 공개 보도와 공개된 시장 자료에서 확인된 값을 그대로 표시하며, 확인되지 않은 칸은 <b>미공개</b>로 두었습니다(추정으로 채우지 않음). 미공표 분기는 빈 칸으로 두었습니다.</div>';
   }
   /* ↑↑↑ 원문 끝 ↑↑↑ */
 
@@ -342,7 +342,7 @@
   }
   var api = {
     version: '1.1.0', schema: 'mk-dash@1',
-    source: { repo: 'rnjswnsdh-lab/Jk-asset--map', ref: 'main', commit: '43290c1b93076f82432205417156f3d8f1c5c575' },
+    source: { repo: 'rnjswnsdh-lab/Jk-asset--map', ref: 'main', commit: 'df13201c64dc8ecac967775f3ccb2504b0c3d805' },
     meta: function () { return mkData().meta || {}; },
     sectors: function () { return MK_SECTOR_ORDER.slice(); },
     summaries: summaries,
