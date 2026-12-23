@@ -3845,7 +3845,14 @@
       '<dt>만기</dt><dd>' + esc(fmtMat(p.mat)) + (p.matType ? ' · ' + esc(p.matType) : '') + '</dd>' +
       '<dt>면적·규모</dt><dd>' + esc(p.size || (p.area ? num(p.area) + '평' : '미기재')) + '</dd>' +
       '<dt>금액</dt><dd>' + (p.value ? nf.format(p.value) + '억 (' + esc(p.basis || '보도 금액') + ')' : '미공개') + '</dd>' +
-      (p.buy ? '<dt>매입가·시점</dt><dd>' + nf.format(p.buy) + '억 · ' + esc(p.buyAt || '미상') + '</dd>' : '') +
+      (p.buy ? (function () {
+        var B = window.JKCM_BUY || null;
+        var lab = B ? B.buyLabel(p, p.buy) : (nf.format(p.buy) + '억 · ' + (p.buyAt || '미상') + ' 매입');
+        return '<dt>매입가·시점</dt><dd><b>' + esc(lab) + '</b>' +
+          (B && B.stakeWarn(p) ? ' <span class="buywarn">' + esc(B.stakeWarn(p)) + '</span>' : '') +
+          (B && B.scopeWarn(p) ? ' <span class="buywarn">' + esc(B.scopeWarn(p)) + '</span>' : '') +
+          (p.buyConf ? ' <span class="sub2">' + esc(p.buyConf) + '</span>' : '') + '</dd>';
+      })() : '') +
       '<dt>자문사</dt><dd>' + ((p.advs && p.advs.length) ? esc(advNames(p)) + (p.advUnconfirmed ? ' <span class="badge b-hold">확인 중</span>' : '') + (p.stage ? ' <span class="badge b-hold">' + esc(STAGE_LABEL[p.stage] || p.stage) + '</span>' : '') : (p.advNote ? '<span class="mut">자문사 미확인</span>' : '<span class="mut">자문사 미선정</span>') + (p.stage ? ' <span class="badge b-hold">' + esc(STAGE_LABEL[p.stage] || p.stage) + '</span>' : '')) + (p.advNote ? ' <span class="sub2">' + esc(p.advNote) + '</span>' : '') + '</dd>' +
       '<dt>출처</dt><dd class="srcq">' + (Array.isArray(p.src)
         ? p.src.map(function (s) { return s.url ? '<a class="lnk" href="' + esc(s.url) + '" target="_blank" rel="noopener">' + esc(s.label || s.url) + '</a>' : esc(s.label || s); }).join(' · ')
@@ -3907,7 +3914,11 @@
     if (c.loan) rows.push(['대출', c.loan]);
     if (c.equity) rows.push(['에쿼티', c.equity]);
     if (c.lender) rows.push(['대주', c.lender]);
-    return '<div class="capchips">' + rows.map(function (r) {
+    var B = window.JKCM_BUY || null;
+    var meta = B && B.capMeta ? B.capMeta(p, c) : null;
+    var metaH = meta ? ('<p class="kv-note capmeta"><b>' + esc(meta.badge) + '</b>' + (meta.line ? ' — ' + esc(meta.line) : '') + '</p>') : '';
+    var buyH = B && ((p.buy != null && p.buy !== '') || /매입|인수|취득/.test(String(p.basis || ''))) ? ('<p class="kv-note">매입가 ' + esc(B.buyLabel(p, p.buy != null ? p.buy : p.value)) + (B.stakeWarn(p) ? ' · ' + esc(B.stakeWarn(p)) : '') + '</p>') : '';
+    return buyH + metaH + '<div class="capchips">' + rows.map(function (r) {
       return '<div class="capchip"><span>' + esc(r[0]) + '</span><b>' + esc(r[1]) + '</b></div>';
     }).join('') + '</div>' +
       '<p class="kv-val">' + esc(c.txt || '') + '</p>' +

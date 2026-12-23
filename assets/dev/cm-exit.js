@@ -486,8 +486,10 @@
     var k = KNOWN_BUY[p.id];
     if (k) return { v: Number(k.v), when: parseQ(k.at), basis: k.basis, note: k.note || '', src: '조사·공시(매입 원본)' };
     if (p.buy != null && isFinite(Number(p.buy)) && Number(p.buy) > 0 && p.buyAt) {
-      return { v: Number(p.buy), when: parseQ(p.buyAt), basis: '매입가', src: '물건 시트 매입가·매입시점',
-        note: (p.value != null && Number(p.value) !== Number(p.buy)) ? ('시트 금액 ' + comma(p.value) + '억') : '' };
+      return { v: Number(p.buy), when: parseQ(p.buyAt), basis: p.buyBasis || '매입가', src: '물건 시트 매입가·매입시점',
+        note: (p.value != null && Number(p.value) !== Number(p.buy)) ? ('시트 금액 ' + comma(p.value) + '억') : '',
+        stakePct: (p.stakePct != null ? Number(p.stakePct) : null), stakeBuy: (p.stakeBuy != null ? Number(p.stakeBuy) : null),
+        conf: p.buyConf || '', buyNote: p.buyNote || '', scope: p.buyScope || '' };
     }
     var fs = factsOf(p.id);
     var v = null, when = null, src = '', note = '';
@@ -860,17 +862,25 @@
     return '<span class="exbadge exb-' + g.tone + '" title="' + esc(g.note || g.label) + '">' + esc(g.label) + '</span>';
   }
   function buyCell(r) {
+    var p = r.p, B = window.JKCM_BUY || null;
     if (!r.buy) {
-      var pb = (r.p.value != null && Number(r.p.value) > 0) ? (String(r.p.basis || '금액') + ' ' + comma(r.p.value) + '억') : '금액 미공개';
+      var pb = (p.value != null && Number(p.value) > 0) ? (String(p.basis || '금액') + ' ' + comma(p.value) + '억') : '금액 미공개';
       return '<td class="num exprice"><span class="exmut">원본 미확인</span><span class="scoremut">' + esc(pb) + '</span></td>';
     }
+    var stake = (B && B.stakeOf) ? B.stakeOf(p) : ((r.buy.stakePct && r.buy.stakeBuy) ? { pct: r.buy.stakePct, price: r.buy.stakeBuy, whole: r.buy.v } : null);
+    var when = r.buy.when ? whenTxt(r.buy.when) : '';
+    var head = stake
+      ? ((when || '매입시점 미확인') + ' 매입 · 건물 전체 환산 ' + comma(r.buy.v) + '억(지분 ' + stake.pct + '% 매각 ' + comma(stake.price) + '억 기준, 추산)')
+      : (when ? (when + ' 매입 ' + comma(r.buy.v) + '억') : ('매입가 ' + comma(r.buy.v) + '억 · 매입시점 미확인'));
     var sub = [];
-    if (r.acqPct > 0) sub.push('매입가 ' + comma(r.buy.v) + '억 + 부대비용 ' + r.acqPct + '% ' + comma(r.acqAmt) + '억');
-    else sub.push('매입가 ' + comma(r.buy.v) + '억 · 부대비용 미반영(가정 없음)');
-    sub.push(r.buy.when ? (whenTxt(r.buy.when) + ' 매입' + (r.buy.src ? ' · ' + r.buy.src : '')) : '매입시점 미확인');
+    if (r.acqPct > 0) sub.push(head + ' + 부대비용 ' + r.acqPct + '% ' + comma(r.acqAmt) + '억');
+    else sub.push(head + ' · 부대비용 미반영(가정 없음)');
+    if (r.buy.basis || r.buy.src) sub.push([r.buy.basis, r.buy.src].filter(Boolean).join(' · '));
     if (r.buy.note) sub.push(r.buy.note);
+    if (B && B.stakeWarn) { var sw = B.stakeWarn(p); if (sw) sub.push(sw); }
+    if (B && B.scopeWarn) { var scw = B.scopeWarn(p); if (scw) sub.push(scw); }
     return '<td class="num exprice"><b>' + comma(r.basisTotal) + '억</b>' +
-      sub.map(function (s) { return '<span class="scoremut">' + esc(s) + '</span>'; }).join('') + '</td>';
+      sub.map(function (s) { return '<span class="scoremut' + (/^⚠/.test(s) ? ' buywarn' : '') + '">' + esc(s) + '</span>'; }).join('') + '</td>';
   }
   function coreCell(r, adm) {
     var c = r.core;
@@ -960,6 +970,8 @@
       '적용 매각가 = 산출 가능한 전략(Core/Core+ · 증축 · 호텔 컨버전 · 데이터센터 컨버전) 중 가장 높은 역산 매각가입니다. ' +
       '매도인 IRR = (적용 매각가 ÷ 매도인 매입원본)^(1/보유연수) − 1 — <b>가격 차익 기준 연환산</b>(운영 현금흐름 제외) · 보유연수 = 매입시점 → 2026.4Q(현재) · 연도만 확인된 매입시점은 2분기 기준. ' +
       '매입원본 = 매입가' + (adm ? ' + 취득 부대비용(오피스 6.4% · 물류 4.6% 가정, 그 외 섹터 미반영)' : ' (부대비용 포함 — 섹터별 가정)') + '. ' +
+      '<b>매입가 옆에는 매입 시점을 병기</b>했고, 시점이 확인되지 않으면 ‘매입시점 미확인’으로 둡니다. ' +
+      '<b>지분 일부 매각(예: 카카오 판교아지트 — 지분 49.9% 매각 4,800억)</b>은 건물 전체 거래가 아니므로 전체 환산값(추산)으로 계산하고 ⚠ 경고를 붙였습니다. ' +
       '매입시점이 없어 IRR 산출이 안 되는 물건은 뒤로(시점 미확인), 매입원본이 없는 물건은 맨 뒤(원본 미확인)로 보냈습니다. ' +
       '<b>지구단위계획 고시 검증</b> — 매도인 IRR 상위 오피스 20건은 2026-12-24 실제 지구단위계획·정비구역 고시, 숙박/데이터센터 허용 여부, 건축물대장 용적률(현황 vs 허용)을 확인해 반영(<b>🏛️ 고시 검증</b> 배지 · 상세 카드에 근거 표). 검증 결과 숙박 불허는 호텔 컨버전 비적합, 용적률 포화는 증축 비적합으로 반영했고, 확인되지 않은 항목·나머지 121건은 <b>고시 미확인(일괄 가정)</b>으로 표시했습니다.</p>' +
       (adm ? ('<details class="exassume"><summary>가정 · 산식 자세히 (공통 상수 · Value-Add 전략 가정)</summary>' +
@@ -1022,16 +1034,31 @@
     if (!r) return '';
     var vaBest = null;
     ['exp', 'hotel', 'dc'].forEach(function (k) { if (r.va[k].price != null && (vaBest == null || r.va[k].price > vaBest)) vaBest = r.va[k].price; });
+    var B = window.JKCM_BUY || null;
+    var stake = (B && B.stakeOf) ? B.stakeOf(p) : ((r.buy && r.buy.stakePct && r.buy.stakeBuy) ? { pct: r.buy.stakePct, price: r.buy.stakeBuy, whole: r.buy.v } : null);
+    var buySub = '';
+    if (r.buy) {
+      var w0 = r.buy.when ? whenTxt(r.buy.when) : '';
+      buySub = stake
+        ? ((w0 || '매입시점 미확인') + ' · 건물 전체 환산 ' + comma(r.buy.v) + '억(지분 ' + stake.pct + '% 매각 ' + comma(stake.price) + '억 기준, 추산)')
+        : ((w0 ? w0 + ' 매입 ' : '매입시점 미확인 · 매입가 ') + comma(r.buy.v) + '억');
+      buySub += (r.acqPct > 0 ? ' + 부대 ' + r.acqPct + '% ' + comma(r.acqAmt) + '억' : ' · 부대비용 가정 없음');
+    }
+    var wlines = [];
+    if (B && B.stakeWarn) { var sw0 = B.stakeWarn(p); if (sw0) wlines.push(sw0); }
+    if (B && B.scopeWarn) { var scw0 = B.scopeWarn(p); if (scw0) wlines.push(scw0); }
     var h = '<div class="dsec exitcard' + (r.gray.tone ? ' exgraycard exgraycard-' + r.gray.tone : '') + '" id="exitcard-' + esc(p.id) + '">' +
       '<h3>📈 역산 매각가 · 매도인 IRR <span class="sub2">' + (rank ? ('우선순위 ' + rank + '위 / ' + propsAll().length + '건') : '') + (adm ? (' · Core/Core+ IRR ' + n1(prof.coreIrr) + '%·CoC ' + n1(prof.coreCoc) + ' · Value-Add IRR ' + n1(prof.vaIrr) + '%') : '') + '</span> ' + grayBadge(r.gray) + ' ' + vzBadgeHTML(vzOf(p.id), false) + '</h3>';
     h += '<div class="scorekpis exitkpis">' +
-      '<div><span>매도인 매입원본 (부대비용 포함)</span><b>' + (r.buy ? comma(r.basisTotal) + '억' : '원본 미확인') + '</b><i>' + (r.buy ? ('매입가 ' + comma(r.buy.v) + '억' + (r.acqPct > 0 ? ' + 부대 ' + r.acqPct + '% ' + comma(r.acqAmt) + '억' : ' · 부대비용 가정 없음')) : '') + '</i></div>' +
+      '<div><span>매도인 매입원본 (부대비용 포함)</span><b>' + (r.buy ? comma(r.basisTotal) + '억' : '원본 미확인') + '</b><i>' + esc(buySub) + '</i></div>' +
       '<div><span>Core/Core+ 역산 매각가</span><b>' + (r.core.price != null ? comma(r.core.price) + '억' : '—') + '</b><i>' + (r.core.price != null ? (adm ? (r.core.hotelCap ? ('호텔 entry cap ' + n2(r.core.entryCap) + '%') : ('IRR ' + comma(r.core.irr) + ' · CoC ' + comma(r.core.coc) + '억')) : '') : esc(adm ? (r.core.reason || '') : '')) + '</i></div>' +
       '<div><span>Value-Add 역산 매각가</span><b>' + (vaBest != null ? comma(vaBest) + '억' : '—') + '</b><i>증축 · 호텔 · DC 중 최고</i></div>' +
       '<div><span>적용 전략 · 매각가</span><b>' + (r.appLabel ? esc(r.appLabel) + ' ' + comma(r.appPrice) + '억' : '—') + '</b><i>산출 가능한 전략 중 가장 높은 값</i></div>' +
       '<div><span>매도인 IRR (가격 차익)</span><b class="' + (r.seller && r.seller.irr >= 10 ? 'scoregood' : (r.seller && r.seller.irr < 0 ? 'scorebad' : '')) + '">' + (r.seller ? sgn(r.seller.irr, 1) : '—') + '</b><i>' + (r.seller ? ('×' + n2(r.seller.mult) + ' · ' + n1(r.seller.n) + '년 (매입시점 → 2026.4Q)') : (r.buy && !r.buy.when ? '매입시점 미확인' : (r.buy ? '매각가 미산출' : '매입원본 미확인'))) + '</i></div>' +
       '<div><span>상태 (회색톤)</span><b>' + (r.gray.tone ? esc(r.gray.label) : '우선 검토 대상') + '</b><i>' + esc(r.gray.tone ? (r.gray.note || '') : '자문사 선정 전 · 진행 전') + '</i></div>' +
       '</div>';
+    if (wlines.length) h += '<p class="kv-note buywarn"><b>' + wlines.map(esc).join('</b><br><b>') + '</b></p>';
+    if (r.buy && p.buyNote) h += '<p class="kv-note">' + esc(p.buyNote) + '</p>';
     h += '<div class="scorewrap exitstrat"><table class="anat scoret exstratt"><thead><tr><th>전략</th><th class="num">역산 매각가</th><th>조건 · 가정 · 사유</th></tr></thead><tbody>' +
       '<tr class="' + (r.core.status === 'ok' ? 'exok' : 'exna') + '"><th>Core/Core+' + (adm ? (' (IRR ' + n1(prof.coreIrr) + '% · CoC ' + n1(prof.coreCoc) + '%)') : '') + '</th><td class="num">' +
       (r.core.price != null ? '<b>' + comma(r.core.price) + '억</b>' : '<span class="exmut">' + esc(r.core.price == null && r.core.status !== 'ok' ? '검토 불가' : '산출') + '</span>') + '</td><td>' +
@@ -1044,10 +1071,14 @@
     h += '<div class="exbottom">' +
       '<span class="exbl">매도인 매입원본 (부대비용 포함 원본)</span>' +
       (r.buy
-        ? '<b>' + comma(r.basisTotal) + '억</b> <span>매입가 ' + comma(r.buy.v) + '억' +
+        ? '<b>' + comma(r.basisTotal) + '억</b> <span>' +
+          (r.buy.when ? whenTxt(r.buy.when) + ' 매입' : '매입시점 미확인') +
+          (stake ? ' · 건물 전체 환산 ' + comma(r.buy.v) + '억(지분 ' + stake.pct + '% 매각 ' + comma(stake.price) + '억 기준, 추산)' : ' · 매입가 ' + comma(r.buy.v) + '억') +
           (r.acqPct > 0 ? ' + 취득 부대비용 ' + r.acqPct + '% ' + comma(r.acqAmt) + '억(가정)' : ' (취득 부대비용 미반영 — 섹터 가정 없음)') +
-          (r.buy.when ? ' · ' + whenTxt(r.buy.when) + ' 매입' : ' · 매입시점 미확인') +
-          (r.buy.basis ? ' · ' + r.buy.basis : '') + (r.buy.src ? ' · ' + r.buy.src : '') + (r.buy.note ? ' · ' + r.buy.note : '') + '</span>'
+          (r.buy.basis ? ' · ' + r.buy.basis : '') + (r.buy.src ? ' · ' + r.buy.src : '') +
+          (r.buy.conf ? ' · ' + r.buy.conf : '') +
+          (r.buy.note ? ' · ' + r.buy.note : '') +
+          (r.buy.scope ? ' · ' + r.buy.scope : '') + '</span>'
         : '<b>원본 미확인</b> <span>' + esc((p.value != null && Number(p.value) > 0) ? ('물건 금액 ' + String(p.basis || '') + ' ' + comma(p.value) + '억 — 매입가·매입시점 미확인') : '물건 금액·매입가 미공개') + '</span>') +
       '</div>';
     h += '</div>';

@@ -86,7 +86,7 @@ window.JKCM_DOC = (function () {
 
     /* ── 2. 매각·자본구조 ── */
     var buy = num(p.buy) || num(p.value);
-    var buySrc = p.buy ? '자산 DB·매입가(' + (p.buyAt || '') + ')' : (p.value ? '자산 DB·금액(' + (p.basis || '') + ')' : '');
+    var buySrc = p.buy ? ('자산 DB·매입가(' + (p.buyAt || '') + ')' + (p.stakePct ? (' — 지분 ' + p.stakePct + '% 매각 ' + n0(num(p.stakeBuy)) + '억의 건물 전체 환산(추산)') : '')) : (p.value ? '자산 DB·금액(' + (p.basis || '') + ')' : '');
     var ppBuy = (buy && gfaPy) ? buy * 1e8 / gfaPy / 1e4 : null;   /* 만원/평 */
     var s2 = [
       R('진행 단계', p.status, '자산 DB·상태(' + asof + ')', GRADE.conf),

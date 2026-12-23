@@ -622,10 +622,20 @@
   function rightsHTML(p, a) {
     var f = factsOf(a);
     var cap = (a && a.cap) || null;
+    var B = window.JKCM_BUY || null;
     var h = '<div class="anacard"><h4>권리·자본구조 <span>시트 기록</span></h4><table class="anat"><thead><tr><th>항목</th><th>값</th><th>출처</th><th>등급</th></tr></thead><tbody>';
     h += '<tr><th>소유·운용</th><td>' + esc((p && p.owner) || '미확인') + '</td><td class="srcq">' + esc(a && a.sheetOwner ? a.sheetOwner : '') + '</td><td>' + gbadge((p && p.owner && p.owner !== '미확인') ? '확정' : '미입력') + '</td></tr>';
+    var hasBuyP = p && (p.buy != null && p.buy !== '' || (p.value != null && /매입|인수|취득/.test(String(p.basis || ''))));
+    if (hasBuyP) {
+      var bl = B ? B.buyLabel(p, p.buy != null ? p.buy : p.value) : '';
+      var bw = B ? (B.stakeWarn(p) || B.scopeWarn(p)) : '';
+      h += '<tr><th>매입가·시점</th><td><b>' + esc(bl) + '</b>' + (bw ? '<div class="buywarn">' + esc(bw) + '</div>' : '') +
+        (p.buyConf ? '<div class="mut">' + esc(p.buyConf) + '</div>' : '') +
+        '</td><td class="srcq">' + esc(p.buySrc || (p.buyAt ? '물건 시트 매입가·매입시점' : (typeof p.src === 'string' ? p.src : ''))) + '</td><td>' + gbadge(B && B.stakeOf(p) ? '추정' : '확인') + '</td></tr>';
+    }
     if (cap && cap.txt) {
-      h += '<tr><th>자본구조</th><td>' + esc(cap.txt) + '</td><td class="srcq">' + esc(cap.src || '') + '</td><td>' + gbadge(cap.grade || '미입력') + '</td></tr>';
+      var cm2 = B && B.capMeta ? B.capMeta(p, cap) : null;
+      h += '<tr><th>자본구조</th><td>' + (cm2 ? '<div class="capmeta"><b>' + esc(cm2.badge) + '</b>' + (cm2.line ? '<div>' + esc(cm2.line) + '</div>' : '') + '</div>' : '') + esc(cap.txt) + '</td><td class="srcq">' + esc(cap.src || '') + '</td><td>' + gbadge(cap.grade || '미입력') + '</td></tr>';
     } else {
       h += '<tr><th>자본구조</th><td><span class="mut">미입력</span></td><td class="srcq">차입·금리·LTV 기록 없음</td><td>' + gbadge('미입력') + '</td></tr>';
     }
@@ -748,8 +758,11 @@
 
   function valHTML(p, a) {
     var d = calcOf(p, a).d;
+    var B = window.JKCM_BUY || null;
     var h = '<div class="anacard"><h4>밸류에이션 <span>수익환원·IRR·민감도</span></h4>';
-    h += '<p class="ananote">매입가·임대면적은 물건 시트 값, 임대료는 이 물건 개별 임대료(BSKit 또는 직접 입력)가 있으면 그것으로, 없으면 권역 평균으로 시작합니다. 공실·Cap은 시장분석 원본의 최신값입니다. 원문 렌트롤·OPEX가 없으면 그 칸은 시장 가정치이니 실제 자료로 보정하십시오.</p>' +
+    var buyTxt = (p && (p.buy != null || (p.value != null && /매입|인수|취득/.test(String(p.basis || ''))))) ? (B ? B.buyLabel(p, p.buy != null ? p.buy : p.value) : '') : '';
+    h += '<p class="ananote">매입가·임대면적은 물건 시트 값' + (buyTxt ? ' — <b>매입가 ' + esc(buyTxt) + '</b>' : '') + ', 임대료는 이 물건 개별 임대료(BSKit 또는 직접 입력)가 있으면 그것으로, 없으면 권역 평균으로 시작합니다. 공실·Cap은 시장분석 원본의 최신값입니다. 원문 렌트롤·OPEX가 없으면 그 칸은 시장 가정치이니 실제 자료로 보정하십시오.</p>' +
+      ((B && B.stakeWarn(p)) ? '<p class="anawarn buywarn">' + esc(B.stakeWarn(p)) + '</p>' : '') +
       (indivRent(p) ? '' : '<p class="anawarn">이 물건의 개별 임대료가 없어 임대료 칸을 권역 평균으로 채웠습니다 — 실제 임대료로 보정하십시오.</p>') +
       '<div id="valView" class="val-view"></div>';
     if (!(p && p.value)) h += '<p class="anawarn">물건 시트에 가격이 없어 매입가를 비워 두었습니다 — 밸류에이션 입력칸에 직접 넣으십시오(임의 기본값을 넣지 않습니다).</p>';
@@ -933,6 +946,16 @@
     else if (p && p.area) st.inp.area_py = Number(p.area);
     st.inp.price_eok = (p && p.value) ? Number(p.value) : 0;
     st.inp.name = (p && p.name) || st.inp.name;
+    var Bv = window.JKCM_BUY || null;
+    st.inp.price_at = (p && p.buyAt) ? String(p.buyAt) : (Bv && Bv.whenOf ? (Bv.whenOf(p) || '') : '');
+    st.inp.price_note = '';
+    if (Bv && Bv.stakeOf(p)) {
+      var sv = Bv.stakeOf(p);
+      st.inp.price_note = '건물 전체 환산(추산) — 지분 ' + sv.pct + '% 매각 ' + nf(sv.price) + '억 기준';
+    } else if (p && p.buyConf) {
+      st.inp.price_note = String(p.buyConf);
+    }
+    st.inp.price_warn = Bv ? (Bv.stakeWarn(p) || Bv.scopeWarn(p) || '') : '';
     try { window.NAI_VAL.show(); } catch (e) { /* noop */ }
   }
 

@@ -83,10 +83,10 @@
      · deal-shilla-cheonan 인수 760억(2019-07) — props.prep(조선비즈 2026-12-18)
      · hotel-op-007 매입 540억(2023 편입) — props.value(매입가) */
   var KNOWN_BUY = {
-    'off-063': { v: 1157, basis: '매입가(2024.3Q)', note: '우협 제시 1,460억' },
-    'off-rst-025': { v: 2023, basis: '실거래 매입가(2024.06)', note: '거론가 2,400억' },
-    'deal-shilla-cheonan': { v: 760, basis: '매입가(2019.07)', note: '장부가 723억 · 시장 예상 800~900억' },
-    'hotel-op-007': { v: 540, basis: '매입가(2023)', note: '매입 Cap Rate 약 7%' }
+    'off-063': { v: 1157, at: '2024.3Q', basis: '매입가(2024.3Q)', note: '우협 제시 1,460억' },
+    'off-rst-025': { v: 2023, at: '2024.06', basis: '실거래 매입가(2024.06)', note: '거론가 2,400억' },
+    'deal-shilla-cheonan': { v: 760, at: '2019.07', basis: '매입가(2019.07)', note: '장부가 723억 · 시장 예상 800~900억' },
+    'hotel-op-007': { v: 540, at: '2023', basis: '매입가(2023)', note: '매입 Cap Rate 약 7%' }
   };
 
   /* 매입가 미공개 → 공시 자산총계(장부가) 기준으로만 보여 줍니다(가정 아님, 공시 수치). */
@@ -286,15 +286,19 @@
   }
 
   /* ─────────────── 기준가 (매입 원본 우선) ─────────────── */
+  function buyWhenOf(p) {
+    if (window.JKCM_BUY && window.JKCM_BUY.whenOf) { try { return window.JKCM_BUY.whenOf(p) || ''; } catch (e) { /* noop */ } }
+    return String((p && p.buyAt) || '');
+  }
   function priceOf(p) {
     var k = KNOWN_BUY[p.id];
-    if (k) return { v: k.v, basis: k.basis, note: k.note || '', kind: 'buy' };
+    if (k) return { v: k.v, when: k.at || '', basis: k.basis, note: k.note || '', kind: 'buy' };
     var fb = FALLBACK_PRICE[p.id];
-    if (fb) return { v: fb.v, basis: fb.basis, note: fb.note || '', kind: 'book' };
+    if (fb) return { v: fb.v, when: '', basis: fb.basis, note: fb.note || '', kind: 'book' };
     if (p.value != null && Number(p.value) > 0) {
       var b = String(p.basis || '금액');
-      return { v: Number(p.value), basis: b, note: '',
-        kind: /매입|인수|거래가|취득/.test(b) ? 'buy' : 'ref' };
+      var kd = /매입|인수|거래가|취득/.test(b) ? 'buy' : 'ref';
+      return { v: Number(p.value), when: kd === 'buy' ? buyWhenOf(p) : '', basis: b, note: '', kind: kd };
     }
     /* 시트 facts 매입가 텍스트에서 확인되는 경우 */
     var a = assetsMap()[p.id] || {};
@@ -302,7 +306,7 @@
     for (var i = 0; i < facts.length; i++) {
       if (/^(매입가|매입가\/추정가|매입가격|취득가)$/.test(String(facts[i].l || ''))) {
         var m = String(facts[i].v || '').match(/([\d,]+(?:\.\d+)?)\s*억/);
-        if (m) return { v: Number(m[1].replace(/,/g, '')), basis: '매입가(시트 facts)', note: '', kind: 'buy' };
+        if (m) return { v: Number(m[1].replace(/,/g, '')), when: buyWhenOf(p), basis: '매입가(시트 facts)', note: '', kind: 'buy' };
       }
     }
     return null;
@@ -722,8 +726,17 @@
     if (!c.price) return '<td class="num scoreprice">미공개<span class="scoremut">' + esc(c.reason || '') + '</span></td>';
     var px = (sm && sm.px != null) ? sm.px : c.price.v;
     var base = (sm && sm.basePx != null) ? sm.basePx : c.price.v;
-    var sub = [c.price.basis, c.price.note].filter(Boolean).join(' · ');
-    var h = '<td class="num scoreprice"><b>' + comma(px) + '억</b><span class="scoremut">' + esc(sub) + '</span>';
+    var B = window.JKCM_BUY || null;
+    var stake = B && B.stakeOf ? B.stakeOf(p) : null;
+    var whenTxt = (c.price.kind === 'buy') ? buyWhenOf(p) : '';
+    var timeLine = (c.price.kind === 'buy')
+      ? (stake ? ((whenTxt || '매입시점 미확인') + ' 매입 · 건물 전체 환산(지분 ' + stake.pct + '% 매각 ' + comma(stake.price) + '억, 추산)')
+               : (whenTxt ? whenTxt + ' 매입' : '매입시점 미확인'))
+      : '';
+    var sub = [timeLine, c.price.basis, c.price.note].filter(Boolean).join(' · ');
+    var h = '<td class="num scoreprice"><b>' + comma(px) + '억</b><span class="scoremut scorebuyat">' + esc(sub) + '</span>';
+    if (B && B.stakeWarn) { var sw = B.stakeWarn(p); if (sw && c.price.kind === 'buy') h += '<span class="scoremut buywarn">' + esc(sw) + '</span>'; }
+    if (B && B.scopeWarn) { var scw = B.scopeWarn(p); if (scw && c.price.kind === 'buy') h += '<span class="scoremut buywarn">' + esc(scw) + '</span>'; }
     if (sm && sm.adjusted) {
       h += '<span class="simadj"><span class="simadj-badge">조정됨</span>' +
         '<span class="scoremut simadj-line">기준 ' + comma(base) + '억 → ' + comma(px) + '억 (' + adjTxt(sm.adjPct) + ')</span></span>';
@@ -835,11 +848,11 @@
     var ow = withOwner ? '<th>소유주</th>' : '';
     if (adm === false) {
       /* 비관리자 — 결과 숫자만: 잔여 용적률(밸류에드 상세)과 요구수익률 상수는 뺍니다. */
-      return '<thead><tr><th>순위</th><th>물건</th>' + ow + '<th>권역 · 규모</th><th class="num">매입가(원본)</th><th class="num">Entry Cap</th>' +
+      return '<thead><tr><th>순위</th><th>물건</th>' + ow + '<th>권역 · 규모</th><th class="num">매입가(원본)<br>(매입시점)</th><th class="num">Entry Cap</th>' +
         '<th class="num">Lev. IRR</th><th class="num">역산 매수가</th>' +
         '<th>만기 · 상태</th><th>판단</th></tr></thead>';
     }
-    return '<thead><tr><th>순위</th><th>물건</th>' + ow + '<th>권역 · 규모</th><th class="num">매입가</th><th class="num">Entry Cap</th>' +
+    return '<thead><tr><th>순위</th><th>물건</th>' + ow + '<th>권역 · 규모</th><th class="num">매입가<br>(매입시점)</th><th class="num">Entry Cap</th>' +
       '<th class="num">Lev. IRR</th><th class="num">역산 매수가 @' + n1(reqProfiles().core) + '%</th>' +
       '<th>잔여 용적률</th><th>만기 · 상태</th><th>판단</th></tr></thead>';
   }
@@ -956,9 +969,16 @@
     var farMain = c.far.headroom != null ? pctp(c.far.headroom) : '미확인';
     var farSub = c.far.cur != null && c.far.allowed != null ? (n1(c.far.cur) + ' / ' + comma(c.far.allowed) + '%') : (c.far.reason || '');
     var gapTxt = (c.price && c.solve7 != null && isFinite(c.solve7)) ? '매입가 ' + ((c.price.v - c.solve7) / c.solve7 * 100 > 0 ? '+' : '') + ((c.price.v - c.solve7) / c.solve7 * 100).toFixed(0) + '%' : '';
+    var B0 = window.JKCM_BUY || null;
+    var stake0 = B0 && B0.stakeOf ? B0.stakeOf(p) : null;
+    var when0 = c.price ? buyWhenOf(p) : '';
+    var baseSub = c.price ? (sm.adjusted ? ('기준 ' + comma(sm.basePx) + '억 → ' + comma(sm.px) + '억 (' + adjTxt(sm.adjPct) + ')') : c.price.basis) : '';
+    if (c.price && c.price.kind === 'buy') baseSub = stake0
+      ? ((when0 || '매입시점 미확인') + ' 매입 · 건물 전체 환산(지분 ' + stake0.pct + '% 매각 ' + comma(stake0.price) + '억 기준, 추산)')
+      : ((when0 ? when0 + ' 매입' : '매입시점 미확인') + ' · ' + baseSub);
     h += '<div class="scorekpis">' +
-      '<div><span>기준가' + (sm.adjusted ? ' (조정됨)' : '') + '</span><b>' + (c.price ? comma(c.price.v) + '억' : '미공개') + '</b><i>' +
-        esc(c.price ? (sm.adjusted ? ('기준 ' + comma(sm.basePx) + '억 → ' + comma(sm.px) + '억 (' + adjTxt(sm.adjPct) + ')') : c.price.basis) : '') + '</i>' +
+      '<div><span>기준가(매입가)' + (sm.adjusted ? ' (조정됨)' : '') + '</span><b>' + (c.price ? comma(c.price.v) + '억' : '미공개') + '</b><i>' +
+        esc(baseSub) + '</i>' +
         ((adm && sm.adjusted) ? ' <button type="button" class="simrowreset" data-sim-act="reset" data-sim-id="' + esc(p.id) + '">초기화</button>' : '') + '</div>' +
       '<div><span>Entry Cap</span><b>' + (c.entryCap != null && isFinite(c.entryCap) ? n2(c.entryCap) + '%' : '—') + '</b><i>' + (adm ? (c.hotel ? '호텔 지표' : 'NOI ÷ 기준가') : '') + '</i></div>' +
       '<div><span>Levered IRR</span><b class="' + (c.levIrr != null && c.levIrr >= c.req.va ? 'scoregood' : (c.levIrr != null && c.levIrr < 0 ? 'scorebad' : '')) + '">' +
@@ -967,6 +987,13 @@
       '<div><span>역산 매수가' + (adm ? ' @' + n1(c.req.core) + '%' : '') + '</span><b>' + (c.solve7 != null && isFinite(c.solve7) ? comma(c.solve7) + '억' : '—') + '</b><i>' + gapTxt + '</i></div>' +
       (adm ? '<div><span>잔여 용적률</span><b class="' + (c.far.headroom != null && c.far.headroom >= 100 ? 'scoregood' : (c.far.headroom != null && c.far.headroom < 0 ? 'scorebad' : '')) + '">' + esc(farMain) + '</b><i>' + esc(farSub) + '</i></div>' : '') +
       '</div>';
+    if (c.price && c.price.kind === 'buy') {
+      var wl = [];
+      if (B0 && B0.stakeWarn) { var sw1 = B0.stakeWarn(p); if (sw1) wl.push(sw1); }
+      if (B0 && B0.scopeWarn) { var scw1 = B0.scopeWarn(p); if (scw1) wl.push(scw1); }
+      if (wl.length) h += '<p class="kv-note buywarn"><b>' + wl.map(esc).join('</b><br><b>') + '</b></p>';
+      if (p.buyNote) h += '<p class="kv-note">' + esc(p.buyNote) + '</p>';
+    }
     h += '<p class="kv-note">판단 — ' + esc(verdictOf(c, adm)) +
       (adm ? (' · 점수 ' + n1(s.total) + '점 (수익성 ' + n1(s.profit) + ' · 밸류애드 ' + n1(s.va) + ' · 진행도 ' + n1(s.progress) + ' · 자본구조 ' + s.cap + ')' +
         (c.ltvAssumed || c.rateAssumed ? ' · LTV·금리 일부 가정(' + (c.ltvAssumed ? 'LTV ' + n1(c.ltv) + '%' : '') + (c.rateAssumed ? (c.ltvAssumed ? ', ' : '') + '금리 ' + n2(c.rate) + '%' : '') + ')' : '')) : '') + '</p>';

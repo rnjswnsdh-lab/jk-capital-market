@@ -806,7 +806,9 @@
   function fieldHTML(f, v) {
     if (f.when && S.inp.rent_mode !== f.when) return '';
     var id = 'v-' + f.k;
-    var label = '<label for="' + id + '">' + esc(f.l) + '</label>';
+    var lab = f.l;
+    if (f.k === 'price_eok' && S.inp.price_at) lab = f.l + ' — ' + S.inp.price_at + ' 매입';
+    var label = '<label for="' + id + '">' + esc(lab) + '</label>';
     var inp;
     if (f.t === 'select') {
       inp = '<select id="' + id + '" data-k="' + f.k + '">' + f.opts.map(function (o) {
@@ -818,7 +820,12 @@
       inp = '<input id="' + id + '" data-k="' + f.k + '" type="number" inputmode="decimal" value="' + esc(v) + '"' +
         (f.step ? ' step="' + f.step + '"' : '') + (f.min !== undefined ? ' min="' + f.min + '"' : '') + (f.max !== undefined ? ' max="' + f.max + '"' : '') + '>';
     }
-    return '<div class="vf' + (f.w === 2 ? ' wide' : '') + '">' + label + inp + '</div>';
+    var hint = '';
+    if (f.k === 'price_eok' && S.inp.price_at) {
+      hint = '<div class="vf-hint" style="font-size:11px;line-height:1.35;color:#6b7280;margin-top:2px">' +
+        esc(S.inp.price_at + ' 매입' + (S.inp.price_note ? ' · ' + S.inp.price_note : '')) + '</div>';
+    }
+    return '<div class="vf' + (f.w === 2 ? ' wide' : '') + '">' + label + inp + hint + '</div>';
   }
 
   function inputsHTML(r) {
@@ -851,7 +858,7 @@
         '<span class="vk-v">' + value + '</span>' + (sub ? '<span class="vk-s">' + sub + '</span>' : '') + '</div>';
     }
     return [
-      card('매입가', n0(r.price) + '억', '평당 ' + n0(r.pricePerPy / 1e4) + '만원'),
+      card('매입가', n0(r.price) + '억', '평당 ' + n0(r.pricePerPy / 1e4) + '만원' + (S.inp.price_at ? ' · ' + S.inp.price_at + ' 매입' : '')),
       card('총투자비', n0(r.total) + '억', '부대비용 ' + n0(r.acq) + '억 · CAPEX ' + n0(r.capex0) + '억'),
       card('에쿼티', n0(r.equity) + '억', '부채 ' + n0(r.senior + r.mezz) + '억 · LTV ' + pct1(r.ltv)),
       card('1년차 NOI', n1(r.noi1) + '억', 'Going-in Cap ' + pct2(r.entryCap * 100)),
@@ -1279,6 +1286,7 @@
     html += '<main class="val-out">';
     html += valBarHTML();
     html += '<div class="val-kpis" id="valKpis">' + kpiHTML(r) + '</div>';
+    if (S.inp.price_warn) html += '<p class="val-assume-note buywarn"><b>' + esc(S.inp.price_warn) + '</b></p>';
     html += '<section class="val-block"><h3>연도별 현금흐름 <span>(단위: 억원)</span></h3><div class="val-table-wrap" id="valCF">' + cashflowHTML(r) + '</div></section>';
     if (vaAllowed()) { html += vaSectionHTML(r); html += vaReverseHTML(r); }
     else html += vaLockedHTML();
