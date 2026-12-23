@@ -883,6 +883,7 @@
     var f = factsOf(a);
     var cap = (a && a.cap) || null;
     var B = window.JKCM_BUY || null;
+    var fd = farOf(p), un = farUnresolvedOf(p), bld = (fd && fd.bld) || null;
     var h = '<div class="anacard"><h4>권리·자본구조 <span>시트 기록</span></h4><table class="anat"><thead><tr><th>항목</th><th>값</th><th>출처</th><th>등급</th></tr></thead><tbody>';
     h += '<tr><th>소유·운용</th><td>' + esc((p && p.owner) || '미확인') + '</td><td class="srcq">' + esc(a && a.sheetOwner ? a.sheetOwner : '') + '</td><td>' + gbadge((p && p.owner && p.owner !== '미확인') ? '확정' : '미입력') + '</td></tr>';
     var hasBuyP = p && (p.buy != null && p.buy !== '' || (p.value != null && /매입|인수|취득/.test(String(p.basis || ''))));
@@ -899,10 +900,30 @@
     } else {
       h += '<tr><th>자본구조</th><td><span class="mut">미입력</span></td><td class="srcq">차입·금리·LTV 기록 없음</td><td>' + gbadge('미입력') + '</td></tr>';
     }
-    h += '<tr><th>용도지역</th><td>' + (f['용도지역'] ? esc(f['용도지역']) : '<span class="mut">미입력</span>') + '</td><td class="srcq">시트 facts</td><td>' + gbadge(f['용도지역'] ? '확정' : '미입력') + '</td></tr>';
-    h += '<tr><th>대지면적</th><td>' + (f['대지면적'] ? esc(f['대지면적']) : '<span class="mut">미입력</span>') + '</td><td class="srcq">시트 facts</td><td>' + gbadge(f['대지면적'] ? '확정' : '미입력') + '</td></tr>';
-    h += '<tr><th>연면적</th><td>' + (f['연면적'] ? esc(f['연면적']) : ((p && p.size) ? esc(p.size) : '<span class="mut">미입력</span>')) + '</td><td class="srcq">시트 facts · 물건 표기</td><td>' + gbadge((f['연면적'] || p && p.size) ? '확정' : '미입력') + '</td></tr>';
-    h += '<tr><th>등기·대장</th><td><span class="mut">미확인 — 등기부등본·토지대장·건축물대장 원문 미확보</span></td><td class="srcq">확인 필요</td><td>' + gbadge('미입력') + '</td></tr>';
+    /* 2026-12-24 — 용도지역·대지·대장은 시트 facts만 읽어서, 이미 조사해 둔 JKCM_FAR(토지이음 84건·건축물대장)
+       가 이 표에 하나도 안 붙어 있었습니다. 시트 → 조사본 순으로 읽고 출처·등급을 그대로 적습니다. */
+    var fz = f['용도지역'] || (fd && fd.zone) || '';
+    var ztxt = fz ? esc(fz) + (fd && fd.districts && fd.districts.length ? ' <span class="mut">· ' + esc(fd.districts.join(' · ')) + '</span>' : '')
+      : '<span class="mut">' + (un ? esc(un.note) : '미조회 — 토지이음 조사본 없음') + '</span>';
+    var zsrc = f['용도지역'] ? '시트 facts' : (fd ? '토지이음 토지이용계획 2026-12-23' : (un ? '토지이음 조회 불가' : '확인 필요'));
+    h += '<tr><th>용도지역</th><td>' + ztxt + '</td><td class="srcq">' + esc(zsrc) + '</td><td>' + gbadge(fz ? '확정' : '미입력') + '</td></tr>';
+    h += '<tr><th>허용 용적률 (조례·지구단위)</th><td>' + (fd && fd.allowed > 0 ? n1(Number(fd.allowed)) + '%' + (fd.gosiStatus ? ' <span class="mut">· ' + esc(fd.gosiStatus) + (fd.gosiNo ? ' ' + esc(fd.gosiNo) : '') + '</span>' : '')
+      : '<span class="mut">' + (fd ? (fd.officeBasis ? esc(fd.officeBasis) : '미조회') : (un ? esc(un.note) : '미조회 — 조사본 없음')) + '</span>') +
+      '</td><td class="srcq">' + esc(fd ? (fd.allowedBase || fd.officeBasis || '토지이음 2026-12-23') : '확인 필요') + '</td><td>' + gbadge(fd && (fd.allowed > 0 || fd.officeFar > 0) ? (fd.officeGrade || '확정') : '미입력') + '</td></tr>';
+    var bldTxt = '';
+    if (bld && bld.siteM2 > 0) bldTxt = nf(Math.round(Number(bld.siteM2))) + '㎡ (' + n1(Number(bld.siteM2) / PY) + '평)';
+    h += '<tr><th>대지면적</th><td>' + (f['대지면적'] ? esc(f['대지면적']) : (bldTxt || '<span class="mut">미입력</span>')) + '</td><td class="srcq">' + (f['대지면적'] ? '시트 facts' : (bldTxt ? '건축물대장 대지면적(공개자료 2026-10)' : '확인 필요')) + '</td><td>' + gbadge((f['대지면적'] || bldTxt) ? '확정' : '미입력') + '</td></tr>';
+    var gfaTxt = (bld && bld.gfaM2 > 0) ? nf(Math.round(Number(bld.gfaM2))) + '㎡' : '';
+    h += '<tr><th>연면적</th><td>' + (f['연면적'] ? esc(f['연면적']) : (gfaTxt || ((p && p.size) ? esc(p.size) : '<span class="mut">미입력</span>'))) + '</td><td class="srcq">' + (f['연면적'] ? '시트 facts' : (gfaTxt ? '건축물대장 연면적(공개자료 2026-10)' : '시트 facts · 물건 표기')) + '</td><td>' + gbadge((f['연면적'] || gfaTxt || (p && p.size)) ? '확정' : '미입력') + '</td></tr>';
+    if (bld) {
+      var bbits = [];
+      if (bld.use) bbits.push('용도 ' + bld.use);
+      if (bld.year) bbits.push(bld.year + '년 준공');
+      if (bld.far > 0) bbits.push('용적률 ' + n1(Number(bld.far)) + '%');
+      if (bld.bcr > 0) bbits.push('건폐율 ' + n1(Number(bld.bcr)) + '%');
+      h += '<tr><th>건축물대장</th><td>' + esc(bbits.join(' · ') || '확인됨') + '</td><td class="srcq">건축물대장 공개자료(건축HUB 2026-10)</td><td>' + gbadge('확정') + '</td></tr>';
+    }
+    h += '<tr><th>등기·대장</th><td>' + (bld ? '<span class="mut">건축물대장 확인 · 등기부등본·토지대장 원문 미확보</span>' : (fd ? '<span class="mut">건축물대장 미조회 · 등기부등본·토지대장 원문 미확보</span>' : '<span class="mut">미확인 — 등기부등본·토지대장·건축물대장 원문 미확보</span>')) + '</td><td class="srcq">' + (bld ? '건축HUB 2026-10 · 등기 확인 필요' : '확인 필요') + '</td><td>' + gbadge(bld ? '부분 확인' : '미입력') + '</td></tr>';
     h += '<tr><th>선순위 채권·가압류·유치권</th><td><span class="mut">미확인 — 권리분석 원문(등기·매도측 확인서) 미확보</span></td><td class="srcq">확인 필요</td><td>' + gbadge('미입력') + '</td></tr>';
     h += '</tbody></table>';
     h += '<p class="ananote">' + ((cap && (cap.ltv || cap.rate)) ? '<b>기록</b> — 밸류에이션·역산·순위 계산에는 LTV 60% · 금리 5.7% 일괄 가정을 씁니다(전 물건 · 자본구조 기록 금리·LTV 승계 안 함, 2026-12-24). ' : '') + '등기·소유자·지분은 수지 계산을 막는 조건이 아니라 참고 정보입니다(계산 입력으로 쓰지 않습니다). 확인된 원문이 오면 이 표에 등급과 함께 붙입니다.</p></div>';
