@@ -986,25 +986,49 @@
     var head = (cur != null && allowed != null) ? Math.round((allowed - cur) * 10) / 10 : null;
     return { it: it, un: un, vz: vz, allowed: allowed, hotelFar: hotelFar, cur: cur, curSrc: curSrc, head: head };
   }
-  function vaCompute(p, st, mk, cp, prof) {
+  /* 2026-12-24 — 증축 · 데이터센터 컨버전 가정 보정(P)을 받아 계산합니다.
+     P 가 없으면 기존과 똑같이 VA_STRAT(st) · 전역 exitAdj(cp) · 기본 상수만 씁니다(기본값 불변).
+     P 는 vaParamsOf(kind, p) 가 만든 물건별 유효 가정(기본값 + 전역 + 물건별 보정)입니다. */
+  function vaCompute(p, st, mk, cp, prof, P) {
     var area = Number(p.area) || 0;
-    var capex = area * Number(st.capPerPy) / 1e4;   /* 만원/평 × 평 ÷ 1e4 = 억 */
+    var C = vaBaseConst(), sk = vaSecKey(p);
+    var pU = P ? Number(P.uplift) : Number(st.uplift);
+    var pV = P ? Number(P.vacancy) : Number(st.vacancy);
+    var pCap = P ? Number(P.capPerPy) : Number(st.capPerPy);
+    var pEC = P ? Number(P.exitCap) : Number(st.exitCap);
+    var pG = P ? Number(P.growth) : Number(st.growth);
+    var pLtv = P ? Number(P.ltv) : cp.ltv;
+    var pRate = P ? Number(P.rate) : cp.rate;
+    var pHold = P ? Number(P.hold) : exitAdj().hold;
+    var pIrr = P ? Number(P.vaIrr) : prof.vaIrr;
+    var pAcq = P ? Number(P.acqPct) : Number(C.acqCostPct[sk]);
+    var pExitCost = P ? Number(P.exitCost) : Number(C.exitCostPct);
+    var capex = area * pCap / 1e4;   /* 만원/평 × 평 ÷ 1e4 = 억 */
     var ecap = effExitCap(p, mk);
     var over = {
-      rent_per_py_month: mk.rentWon * (1 + Number(st.uplift) / 100),
-      vacancy_pct: Math.max(0, mk.vacPct - Number(st.vacancy)),
+      rent_per_py_month: mk.rentWon * (1 + pU / 100),
+      vacancy_pct: Math.max(0, mk.vacPct - pV),
       capex_initial: Math.round(capex * 10) / 10,
-      exit_cap_pct: ecap + Number(st.exitCap),
-      rent_growth_pct: 2.0 + Number(st.growth),
-      hold_years: exitAdj().hold
+      exit_cap_pct: ecap + pEC,
+      rent_growth_pct: C.rentGrowthBase + pG,
+      hold_years: pHold,
+      acq_cost_pct: pAcq,
+      exit_cost_pct: pExitCost
     };
-    var price = solveX(p, mk, cp.ltv, cp.rate, 'irr', prof.vaIrr, over, p.value != null ? Number(p.value) : 1000);
-    return { price: price, capex: capex, over: over };
+    var price = solveX(p, mk, pLtv, pRate, 'irr', pIrr, over, p.value != null ? Number(p.value) : 1000);
+    var rr = price != null ? calcAt(p, price, mk, pLtv, pRate, over) : null;
+    return { price: price, capex: capex, over: over, calc: rr, vaIrr: pIrr, ltv: pLtv, rate: pRate, hold: pHold, ecapBase: ecap };
   }
   function stratNote(st, mk, capBase) {
     var cb = (capBase != null && isFinite(capBase)) ? capBase : (mk ? mk.capPct : 0);
     return '임대료 ' + (st.uplift > 0 ? '+' : '') + st.uplift + '% · 공실 ' + (st.vacancy > 0 ? '−' : (st.vacancy < 0 ? '+' : '')) + Math.abs(st.vacancy) +
       '%p · CapEx ' + comma(st.capPerPy) + '만원/평 · Exit Cap ' + (cb + st.exitCap).toFixed(2) + '% · 성장 ' + (2.0 + st.growth).toFixed(1) + '% · ' + exitAdj().hold + '년';
+  }
+  /* P(물건별 유효 가정)로 같은 형식의 문구를 만듭니다 — 기본값에서는 stratNote 와 같은 문자열. */
+  function stratNoteP(P, mk, capBase) {
+    var cb = (capBase != null && isFinite(capBase)) ? capBase : (mk ? mk.capPct : 0);
+    return '임대료 ' + (P.uplift > 0 ? '+' : '') + P.uplift + '% · 공실 ' + (P.vacancy > 0 ? '−' : (P.vacancy < 0 ? '+' : '')) + Math.abs(P.vacancy) +
+      '%p · CapEx ' + comma(P.capPerPy) + '만원/평 · Exit Cap ' + (cb + P.exitCap).toFixed(2) + '% · 성장 ' + (2.0 + P.growth).toFixed(1) + '% · ' + P.hold + '년';
   }
   function statusWord(st) { return st === 'ok' ? '산출' : (st === 'no' ? '비적합' : (st === 'cond' ? '조건부·참고' : '검토 불가')); }
   function c1(v) {
@@ -1422,6 +1446,305 @@
     }
     refreshHotelRows(p, r, adm);
   }
+  /* ─────────────── 증축(exp) · 데이터센터 컨버전(dc) 가정 보정 · 계산 과정 패널 (2026-12-24 지시) ───────────────
+     2026-12-24 지시(원문): "밸류애드로 했을 때 과정 변동하는 거, 이거 아까 있었잖아 맨 아래쪽에" —
+     호텔 컨버전에만 있던 「계산 과정 + ✏️ 가정 수정」 패널을 증축 · 데이터센터 컨버전에도 같은 형식으로 붙입니다.
+     · 기본값 = valuation.js VA_STRAT 원본 그대로(증축 = 임대료 +12% · 공실 −1%p · CapEx 700만원/평 ·
+       Exit Cap −0.2%p · 성장 2.3% / DC = 임대료 +150% · 공실 0 · CapEx 600만원/평(물류 650) ·
+       Exit Cap +0.5%p · 성장 3.5%) · 전역 가정(역산 매각가 표 ✏️ 가정 수정 — 밸류애드 IRR · LTV ·
+       금리 · 보유기간 · Exit Cap 기준)을 상속합니다.
+     · 보정값은 localStorage 'jkcm:expadj:v1:<assetId>' / 'jkcm:dcadj:v1:<assetId>' 에 물건별 저장하고
+       해당 전략 계산에만 씁니다(호텔 · Core · 다른 물건에는 쓰지 않음). 일반(팀) 모드에서는 숨김.
+     · ⓪ 초기 가정 → ①~⑧ 단계의 모든 숫자는 기존 vaCompute → NAI_VAL_CORE.calc 반환값과 가정에서
+       그대로 가져옵니다(숫자를 새로 만들지 않음 — 기본값에서 기존 vaExp · vaDc 와 같은 숫자). */
+  var VADJ_PREFIX = { exp: 'jkcm:expadj:v1:', dc: 'jkcm:dcadj:v1:' };
+  var VADJ_KEYS = ['uplift', 'vacancy', 'capPerPy', 'exitCap', 'growth', 'vaIrr', 'ltv', 'rate', 'hold', 'acqPct', 'exitCost'];
+  var VADJ_CACHE = { exp: {}, dc: {} };
+  var EXV_OPEN = {};
+  var VADJ_TITLE = { exp: '📐 증축 계산 과정', dc: '🖧 데이터센터 컨버전 계산 과정' };
+  var VADJ_NAME = { exp: '증축', dc: '데이터센터 컨버전' };
+  function vaSecKey(p) { return p && p.sec === '물류' ? 'logistics' : 'office'; }
+  function vaBaseConst() {
+    var sc = SC(), A = (sc && sc.ASSUME) || {};
+    return {
+      rentGrowthBase: (A.rentGrowthPct != null ? Number(A.rentGrowthPct) : 2.0),
+      exitCostPct: (A.exitCostPct != null ? Number(A.exitCostPct) : 0.5),
+      opexRatio: A.opexRatio || { office: 0.05, logistics: 0.10 },
+      acqCostPct: A.acqCostPct || { office: 6.4, logistics: 4.6 }
+    };
+  }
+  function vadjStratName(kind, p) {
+    if (kind === 'dc') return (p && p.sec === '물류') ? '물류→데이터센터' : '오피스→데이터센터';
+    return '증축';
+  }
+  function vaDefaults(kind, p) {
+    var st = vaStrat(vadjStratName(kind, p)) || {};
+    var C = vaBaseConst(), sk = vaSecKey(p);
+    return {
+      uplift: Number(st.uplift) || 0,
+      vacancy: Number(st.vacancy) || 0,
+      capPerPy: Number(st.capPerPy) || 0,
+      exitCap: Number(st.exitCap) || 0,
+      growth: Number(st.growth) || 0,
+      vaIrr: baseProfile().vaIrr,
+      ltv: 60, rate: 5.7, hold: 5,
+      acqPct: Number(C.acqCostPct[sk]) || 0,
+      exitCost: Number(C.exitCostPct) || 0
+    };
+  }
+  function vadjLoad(kind, id) {
+    id = String(id || '');
+    var ch = VADJ_CACHE[kind];
+    if (Object.prototype.hasOwnProperty.call(ch, id)) return ch[id];
+    var o = null;
+    try {
+      var raw = window.localStorage ? window.localStorage.getItem(VADJ_PREFIX[kind] + id) : null;
+      if (raw) { var j = JSON.parse(raw); if (j && typeof j === 'object') o = j; }
+    } catch (e) { o = null; }
+    ch[id] = o;
+    return o;
+  }
+  function vadjCount(kind, id) {
+    var sv = vadjLoad(kind, id), n = 0;
+    if (sv) for (var i = 0; i < VADJ_KEYS.length; i++) if (sv[VADJ_KEYS[i]] != null && isFinite(Number(sv[VADJ_KEYS[i]]))) n++;
+    return n;
+  }
+  function vadjWrite(kind, id, o) {
+    id = String(id || '');
+    if (!o || !Object.keys(o).length) {
+      try { if (window.localStorage) window.localStorage.removeItem(VADJ_PREFIX[kind] + id); } catch (e) {}
+      VADJ_CACHE[kind][id] = null;
+      return;
+    }
+    try { if (window.localStorage) window.localStorage.setItem(VADJ_PREFIX[kind] + id, JSON.stringify(o)); } catch (e) {}
+    VADJ_CACHE[kind][id] = o;
+  }
+  function vadjSet(kind, id, k, v) {
+    var cur = vadjLoad(kind, id), o = {};
+    if (cur) for (var kk in cur) if (Object.prototype.hasOwnProperty.call(cur, kk)) o[kk] = cur[kk];
+    var p = propById(id) || { sec: '오피스' };
+    var def = vaDefaults(kind, p);
+    v = Number(v);
+    if (!isFinite(v)) return;
+    if (Math.abs(v - Number(def[k])) < 1e-9) delete o[k]; else o[k] = v;
+    vadjWrite(kind, id, o);
+  }
+  function vadjReset(kind, id) { vadjWrite(kind, id, null); }
+  /* 유효 가정 — ① 기본값(VA_STRAT · 기본 VA IRR) ② 전역 exitAdj(관리자) ③ 물건별 저장 보정(관리자).
+     호텔 hotelParamsOf 와 같은 우선순위이며, 팀 모드에서는 항상 기본값입니다. */
+  function vaParamsOf(kind, p) {
+    var id = p && p.id;
+    var d = vaDefaults(kind, p), o = {};
+    for (var k in d) if (Object.prototype.hasOwnProperty.call(d, k)) o[k] = d[k];
+    if (isAdminMode()) {
+      var GA = exitAdj();
+      o.vaIrr = GA.vaIrr; o.ltv = GA.ltv; o.rate = GA.rate; o.hold = GA.hold;
+      var sv = (id != null) ? vadjLoad(kind, id) : null;
+      if (sv) for (var i = 0; i < VADJ_KEYS.length; i++) {
+        var kk = VADJ_KEYS[i];
+        if (sv[kk] != null && isFinite(Number(sv[kk]))) o[kk] = Number(sv[kk]);
+      }
+    }
+    if (!isFinite(o.uplift)) o.uplift = d.uplift;
+    if (!isFinite(o.vacancy)) o.vacancy = d.vacancy;
+    if (!(o.capPerPy >= 0)) o.capPerPy = 0;
+    if (!isFinite(o.exitCap)) o.exitCap = d.exitCap;
+    if (!isFinite(o.growth)) o.growth = d.growth;
+    if (!(o.vaIrr > 0)) o.vaIrr = baseProfile().vaIrr;
+    if (!(o.ltv >= 0)) o.ltv = 0; if (o.ltv > 100) o.ltv = 100;
+    if (!(o.rate >= 0)) o.rate = 0;
+    if (!(o.hold >= 1)) o.hold = 1; o.hold = Math.max(1, Math.min(20, Math.round(o.hold)));
+    if (!(o.acqPct >= 0)) o.acqPct = 0;
+    if (!(o.exitCost >= 0)) o.exitCost = 0;
+    return o;
+  }
+  function vadjFieldDefs(kind) {
+    return [
+      { g: '전략 가정 — 임대료 · 공실 · CapEx · 성장', items: [
+        { k: 'uplift', l: '임대료 상향률', u: '%', step: 0.5, min: -50, max: 500 },
+        { k: 'vacancy', l: '공실 해소', u: '%p', step: 0.5, min: -30, max: 100 },
+        { k: 'growth', l: '임대료 상승률 가속', u: '%p', step: 0.1, min: -5, max: 10 },
+        { k: 'capPerPy', l: 'CapEx 단가', u: '만원/평', step: 10, min: 0, max: 5000 },
+        { k: 'exitCap', l: 'Exit Cap 변동', u: '%p', step: 0.1, min: -5, max: 5 }
+      ] },
+      { g: '자본조달 · 비용 · 목표 수익률', items: [
+        { k: 'ltv', l: '선순위 LTV', u: '%', step: 1, min: 0, max: 95 },
+        { k: 'rate', l: '선순위 금리', u: '%', step: 0.1, min: 0, max: 30 },
+        { k: 'hold', l: '보유기간', u: '년', step: 1, min: 1, max: 20 },
+        { k: 'vaIrr', l: '목표 레버드 IRR', u: '%', step: 0.5, min: 1, max: 60 },
+        { k: 'acqPct', l: '취득 부대비용', u: '%', step: 0.1, min: 0, max: 30 },
+        { k: 'exitCost', l: '매각 부대비용', u: '%', step: 0.1, min: 0, max: 20 }
+      ] }
+    ];
+  }
+  function sgnP(v, unit) { return (v > 0 ? '+' : '') + n1(v) + (unit || ''); }
+  function vaStepsHTML(p, o, kind) {
+    var rr = o.calc, rows = (rr && rr.rows) || [], over = o.over || {};
+    var P = o.P || vaParamsOf(kind, p);
+    var d = vaDefaults(kind, p);
+    var mk = o.mk || ((SC() && SC().marketOf) ? SC().marketOf(p) : null);
+    if (!mk) mk = {};
+    var C = vaBaseConst(), sk = vaSecKey(p);
+    var stn = vadjStratName(kind, p);
+    var area = Number(p.area) || 0;
+    var calcArea = rr ? rr.d.area : (mk.areaPy != null ? Number(mk.areaPy) : area);
+    var pya = pyOf(p) || area;
+    var N = rows.length || P.hold;
+    var lastRow = rows.length ? rows[rows.length - 1] : null;
+    var opexRatio = Number((C.opexRatio || {})[sk] || 0) * 100;
+    var ecapBase = (over.exit_cap_pct != null) ? (over.exit_cap_pct - P.exitCap) : effExitCap(p, mk);
+    var finalCap = over.exit_cap_pct;
+    var adjRent = mk.rentWon != null ? mk.rentWon * (1 + P.uplift / 100) : null;
+    var appVac = Math.max(0, (Number(mk.vacPct) || 0) - P.vacancy);
+    var gPct = (over.rent_growth_pct != null) ? over.rent_growth_pct : (C.rentGrowthBase + P.growth);
+    var baseIncome = calcArea * (Number(mk.rentWon) || 0) * 12 / 1e8 * (1 - (Number(mk.vacPct) || 0) / 100);
+    var entryCap = (rr && isFinite(rr.entryCap)) ? rr.entryCap * 100 : null;
+    var perPy = (o.price != null && pya > 0) ? Math.round(o.price * 10000 / pya) : null;
+    var adjN = isAdminMode() ? vadjCount(kind, p.id) : 0;
+    var gAdjN = isAdminMode() ? exadjCount() : 0;
+    function mod(k) { return (Math.abs(Number(P[k]) - Number(d[k])) > 1e-9) ? ' <span class="exhmod">보정</span>' : ''; }
+    var h = '';
+    h += '<div class="exhhead"><b>' + VADJ_TITLE[kind] + ' <span class="exhsub">VA_STRAT 「' + esc(stn) + '」 · 초기 가정(이니셜) → 결과 · 자본조달(금리) 포함</span></b>' +
+      ((adjN || gAdjN) ? '<span class="exhbadge">보정 ' + (adjN + gAdjN) + '개' + (gAdjN ? ' (전역 ' + gAdjN + ')' : '') + '</span>' : '<span class="exhbadge def">기본값</span>') +
+      (isAdminMode() ? '<button type="button" class="exhbtn exhtog" data-vadj-toggle="' + esc(kind + '|' + p.id) + '" aria-expanded="' + (EXV_OPEN[kind + ':' + p.id] ? 'true' : 'false') + '">✏️ 가정 수정</button>' : '') +
+      '</div>';
+    h += '<div class="exhsum">' +
+      '<div class="exhsumc"><b>' + c1(o.price) + '억</b><span>⑧ 역산 매각가 (레버드 IRR ' + n1(P.vaIrr) + '% 기준)</span></div>' +
+      '<div class="exhsumc"><b>' + (perPy != null ? comma(perPy) : '—') + '만원</b><span>⑧ 평당 금액 (연면적 기준)</span></div>' +
+      '<div class="exhsumc"><b>' + n2(entryCap) + '%</b><span>Entry Cap (NOI1 ÷ 매각가)</span></div>' +
+      '<div class="exhsumc"><b>' + c1(rr ? rr.exitValue : null) + '억</b><span>⑥ Exit 매각가치 (Exit Cap ' + n2(finalCap) + '%)</span></div>' +
+      '<div class="exhsumc"><b>' + n1(rr && isFinite(rr.levIrr) ? rr.levIrr * 100 : null) + '%</b><span>⑦ 레버드 IRR (목표 ' + n1(P.vaIrr) + '%)</span></div>' +
+      '<div class="exhsumc"><b>' + c1(rr ? rr.equity : null) + '억</b><span>에쿼티 · 선순위 ' + c1(rr ? rr.senior : null) + '억 (LTV ' + n1(P.ltv) + '% · 금리 ' + n1(P.rate) + '%)</span></div>' +
+      '</div>';
+    /* ⓪ 초기 가정 */
+    h += '<div class="exhsec-t">⓪ 초기 가정 (이니셜)</div><div class="exhgrid">';
+    h += exhG('연면적', comma(area) + '평', 'props.area');
+    h += exhG('계산 임대면적', comma(Math.round(calcArea * 10) / 10) + '평', mk.areaPy != null ? '렌트롤 연면적 기준' : '연면적 × 100%');
+    h += exhG('시장 임대료', comma(mk.rentWon) + '원/평·월', mk.actual ? '렌트롤 실적 Effective' : ('시장 가정 ' + esc(String(mk.regionLabel || '')) + ' ' + esc(String(mk.sizeClass || ''))).trim());
+    h += exhG('임대료 상향률', (P.uplift > 0 ? '+' : '') + n1(P.uplift) + '%' + mod('uplift'), 'VA_STRAT 기본 ' + (d.uplift > 0 ? '+' : '') + n1(d.uplift) + '%');
+    h += exhG('공실률 (시장)', n1(mk.vacPct) + '%', esc(String(mk.vacBasis || '시장 공실')).slice(0, 0) || '시장 공실 가정');
+    h += exhG('공실 해소', (P.vacancy > 0 ? '−' : (P.vacancy < 0 ? '+' : '')) + n1(Math.abs(P.vacancy)) + '%p' + mod('vacancy'), '적용 공실 ' + n1(appVac) + '%');
+    h += exhG('임대료 상승률', n1(gPct) + '%/년' + mod('growth'), '기본 ' + n1(C.rentGrowthBase) + '% + 가속 ' + (P.growth > 0 ? '+' : '') + n1(P.growth) + '%p');
+    h += exhG('보유기간', P.hold + '년' + mod('hold'), '매각 시점');
+    h += exhG('Exit Cap 기준', n2(ecapBase) + '%', '권역·섹터 기준 + 전역 보정');
+    h += exhG('Exit Cap 변동', sgnP(P.exitCap, '%p') + mod('exitCap'), 'VA_STRAT 기본 ' + sgnP(d.exitCap, '%p'));
+    h += exhG('Exit Cap 최종', n2(finalCap) + '%', 'Exit NOI ÷ ' + n2(finalCap) + '%');
+    h += exhG('CapEx 단가', comma(P.capPerPy) + '만원/평' + mod('capPerPy'), '연면적 × 단가 · 초기 1회');
+    h += exhG('취득 부대비용', n1(P.acqPct) + '%' + mod('acqPct'), '취득가 × ' + n1(P.acqPct) + '%');
+    h += exhG('매각 부대비용', n1(P.exitCost) + '%' + mod('exitCost'), 'Exit 매각가치 × ' + n1(P.exitCost) + '%');
+    h += exhG('선순위 LTV', n1(P.ltv) + '%' + mod('ltv'), '총투자비 × ' + n1(P.ltv) + '%');
+    h += exhG('금리', n1(P.rate) + '%' + mod('rate'), '선순위 차입금 × ' + n1(P.rate) + '%');
+    h += exhG('목표 레버드 IRR', n1(P.vaIrr) + '%' + mod('vaIrr'), '역산 매각가를 맞추는 기준 (밸류애드 IRR)');
+    h += exhG('순 OPEX 비율', n1(opexRatio) + '%', '오피스 5% · 물류 10% (시장 공실 기준 임대수입 × 비율)');
+    h += '</div>';
+    /* ①~⑥ 운영 · 매각 */
+    h += '<div class="scorewrap"><table class="anat exhct"><thead><tr><th>단계</th><th>계산 · 수식</th><th class="num">값</th></tr></thead><tbody>';
+    h += exhRow('① 계산 임대면적', mk.areaPy != null ? '렌트롤 연면적 ' + comma(mk.areaPy) + '평' : '연면적 ' + comma(area) + '평 × 100%', comma(Math.round(calcArea * 10) / 10) + '평');
+    h += exhRow('① 표지 임대료 (상향 후)', '시장 임대료 ' + comma(mk.rentWon) + '원/평·월 × (1 ' + (P.uplift >= 0 ? '+ ' : '− ') + n1(Math.abs(P.uplift)) + '%)', comma(Math.round(adjRent)) + '원/평·월');
+    h += exhRow('① 연 임대수입 (표지)', comma(Math.round(calcArea * 10) / 10) + '평 × ' + comma(Math.round(adjRent)) + '원 × 12 ÷ 1억', c1(rr ? rr.d.rentAnnual : null) + '억');
+    h += exhRow('② 적용 공실률', '시장 공실 ' + n1(mk.vacPct) + '% − 공실 해소 ' + n1(P.vacancy) + '%p', n1(appVac) + '%');
+    h += exhRow('② 공실 반영 유효임대수입', '연 임대수입 ' + c1(rr ? rr.d.rentAnnual : null) + '억 × (1 − ' + n1(appVac) + '%)', c1(rr ? rr.d.income1 : null) + '억');
+    h += exhRow('③ 순 OPEX', '시장 공실 기준 임대수입 ' + c1(baseIncome) + '억 × 순 OPEX ' + n1(opexRatio) + '% → OPEX 상승 ' + n1(C.rentGrowthBase) + '%/년', c1(rr ? rr.d.opex1 : null) + '억');
+    h += exhRow('③ NOI 1년차', '유효임대수입 ' + c1(rr ? rr.d.income1 : null) + '억 − 순 OPEX ' + c1(rr ? rr.d.opex1 : null) + '억', c1(rr ? rr.noi1 : null) + '억');
+    h += exhRow('③ 성장 → Exit NOI', '임대수입 × (1 + ' + n1(gPct) + '%)^(y−1), OPEX × (1 + ' + n1(C.rentGrowthBase) + '%)^(y−1) → ' + N + '년차 NOI ' + c1(lastRow ? lastRow.noi : null) + '억 × (1 + ' + n1(gPct) + '%)', 'Exit NOI ' + c1(rr ? rr.exitNoi : null) + '억');
+    h += exhRow('④ CapEx (초기 1회)', '연면적 ' + comma(area) + '평 × ' + comma(P.capPerPy) + '만원/평 ÷ 10,000', c1(rr ? rr.capex0 : o.capex) + '억');
+    h += exhRow('⑤ Exit Cap', '기준 ' + n2(ecapBase) + '% (권역·섹터 기준 + 전역 보정) + 전략 변동 ' + sgnP(P.exitCap, '%p'), n2(finalCap) + '%');
+    h += exhRow('⑥ Exit 매각가치', 'Exit NOI ' + c1(rr ? rr.exitNoi : null) + '억 ÷ Exit Cap ' + n2(finalCap) + '%', c1(rr ? rr.exitValue : null) + '억');
+    h += exhRow('⑥ 매각 순대금', 'Exit 매각가치 ' + c1(rr ? rr.exitValue : null) + '억 × (1 − 매각 부대비용 ' + n1(P.exitCost) + '%)', c1(rr ? rr.netSale : null) + '억');
+    if (rr) {
+      var interest = rows.length ? rows[0].interest : null;
+      var eqRecover = rr.netSale - rr.debtEnd - (rr.deposit || 0);
+      h += '<tr class="exhsec"><th colspan="3">⑦ 자본조달 · 금리 — 취득가(역산 매각가)에서 출발해 레버드 IRR을 계산</th></tr>';
+      h += exhRow('⑦-1 취득가 (역산 매각가)', esc(VADJ_NAME[kind]) + ' 역산 매각가(아래 ⑧에서 레버드 IRR ' + n1(P.vaIrr) + '%로 이분법 산출)', c1(rr.price) + '억');
+      h += exhRow('⑦-2 취득 부대비용', '취득가 ' + c1(rr.price) + '억 × ' + n1(P.acqPct) + '%', c1(rr.acq) + '억');
+      h += exhRow('⑦-3 총투자비', '취득가 ' + c1(rr.price) + ' + 취득 부대비용 ' + c1(rr.acq) + ' + CapEx ' + c1(rr.capex0), c1(rr.total) + '억');
+      h += exhRow('⑦-4 선순위 차입금', '총투자비 ' + c1(rr.total) + '억 × LTV ' + n1(P.ltv) + '%', c1(rr.senior) + '억');
+      h += exhRow('⑦-5 자기자본(에쿼티)', '총투자비 ' + c1(rr.total) + '억 − 선순위 차입금 ' + c1(rr.senior) + '억', c1(rr.equity) + '억');
+      h += exhRow('⑦-6 연 이자 (금리 ' + n1(P.rate) + '%)', '선순위 차입금 ' + c1(rr.senior) + '억 × ' + n1(P.rate) + '% → 매년 동일', c1(interest) + '억/년' + (isFinite(rr.dscrMin) ? ' · 최저 DSCR ' + n2(rr.dscrMin) + 'x' : ''));
+      var cfh = '<table class="anat exhcf"><thead><tr><th>⑦-7 연도별 현금흐름</th><th class="num">NOI</th><th class="num">이자 (' + n1(P.rate) + '%)</th><th class="num">NCF (NOI − 이자)</th><th class="num">누적 NCF</th><th class="num">DSCR</th><th class="num">CoC</th></tr></thead><tbody>';
+      rows.forEach(function (x, i) {
+        cfh += '<tr' + (i === rows.length - 1 ? ' class="last"' : '') + '><td>' + x.y + '년차' + (i === rows.length - 1 ? ' · 매각' : '') + '</td><td class="num">' + c1(x.noi) + '</td><td class="num">' + c1(x.interest) + '</td><td class="num">' + c1(x.ncf) + '</td><td class="num">' + c1(x.cum) + '</td><td class="num">' + (isFinite(x.dscr) ? n2(x.dscr) + 'x' : '—') + '</td><td class="num">' + (isFinite(x.coc) ? n1(x.coc * 100) + '%' : '—') + '</td></tr>';
+      });
+      cfh += '</tbody><tfoot><tr><td colspan="7">Exit — 매각 순대금 ' + c1(rr.netSale) + '억 − 선순위 상환 ' + c1(rr.debtEnd) + '억 = 에쿼티 회수 <b>' + c1(eqRecover) + '억</b> · 에쿼티 현금흐름: 0년차 −' + c1(rr.equity) + '억 → 1~' + N + '년차 NCF → ' + N + '년차 매각 회수 → 레버드 IRR <b>' + n2(rr.levIrr * 100) + '%</b>' + (isFinite(rr.unlevIrr) ? ' (언레버드 ' + n2(rr.unlevIrr * 100) + '%)' : '') + '</td></tr></tfoot></table>';
+      h += '<tr class="exhcfrow"><td colspan="3">' + cfh + '</td></tr>';
+      h += exhRow('⑦-8 레버드 IRR', '에쿼티 −' + c1(rr.equity) + '억 → 연 NCF + 매각 회수 ' + c1(eqRecover) + '억의 IRR', n2(rr.levIrr * 100) + '% (= 목표 ' + n1(P.vaIrr) + '%)' + (isFinite(rr.unlevIrr) ? ' · 언레버드 ' + n2(rr.unlevIrr * 100) + '%' : ''));
+    }
+    /* ⑧ 결과 */
+    h += '<tr class="exhsec"><th colspan="3">⑧ 역산 결과</th></tr>';
+    h += exhRow('⑧ 역산 매각가', '레버드 IRR ' + n1(P.vaIrr) + '%가 되는 최대 매수 가능 가격(이분법 · 가격↑ → 에쿼티↑ → IRR↓)', c1(o.price) + '억');
+    h += exhRow('⑧ 평당 금액', c1(o.price) + '억 × 10,000 ÷ ' + comma(pya) + '평', (perPy != null ? comma(perPy) : '—') + '만원/평');
+    h += exhRow('⑧ Entry Cap', 'NOI 1년차 ' + c1(rr ? rr.noi1 : null) + '억 ÷ 역산 매각가 ' + c1(o.price) + '억', n2(entryCap) + '%');
+    h += '</tbody></table></div>';
+    h += '<p class="exhfoot">모든 숫자는 위 가정(VA_STRAT 기본값 또는 보정값)과 NAI_VAL_CORE.calc 반환값에서 그대로 계산합니다 · 결과를 거꾸로 맞추지 않습니다.' + ((adjN || gAdjN) ? ' 현재 <b>보정 ' + (adjN + gAdjN) + '개</b>' + (gAdjN ? ' (전역 가정 ' + gAdjN + '개 포함)' : '') + ' 적용 중 — ↺ 기본값으로 되돌릴 수 있습니다.' : '') + '</p>';
+    return h;
+  }
+  function vaEditHTML(p, P, kind) {
+    var d = vaDefaults(kind, p);
+    var C = vaBaseConst();
+    var stn = vadjStratName(kind, p);
+    var openKey = kind + ':' + p.id;
+    var h = '<div class="exhedit" id="exv' + esc(kind) + 'edit-' + esc(p.id) + '"' + (EXV_OPEN[openKey] ? '' : ' hidden') + '>';
+    h += '<div class="exhedit-t">✏️ 가정 수정 — 숫자를 바꾸면 이 물건의 ' + esc(VADJ_NAME[kind]) + ' 계산(역산 매각가·평당 금액·Entry Cap·Exit 매각가치·레버드 IRR)이 바로 다시 계산됩니다. 보정값은 이 브라우저에 물건별로 저장(' + esc(VADJ_PREFIX[kind]) + esc(p.id) + ')되고 ' + esc(VADJ_NAME[kind]) + ' 산정에만 씁니다. 전역 가정(Core/Core+ IRR·CoC · 밸류애드 IRR · LTV · 금리 · 보유기간 · Exit Cap)은 역산 매각가 표의 ✏️ 가정 수정에서 바꾸며, 여기서 물건별로 보정한 값이 전역 값보다 우선합니다.</div>';
+    vadjFieldDefs(kind).forEach(function (grp) {
+      h += '<div class="exhfg"><h5>' + esc(grp.g) + '</h5><div class="exhgrid2">';
+      grp.items.forEach(function (f) {
+        var v = P[f.k];
+        var isMod = Math.abs(Number(v) - Number(d[f.k])) > 1e-9;
+        h += '<label class="exhf' + (isMod ? ' mod' : '') + '"><span>' + esc(f.l) + ' <em>보정</em></span>' +
+          '<b><input type="number" inputmode="decimal" data-vadj="' + esc(kind + '|' + p.id + '|' + f.k) + '" value="' + esc(v) + '" step="' + f.step + '" min="' + f.min + '" max="' + f.max + '"> ' + esc(f.u) + '</b></label>';
+      });
+      h += '</div></div>';
+    });
+    var defTxt = '임대료 ' + sgnP(d.uplift, '%') + ' · 공실 해소 ' + n1(d.vacancy) + '%p · CapEx ' + comma(d.capPerPy) + '만원/평 · Exit Cap 변동 ' + sgnP(d.exitCap, '%p') + ' · 임대료 상승률 ' + n1(C.rentGrowthBase + d.growth) + '%/년 (가속 ' + sgnP(d.growth, '%p') + ')';
+    h += '<div class="exhbtns"><button type="button" class="exhbtn exhreset" data-vadj-reset="' + esc(kind + '|' + p.id) + '">↺ 기본값으로</button>' +
+      '<span class="exhnote">기본값 = valuation.js VA_STRAT 「' + esc(stn) + '」 (' + esc(defTxt) + ') · 목표 레버드 IRR ' + n1(d.vaIrr) + '% · 전역 가정(LTV ' + n1(exitAdj().ltv) + '% · 금리 ' + n1(exitAdj().rate) + '% · 보유 ' + exitAdj().hold + '년) 포함 · 되돌리면 저장된 물건별 보정값을 지웁니다.</span></div>';
+    h += '</div>';
+    return h;
+  }
+  function vaDetailHTML(p, kind) {
+    if (!isAdminMode()) return '';
+    var r = evalOf(p);
+    var o = r && r.va && r.va[kind];
+    if (!o || o.price == null || !o.calc || !o.P) return '';
+    return '<div class="excfbox exhbox" id="exv' + esc(kind) + '-' + esc(p.id) + '">' +
+      '<div class="exhbody" id="exv' + esc(kind) + 'body-' + esc(p.id) + '">' + vaStepsHTML(p, o, kind) + '</div>' +
+      vaEditHTML(p, o.P, kind) + '</div>';
+  }
+  function refreshVaRows(p, r, adm, kind) {
+    var id = p.id, o = r.va[kind];
+    var vr = document.querySelector('tr[data-exvrow="' + kind + '|' + id + '"]');
+    if (vr && o) hotelSwapOuter(vr, vaRowHTML(o, adm));
+    var kp = document.getElementById('exkpi-' + id);
+    if (kp) hotelSwapOuter(kp, exitKpisHTML(r, profile(), adm));
+    var tr = document.querySelector('tr[data-exrow="' + id + '"]');
+    if (tr) {
+      var tmp = document.createElement('div');
+      tmp.innerHTML = '<table><tbody>' + rowHTML(r, rankOf(id) || '', adm) + '</tbody></table>';
+      var ntr = tmp.querySelector('tr');
+      if (ntr && ntr.outerHTML) tr.outerHTML = ntr.outerHTML;
+    }
+  }
+  function refreshVaAsset(id, kind, full) {
+    var p = propById(id);
+    if (!p) return;
+    delete MEMO[id];
+    RANK = null;
+    var r = evalOf(p);
+    var o = r.va[kind];
+    var adm = isAdminMode();
+    var boxId = 'exv' + kind + '-' + id;
+    if (full) {
+      var box = document.getElementById(boxId);
+      var ed = document.getElementById('exv' + kind + 'edit-' + id);
+      if (ed && !ed.hidden) EXV_OPEN[kind + ':' + id] = true;
+      if (box && o && o.price != null) hotelSwapOuter(box, vaDetailHTML(p, kind));
+    } else {
+      var bd = document.getElementById('exv' + kind + 'body-' + id);
+      if (bd && o && o.price != null) bd.innerHTML = vaStepsHTML(p, o, kind);
+      else if (bd && (!o || o.price == null)) { var bx = document.getElementById(boxId); if (bx && bx.parentNode) bx.parentNode.removeChild(bx); }
+    }
+    refreshVaRows(p, r, adm, kind);
+  }
   function vaExp(p, prof) {
     var o = { k: 'exp', label: '증축', status: '', price: null, reason: '', note: '' };
     if (p.sec === '골프' || p.sec === '데이터센터' || p.sec === '호텔') { o.status = 'no'; o.reason = '검토 제외 — ' + p.sec + ' 증축 모델 없음'; return o; }
@@ -1440,11 +1763,15 @@
     var st = vaStrat('증축');
     if (!st) { o.status = 'na'; o.reason = '검토 불가 — 밸류애드 전략 가정(VA_STRAT) 없음'; return o; }
     var cp = capParams(p);
-    var res = vaCompute(p, st, mk, cp, prof);
+    var P = vaParamsOf('exp', p);
+    var res = vaCompute(p, st, mk, cp, prof, P);
     o.head = fc.head; o.cur = fc.cur; o.allowed = fc.allowed;
-    o.note = '여유 ' + pctp(fc.head) + ' (현황 ' + n1(fc.cur) + '% / 허용 ' + n1(fc.allowed) + '%, ' + fc.curSrc + ') · CapEx ' + comma(res.capex) + '억 · ' + stratNote(st, mk, effExitCap(p, mk));
-    if (res.price == null) { o.status = 'na'; o.reason = '산출 불가 — ' + prof.vaIrr.toFixed(1) + '% IRR 조건 성립 안 함'; return o; }
+    o.note = '여유 ' + pctp(fc.head) + ' (현황 ' + n1(fc.cur) + '% / 허용 ' + n1(fc.allowed) + '%, ' + fc.curSrc + ') · CapEx ' + comma(res.capex) + '억 · ' + stratNoteP(P, mk, effExitCap(p, mk));
+    if (res.price == null) { o.status = 'na'; o.reason = '산출 불가 — ' + P.vaIrr.toFixed(1) + '% IRR 조건 성립 안 함'; return o; }
     o.status = 'ok'; o.price = res.price; o.capex = res.capex;
+    /* 2026-12-24 — 계산 과정 패널(⓪ 초기 가정 → ①~⑧)과 ✏️ 가정 수정에 쓰는 값(모두 기존 calc 반환값) */
+    o.calc = res.calc || null; o.P = P; o.mk = mk; o.over = res.over;
+    o.entryCap = (res.calc && isFinite(res.calc.entryCap)) ? res.calc.entryCap * 100 : null;
     return o;
   }
 
@@ -1787,11 +2114,15 @@
     var st = vaStrat(p.sec === '물류' ? '물류→데이터센터' : '오피스→데이터센터');
     if (!st) { o.status = 'na'; o.reason = '검토 불가 — 밸류애드 전략 가정(VA_STRAT) 없음'; return o; }
     var cp = capParams(p);
-    var res = vaCompute(p, st, mk, cp, prof);
+    var P = vaParamsOf('dc', p);
+    var res = vaCompute(p, st, mk, cp, prof, P);
     o.mw = pw.mw;
-    o.note = '전력 ' + pw.mw + 'MW 확보(' + pw.txt + ') · CapEx ' + comma(res.capex) + '억 · ' + stratNote(st, mk, effExitCap(p, mk)) + ' · 전력·상면료 실사 전 가정';
-    if (res.price == null) { o.status = 'na'; o.reason = '산출 불가 — ' + prof.vaIrr.toFixed(1) + '% IRR 조건 성립 안 함'; return o; }
+    o.note = '전력 ' + pw.mw + 'MW 확보(' + pw.txt + ') · CapEx ' + comma(res.capex) + '억 · ' + stratNoteP(P, mk, effExitCap(p, mk)) + ' · 전력·상면료 실사 전 가정';
+    if (res.price == null) { o.status = 'na'; o.reason = '산출 불가 — ' + P.vaIrr.toFixed(1) + '% IRR 조건 성립 안 함'; return o; }
     o.status = 'ok'; o.price = res.price; o.capex = res.capex;
+    /* 2026-12-24 — 계산 과정 패널(⓪ 초기 가정 → ①~⑧)과 ✏️ 가정 수정에 쓰는 값(모두 기존 calc 반환값) */
+    o.calc = res.calc || null; o.P = P; o.mk = mk; o.over = res.over;
+    o.entryCap = (res.calc && isFinite(res.calc.entryCap)) ? res.calc.entryCap * 100 : null;
     return o;
   }
 
@@ -2245,7 +2576,7 @@
   /* ─────────────── ✏️ 가정 수정 — 역산 매각가 표 전역 가정 패널 (관리자 · 2026-12-24 지시) ─────────────── */
   /* 전역 가정을 바꾸면 전체 재계산 — 응답 캐시(MEMO·RANK·호텔 보정 캐시)를 비우고 화면을 다시 그립니다. */
   function rerenderExit() {
-    MEMO = {}; RANK = null; HADJ_CACHE = {};
+    MEMO = {}; RANK = null; HADJ_CACHE = {}; VADJ_CACHE = { exp: {}, dc: {} };
     if (typeof window.JKCM_APP_RERENDER === 'function') { window.JKCM_APP_RERENDER(); return; }
     var box = document.getElementById('exitRankAll');
     if (box) {
@@ -2414,7 +2745,7 @@
     var val = o.price != null ? ('<b>' + comma(o.price) + '억</b>' + (o.cond ? ' <span class="excondtag">조건부·참고 · 적용 제외</span>' : '') + (unit ? '<span class="scoremut">' + esc(unit) + '</span>' : '')) : ('<span class="exmut">' + esc(statusWord(o.status)) + '</span>');
     var why = adm ? (o.status === 'ok' ? ((o.cond ? '⚠ ' + (o.condNote || '조건부') + ' — 적용 매각가·순위 제외 · ' : '') + (o.note || '')) : (o.reason || '')) : (o.status === 'ok' && !o.cond ? '' : (o.cond ? '조건부·참고 · 적용 매각가·순위 제외' : statusWord(o.status)));
     var badge = vzBadgeHTML(o.vz, true, o.id);
-    return '<tr class="' + cls + '"' + (o.k === 'hotel' ? ' data-exhrow="' + esc(o.id || '') + '"' : '') + '><th>' + esc(o.label) + '</th><td class="num">' + val + '</td><td>' + esc(why) + ' ' + badge + '</td></tr>';
+    return '<tr class="' + cls + '"' + (o.k === 'hotel' ? ' data-exhrow="' + esc(o.id || '') + '"' : ((o.k === 'exp' || o.k === 'dc') ? ' data-exvrow="' + esc(o.k + '|' + (o.id || '')) + '"' : '')) + '><th>' + esc(o.label) + '</th><td class="num">' + val + '</td><td>' + esc(why) + ' ' + badge + '</td></tr>';
   }
   function vzCardHTML(p) {
     var vz = vzOf(p.id);
@@ -2633,7 +2964,9 @@
       '</tbody></table></div>';
     if (adm) h += '<p class="kv-note">매도인 IRR = (적용 매각가 ÷ 매도인 매입원본)^(1/보유연수) − 1 · 가격 차익 기준 연환산(운영 현금흐름 제외) · 보유연수 = 매입시점 → 2026.4Q. 부대비용 = 오피스 6.4% · 물류 4.6% 가정. Value-Add 가정은 valuation.js 밸류애드 전략(VA_STRAT) 기본값(보유 5년 · CapEx = 연면적 × 단가)입니다.</p>';
     /* 2026-12-24 지시 — 호텔 컨버전 계산 과정(이니셜 → 결과 · 금리 포함) + ✏️ 가정 수정 (관리자 전용) */
+    h += vaDetailHTML(p, 'exp');
     h += hotelDetailHTML(p);
+    h += vaDetailHTML(p, 'dc');
     h += vzCardHTML(p);
     h += scenarioHTML(p);
     h += mktCompareHTML(p);
@@ -2690,6 +3023,30 @@
         var ed = document.getElementById('exhedit-' + id);
         if (ed) ed.hidden = !EXH_OPEN[id];
         tg.setAttribute('aria-expanded', EXH_OPEN[id] ? 'true' : 'false');
+        return;
+      }
+      /* ✏️ 증축 · 데이터센터 컨버전 가정 수정 펼치기/접기 */
+      var vtg = t.closest('[data-vadj-toggle]');
+      if (vtg) {
+        e.preventDefault();
+        if (!isAdminMode()) return;
+        var vv0 = String(vtg.getAttribute('data-vadj-toggle')).split('|');
+        var vk0 = vv0[0], vid0 = vv0[1], vkey0 = vk0 + ':' + vid0;
+        EXV_OPEN[vkey0] = !EXV_OPEN[vkey0];
+        var ved = document.getElementById('exv' + vk0 + 'edit-' + vid0);
+        if (ved) ved.hidden = !EXV_OPEN[vkey0];
+        vtg.setAttribute('aria-expanded', EXV_OPEN[vkey0] ? 'true' : 'false');
+        return;
+      }
+      /* ↺ 증축 · 데이터센터 컨버전 기본값으로 되돌리기 */
+      var vrs = t.closest('[data-vadj-reset]');
+      if (vrs) {
+        e.preventDefault();
+        if (!isAdminMode()) return;
+        var vv1 = String(vrs.getAttribute('data-vadj-reset')).split('|');
+        vadjReset(vv1[0], vv1[1]);
+        EXV_OPEN[vv1[0] + ':' + vv1[1]] = true;
+        refreshVaAsset(vv1[1], vv1[0], true);
         return;
       }
       /* ↺ 기본값으로 되돌리기 */
@@ -2789,7 +3146,21 @@
     });
     document.addEventListener('input', function (e) {
       var t = e && e.target;
-      if (!t || !t.hasAttribute || !t.hasAttribute('data-hadj')) return;
+      if (!t || !t.hasAttribute) return;
+      if (t.hasAttribute('data-vadj')) {
+        if (!isAdminMode()) return;
+        var av = String(t.getAttribute('data-vadj')).split('|');
+        var akind = av[0], aid = av[1], af = av[2];
+        var anum = Number(t.value);
+        if (t.value === '' || !isFinite(anum)) return;
+        vadjSet(akind, aid, af, anum);
+        var adef = vaDefaults(akind, propById(aid) || { sec: '오피스' });
+        var alb = t.closest ? t.closest('.exhf') : null;
+        if (alb) alb.className = (Math.abs(anum - Number(adef[af])) < 1e-9) ? 'exhf' : 'exhf mod';
+        refreshVaAsset(aid, akind, false);
+        return;
+      }
+      if (!t.hasAttribute('data-hadj')) return;
       if (!isAdminMode()) return;
       var v = String(t.getAttribute('data-hadj')).split('|');
       var id = v[0], k = v[1];
@@ -2831,7 +3202,25 @@
         if (box) box.classList.toggle('exhidegray', EXIT_HIDEGRAY);
         return;
       }
-      if (!t.hasAttribute('data-hadj')) return;
+      if (!t.hasAttribute('data-hadj')) {
+        if (!t.hasAttribute('data-vadj')) return;
+        if (!isAdminMode()) return;
+        var cv = String(t.getAttribute('data-vadj')).split('|');
+        var ckind = cv[0], cid = cv[1], cf = cv[2];
+        var cnum = Number(t.value);
+        if (t.value === '' || !isFinite(cnum)) { t.value = vaParamsOf(ckind, propById(cid) || { sec: '오피스' })[cf]; return; }
+        var cmn = Number(t.getAttribute('min')), cmx = Number(t.getAttribute('max'));
+        if (isFinite(cmn) && cnum < cmn) cnum = cmn;
+        if (isFinite(cmx) && cnum > cmx) cnum = cmx;
+        if (cf === 'hold') cnum = Math.round(cnum);
+        t.value = cnum;
+        vadjSet(ckind, cid, cf, cnum);
+        var cdef = vaDefaults(ckind, propById(cid) || { sec: '오피스' });
+        var clb = t.closest ? t.closest('.exhf') : null;
+        if (clb) clb.className = (Math.abs(cnum - Number(cdef[cf])) < 1e-9) ? 'exhf' : 'exhf mod';
+        refreshVaAsset(cid, ckind, false);
+        return;
+      }
       if (!isAdminMode()) return;
       var v = String(t.getAttribute('data-hadj')).split('|');
       var id = v[0], k = v[1];
@@ -2874,6 +3263,10 @@
     marketCompareHTML: function (p) { return mktCompareHTML(typeof p === 'string' ? propById(p) : p); },
     hotelParams: hotelParamsOf,
     hotelAdj: hadjSet,
+    vaParams: vaParamsOf,
+    vaAdj: vadjSet,
+    vaAdjReset: vadjReset,
+    vaStepsHTML: function (p, kind) { var pp = typeof p === 'string' ? propById(p) : p; var r = evalOf(pp); var o = r && r.va && r.va[kind]; return (o && o.calc) ? vaStepsHTML(pp, o, kind) : ''; },
     exitAdj: exitAdj,
     exitAdjDefaults: exadjDefaults,
     exitAdjSet: exadjSet,
@@ -2893,6 +3286,6 @@
     regionBadge: regionBadge,
     propStateOf: function (id) { return pstOf(id); },
     propStateCount: pstCount,
-    _clear: function () { MEMO = {}; RANK = null; HADJ_CACHE = {}; }
+    _clear: function () { MEMO = {}; RANK = null; HADJ_CACHE = {}; VADJ_CACHE = { exp: {}, dc: {} }; }
   };
 })();

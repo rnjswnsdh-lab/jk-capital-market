@@ -379,6 +379,8 @@ table.exhcf tfoot td{font-size:10.4px;color:var(--ink2);line-height:1.45;backgro
 .exhf.mod{border-color:#e0b96a;background:#fffaf0}
 .exhf.mod em{display:inline}
 .exhf b{display:flex;align-items:center;gap:3px;font-size:10px;font-weight:600;color:var(--muted);white-space:nowrap}
+/* 2026-12-24 — Project GD(역산 매각가 표 안 펼침 행)의 ✏️ 가정 수정 패널: table.scoret td b{display:block} 에 밀리지 않게 */
+table.scoret td .exhf b,table.exitt td .exhf b{display:flex;font-size:10px;font-weight:600;color:var(--muted);white-space:nowrap}
 .exhf input{flex:1 1 0;width:0;min-width:0;border:1px solid var(--line);border-radius:2px;padding:2px 4px;font-size:11.5px;font-weight:700;color:var(--ink);text-align:right;font-variant-numeric:tabular-nums;font-family:inherit}
 .exhbtns{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:6px}
 .exhnote{font-size:10.2px;color:var(--muted);line-height:1.4}
