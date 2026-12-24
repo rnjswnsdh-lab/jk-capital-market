@@ -1407,3 +1407,65 @@ input.pn-ed{font-size:11.5px;padding:1px 3px;border:1px solid var(--line);border
   .pl-totrow input.pl-tot-ratio{width:130px}
   .ed-wide{min-width:120px}
 }
+
+/* ── 2027 딜리스트 배포용 · 내부용 — 토글 · 자본구조/배포용 비고 · 배포용 표 · NAI KOREA 워터마크 · PDF 인쇄 (2026-12-24) ── */
+.pld-mode{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:4px 0 8px}
+.pld-mode-l{font-size:11.5px;font-weight:700;color:var(--faint);margin-right:2px}
+.pld-mode .cnt{font-size:11.5px;color:var(--faint)}
+.pldist-pdf{font-weight:700}
+table.pnl.pldt .pl-cap,table.pnl.pldt .pl-pnline{display:block;margin-top:3px;line-height:1.45}
+.pl-cap-l,.pl-pn-l{display:inline-block;font-size:10px;font-weight:700;letter-spacing:.02em;padding:0 4px;margin:0 4px 1px 0;border-radius:2px;vertical-align:1px;white-space:nowrap}
+.pl-cap-l{color:#5a3d7a;background:#f1ecf8;border:1px solid #ddd0ee}
+.pl-pn-l{color:#2c5b4a;background:#e9f4ef;border:1px solid #cbe3d8}
+.ed-cap{font-size:12px;color:var(--ink2);line-height:1.45;display:inline-block;min-width:120px}
+.ed-pn{font-size:12px;color:var(--ink2);line-height:1.45;display:inline-block;min-width:120px}
+.pldist-sec{border:1px solid var(--line);border-radius:3px;padding:16px 18px 12px;background:#fff}
+.pldist-hd{border-bottom:2px solid var(--ink);padding:0 0 9px;margin-bottom:10px}
+.pldist-brand{font-size:12.5px;font-weight:800;letter-spacing:.16em;color:var(--ink);margin-bottom:6px}
+.pldist-brand b{font-weight:800}
+.pldist-hd h3{margin:0;font-size:21px;font-weight:800;letter-spacing:-.01em;color:var(--ink)}
+.pldist-tag{display:inline-block;font-size:11.5px;font-weight:700;letter-spacing:.02em;color:#fff;background:var(--ink);border-radius:2px;padding:2px 7px;margin-left:6px;vertical-align:3px}
+.pldist-meta{margin-top:6px;font-size:12px;color:var(--muted)}
+table.pldist{width:100%;border-collapse:collapse}
+table.pldist th{position:static;background:#f0ece5;border-bottom:1px solid var(--line);white-space:nowrap}
+table.pldist td{white-space:normal;line-height:1.5}
+table.pldist td.pl-grp{white-space:nowrap;font-weight:700;color:var(--ink2);width:76px}
+table.pldist td.nm{min-width:220px;max-width:360px}
+table.pldist td.pl-poss{white-space:nowrap;text-align:center;font-weight:700;width:52px}
+table.pldist td.pl-poss.poss-상{color:#1f6b3f}
+table.pldist td.pl-poss.poss-중{color:#8a5a2b}
+table.pldist td.pl-poss.poss-하{color:#8c3a3a}
+table.pldist td.pl-pn{font-size:12.5px;color:var(--ink2);white-space:normal}
+table.pldist td.pl-src{white-space:nowrap;color:var(--muted);font-size:12px;width:96px}
+table.pldist td.pl-dt{white-space:nowrap;color:var(--muted);font-size:12px;width:92px;font-variant-numeric:tabular-nums}
+/* NAI KOREA 워터마크 — 표 본문 칸마다 연한 회색 「NAI KOREA」 대각선 반복.
+   CSS 배경이 아니라 글자(pseudo-element)라 인쇄(PDF)에서도 배경 그래픽 설정과 무관하게 찍힙니다. */
+table.pldist tbody td{position:relative;z-index:0}
+table.pldist tbody td::after{content:"NAI KOREA";position:absolute;left:50%;top:50%;transform:translate(-50%,-50%) rotate(-28deg);font:800 15px/1 Arial,"Helvetica Neue",Helvetica,sans-serif;letter-spacing:.08em;color:rgba(105,112,124,.22);white-space:nowrap;pointer-events:none;user-select:none;z-index:-1}
+.pldist-wrap{overflow-x:auto}
+@media (max-width:760px){
+  .pldist-sec{padding:12px 10px 8px;margin-left:-2px;margin-right:-2px}
+  .pldist-hd h3{font-size:18px}
+  table.pldist tbody td::after{font-size:11px}
+  table.pldist td.nm{min-width:170px}
+  table.pldist td.pl-src,table.pldist td.pl-dt{width:auto}
+}
+/* PDF 인쇄 — (1) 인쇄 CSS는 배포용(body.pldist-on)일 때만 적용되어 딜리스트만 찍힙니다.
+   (2) A4 가로 · 좌우 여백 10mm · 머리글·바닥글은 브라우저 인쇄 설정에 따릅니다. */
+@page { size: A4 landscape; margin: 10mm; }
+@media print {
+  body.pldist-on{background:#fff !important}
+  body.pldist-on > header.hdr,body.pldist-on > footer.foot,body.pldist-on > #mask,body.pldist-on > #drawer,body.pldist-on .no-print{display:none !important}
+  body.pldist-on #view{display:block !important;max-width:none !important;width:auto !important;margin:0 !important;padding:0 !important}
+  body.pldist-on .pldist-sec{border:0;border-radius:0;padding:0;margin:0}
+  body.pldist-on .pldist-wrap{overflow:visible !important;max-height:none !important}
+  body.pldist-on table.pldist{font-size:10.5px;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  body.pldist-on table.pldist th{background:#f0ece5 !important;-webkit-print-color-adjust:exact;print-color-adjust:exact;padding:5px 6px;font-size:10px}
+  body.pldist-on table.pldist td{padding:5px 6px;font-size:10.5px}
+  body.pldist-on table.pldist td.pl-pn{font-size:10px}
+  body.pldist-on table.pldist thead{display:table-header-group}
+  body.pldist-on table.pldist tr{page-break-inside:avoid;break-inside:avoid}
+  body.pldist-on table.pldist tbody td::after{font-size:12px;color:rgba(105,112,124,.25);-webkit-print-color-adjust:exact}
+  body.pldist-on .pldist-hd{page-break-after:avoid}
+  body.pldist-on .pldist-hd h3{font-size:17px}
+}

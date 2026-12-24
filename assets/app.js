@@ -3302,6 +3302,38 @@
   var PL_GRPS = ['진행 중', '신규 수임', '발굴 중', '신규 후보'];
   var PL_GRP_LAB = { '진행 중': '진행 중', '신규 수임': '신규 수임', '발굴 중': '발굴 중', '신규 후보': '신규 후보' };
   var PL_GRP_CLS = { '진행 중': 'b-run', '신규 수임': 'b-team', '발굴 중': 'b-hold', '신규 후보': 'b-ex' };
+  /* ── 2027 딜리스트 배포용 · 내부용 (2026-12-24 지시) ──
+     · 배포용(plMode() === 'dist'): 수수료·비율·수익인식·합계·비용손익 같은 내부 숫자와 내부 메모·자본구조·신규 후보 스펙은 싣지 않고
+       구분 · 프로젝트(딜) · 가능성 · 배포용 비고 · 근거·출처 · 기준일만 표시. NAI KOREA 워터마크(연한 회색 대각선 반복) + 「PDF로 저장」(A4 가로).
+     · 내부용: 기존 표 그대로 + 딜마다 「자본구조」·「배포용 비고」 제자리 편집(deal:<id>:cap · deal:<id>:pn — ST.eo 저장).
+     · 초기값은 기존 데이터(note · partner · ratio)에 있는 사실만 옮깁니다 — 없는 딜은 빈칸. 새 사실은 넣지 않습니다. */
+  var PL_CAP_DEF = {
+    d2: '/w 조형래 전무',
+    d5: '수익인식 50% · /w 최은미 이사',
+    d6: '수익인식 40% · /w 김헌수 팀장',
+    d7: '/w 최은미 이사',
+    d10: 'st골프 심재훈 대표 · 소노인터내셔널아시아',
+    d11: '/w 홍석현 이사',
+    d14: '/w 딜로이트 강동남 상무',
+    d15: '/w 바른법무법인',
+    d19: 'NAI·젠스타메이트 컨소시엄 예정'
+  };
+  var PL_PN_DEF = {
+    d1: "마케팅 진행 중 · 용역기간 '27.06.30까지 연장",
+    d3: '마케팅 진행 중',
+    d4: '12/4 제안서 PT 완료',
+    d7: '선마케팅 후 협의',
+    d9: '선마케팅 후 자문계약',
+    d11: '발굴 단계',
+    d12: "'27 자문사 선정 예정 · 사전 마케팅 후 참여 결정",
+    d13: '현금 매각 단일안 정리 완료',
+    d14: 'RFP 작성 지원 중 · 1월 중 예상',
+    d15: '매각자문'
+  };
+  function plCapDef(id) { return PL_CAP_DEF[id] || ''; }
+  function plPnDef(id) { return PL_PN_DEF[id] || ''; }
+  /* 배포용 / 내부용 — 관리자 기본은 내부용, 팀 열람 모드(isTeam)는 늘 배포용. 선택은 ST.plMode 에 저장. */
+  function plMode() { if (isTeam()) return 'dist'; return ST.plMode === 'dist' ? 'dist' : 'int'; }
   function pnlNum(v) {
     var s = String(v == null ? '' : v).replace(/,/g, '').trim();
     if (!s) return null;
@@ -3319,7 +3351,8 @@
     var b = plBaseOf(id); if (!b) return null;
     function g(f) { return eoGet('deal:' + id + ':' + f, b[f] == null ? '' : b[f]); }
     return { id: id, added: plIsAdded(id), grp: g('grp'), deal: g('deal'), partner: g('partner'), poss: g('poss'),
-      nai: g('nai'), ratio: g('ratio'), cm: g('cm'), note: g('note'), spec: g('spec'), fee: g('fee'), kind: g('kind'), src: g('src'), d: g('d') };
+      nai: g('nai'), ratio: g('ratio'), cm: g('cm'), note: g('note'), spec: g('spec'), fee: g('fee'), kind: g('kind'), src: g('src'), d: g('d'),
+      cap: eoGet('deal:' + id + ':cap', plCapDef(id)), pn: eoGet('deal:' + id + ':pn', plPnDef(id)) };
   }
   function dealsAll() {
     var out = [], del = ST.dealDel || {};
@@ -3370,7 +3403,9 @@
       '<td class="pl-grp">' + plGrpSel(r.id, r.grp, false) + '</td>' +
       '<td class="nm">' + edHTML(pfx + 'deal', b.deal || '', 'ed-nm') +
         (r.added ? ' <span class="badge b-team">추가</span>' : '') + ' ' + edRowBadge(pfx) +
-        '<span class="pl-sub">' + edMulti(pfx + 'note', b.note || '', 'ed-note') + '</span></td>' +
+        '<span class="pl-sub">' + edMulti(pfx + 'note', b.note || '', 'ed-note') + '</span>' +
+        '<span class="pl-sub pl-cap"><span class="pl-cap-l">자본구조</span>' + edMulti(pfx + 'cap', plCapDef(r.id), 'ed-cap') + '</span>' +
+        '<span class="pl-sub pl-pnline"><span class="pl-pn-l">배포용 비고</span>' + edMulti(pfx + 'pn', plPnDef(r.id), 'ed-pn') + '</span></td>' +
       '<td class="num"><input type="text" class="pl-nai" inputmode="decimal" value="' + esc(r.nai) + '" placeholder="미정"></td>' +
       '<td class="num"><input type="text" class="pl-ratio" inputmode="decimal" value="' + esc(r.ratio) + '" placeholder="%"></td>' +
       '<td class="num"><input type="text" class="pl-cm" inputmode="decimal" data-auto="' + cmAuto + '" value="' + esc(cmShow) + '" placeholder="자동">' +
@@ -3447,6 +3482,7 @@
     var extra = rows.filter(function (r) { return r.grp === '신규 후보'; });
     var T = dealTotals();
     var h = '<div class="dsec" id="pnlsec"><h3>2027 수익·손익 <span class="sub2">프로젝트별 — 기본수수료(NAI 전체 수익) × 가져오는 비율 = 수익인식(CM팀 수익, 자동) · 덱 5쪽 「기본수수료 / 수익인식」과 같은 기준(부산 와이즈파크만 12-24 정정 반영)</span></h3>' +
+      plModeBarHTML() +
       '<div class="tools pnl-tools">' +
       '<button class="btn sm" type="button" data-pladd="1">＋ 프로젝트 추가</button>' +
       '<button class="btn sm" type="button" data-plexport="1">CSV 내보내기</button>' +
@@ -3817,7 +3853,80 @@
     });
   }
 
+  /* ── 2027 딜리스트 — 배포용/내부용 토글 · 배포용 표 · NAI KOREA 워터마크 · PDF로 저장 (2026-12-24) ── */
+  function plModeBarHTML() {
+    var m = plMode(), team = isTeam();
+    return '<div class="pld-mode" role="group" aria-label="2027 딜리스트 구분">' +
+      '<span class="pld-mode-l">딜리스트</span>' +
+      (team ? '' : '<button class="btn sm pld-mbtn' + (m === 'int' ? ' on' : '') + '" type="button" data-plmode="int" aria-pressed="' + (m === 'int') + '">내부용</button>') +
+      '<button class="btn sm pld-mbtn' + (m === 'dist' ? ' on' : '') + '" type="button" data-plmode="dist" aria-pressed="' + (m === 'dist') + '">배포용</button>' +
+      (team ? '<span class="cnt">팀 열람 모드 — 배포용으로 표시됩니다</span>' :
+        '<span class="cnt">' + (m === 'dist' ? '배포용 — 수수료·비율·수익인식·합계·비용손익·내부 메모·자본구조·신규 후보 스펙을 숨기고 배포용 비고만 보여줍니다' : '내부용 — 수익·손익 전체와 딜별 「자본구조」·「배포용 비고」를 함께 편집합니다') + '</span>') +
+      '</div>';
+  }
+  function plDistRowHTML(r) {
+    var pn = eoGet('deal:' + r.id + ':pn', plPnDef(r.id));
+    var ps = r.poss || '—';
+    var pcls = ps === '상' ? 'poss-상' : (ps === '중' ? 'poss-중' : (ps === '하' ? 'poss-하' : ''));
+    return '<tr data-pldist="' + esc(r.id) + '">' +
+      '<td class="pl-grp">' + esc(r.grp) + '</td>' +
+      '<td class="nm"><b>' + esc(r.deal) + '</b></td>' +
+      '<td class="pl-poss ' + pcls + '">' + esc(ps) + '</td>' +
+      '<td class="pl-pn">' + esc(pn).replace(/\n/g, '<br>') + '</td>' +
+      '<td class="pl-src">' + esc(plDistSrc(r)) + '</td>' +
+      '<td class="pl-dt">' + esc(r.d) + '</td></tr>';
+  }
+  /* 배포용 근거·출처 — 내부 수수료·정정 문구가 섞인 조각은 덜어내고 표시합니다(예: '덱 5쪽 · 수수료 정정 2026-12-24' → '덱 5쪽'). */
+  function plDistSrc(r) {
+    var parts = String(r.src || '').split('·').map(function (s) { return s.trim(); }).filter(function (s) { return s && !/수수료|정정|요율|수익인식/.test(s); });
+    return parts.join(' · ');
+  }
+  function plDistBlockHTML() {
+    var rows = dealsAll();
+    var cnt = {};
+    PL_GRPS.forEach(function (g) { cnt[g] = 0; });
+    rows.forEach(function (r) { cnt[r.grp] = (cnt[r.grp] || 0) + 1; });
+    var summary = PL_GRPS.filter(function (g) { return cnt[g]; }).map(function (g) { return g + ' ' + lang(cnt[g]) + '건'; }).join(' · ');
+    return '<div class="dsec pldist-sec" id="pldist">' +
+      '<div class="pldist-hd">' +
+        '<div class="pldist-brand" aria-hidden="true">NAI <b>KOREA</b></div>' +
+        '<h3>2027 딜리스트 <span class="pldist-tag">배포용</span></h3>' +
+        '<div class="pldist-meta">총 ' + lang(rows.length) + '건 — ' + summary + ' · NAI Korea Capital Markets</div>' +
+      '</div>' +
+      '<div class="tools pnl-tools no-print">' +
+        plModeBarHTML() +
+        '<button class="btn sm pldist-pdf" type="button" data-plpdf="1">PDF로 저장</button>' +
+        '<span class="cnt">A4 가로 · 이 딜리스트만 인쇄합니다 — 인쇄 창에서 대상을 「PDF로 저장」으로 고르십시오</span></div>' +
+      '<div class="tablewrap pldist-wrap"><table class="fin pnl pldt pldist"><thead><tr>' +
+        '<th>구분</th><th>프로젝트(딜)</th><th class="pl-poss">가능성</th><th>비고</th><th>근거·출처</th><th>기준일</th></tr></thead><tbody>' +
+        rows.map(plDistRowHTML).join('') +
+        (rows.length ? '' : '<tr><td colspan="6" class="empty">표시할 프로젝트가 없습니다.</td></tr>') +
+      '</tbody></table></div>' +
+      '<p class="kv-note pldist-foot no-print">배포용 — 수수료·수익 구조, 자본구조, 내부 메모, 신규 후보의 미공개 스펙은 싣지 않습니다. 비고는 외부 공유용 문구입니다(내부용에서 「배포용 비고」로 고칩니다). 문서 전체에 NAI KOREA 워터마크가 표시됩니다.</p>' +
+      '</div>';
+  }
+  function planDistView() {
+    document.body.classList.add('pldist-on');
+    view.innerHTML = plDistBlockHTML();
+    plModeBind();
+  }
+  function plModeBind() {
+    document.querySelectorAll('[data-plmode]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        if (isTeam()) return;
+        ST.plMode = b.getAttribute('data-plmode') === 'dist' ? 'dist' : 'int'; save();
+        var y = (typeof window.scrollY === 'number') ? window.scrollY : 0;
+        planView(); window.scrollTo(0, y);
+      });
+    });
+    document.querySelectorAll('[data-plpdf]').forEach(function (b) {
+      b.addEventListener('click', function () { try { window.print(); } catch (e) {} });
+    });
+  }
+
   function planView() {
+    if (plMode() === 'dist') { planDistView(); return; }
+    document.body.classList.remove('pldist-on');
     var tab = ST.planTab || 'eng';
     var ALLP = planItems();
     var live = ALLP.filter(function (p) { return !planDel(p.id); });
@@ -3986,6 +4095,7 @@
     });
     /* 2027 수익·손익 — 프로젝트별 표 · 비용·손익 2행(ST.plAmt[k]) · 추가·삭제·저장 · 내보내기 · 기본값 복원 */
     plBind();
+    plModeBind();
     document.querySelectorAll('[data-plamt]').forEach(function (b) {
       b.addEventListener('click', function () {
         var k = b.getAttribute('data-plamt');
@@ -5832,6 +5942,7 @@
     var parts = h.split('/');
     var cur = { '': 'home', 'assets': 'assets', 'log': 'assets', 'hotel': 'assets', 'market': 'market', 'owners': 'customers', 'si': 'customers', 'customers': 'customers', 'dc': 'assets', 'plan': 'plan', 'meeting': 'meeting', 'share': 'share', 'co': 'customers', 'asset': 'assets', 'advisors': 'advisors', 'map': 'map', 'gn18': 'gn18', 'gov': 'gov' }[parts[0]] || 'home';
     var _isGdRoute = (parts[0] === 'gn18') || (parts[0] === 'assets' && parts[1] === 'gn18');
+    try { document.body.classList.remove('pldist-on'); } catch (eP0) { }
     if (!_isGdRoute && window.JKCM_BLOCKS3D) { try { window.JKCM_BLOCKS3D.destroy(); } catch (eG3) { /* noop */ } }
     $('#nav').innerHTML = navHTML(cur);
     /* 지도 화면(지도·Project GD)은 딜브릿지처럼 전체 폭·화면 높이를 그대로 채웁니다 (2026-12-23). 다른 화면은 기존 폭 그대로입니다. */
