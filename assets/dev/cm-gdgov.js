@@ -38,9 +38,9 @@
        개발비: 공사비 = 연면적 × 830만원/평 — 범CM 「건축물 유형별 공사비」 2026.02 업무시설 일반형
                상한 8,300천원/평(설계·감리 제외 · 간접비 포함) · 설계·감리 = 공사비 5%(가정).
                취득 부대비용 6.4%(오피스 가정) · 매각 부대비용 0.5% · 공사기간 3년(인허가·설계 1년 +
-               공사 2년 가정) · LTV 60% · 금리 5.7% · 목표 Opportunity IRR = Project GD 전용 18.0%
-               (2026-12-24 사용자 승인 — 개발 블라인드 18% 이상 기준. 전역 밸류애드 VA IRR 12.0%는 타 오피스
-               166건·종전부동산 개발(재건축)용으로 그대로 유지). 호텔 HBU 모델도 같은 18.0% 적용.
+               공사 2년 가정) · LTV 60% · 금리 5.7% · 목표 Opportunity IRR = Project GD 전용 15.0%
+               (2026-12-24 사용자 승인 — 개발 블라인드 15% 기준 기준. 전역 밸류애드 VA IRR 12.0%는 타 오피스
+               166건·종전부동산 개발(재건축)용으로 그대로 유지). 호텔 HBU 모델도 같은 15.0% 적용.
        역산 매각가(토지 지불 가능가) = 매각대금 ÷ 가중계수 − (공사비 + 설계·감리), 여기서 취득 부대비용
                회수: 가중계수 = (1−LTV)(1+Opportunity IRR)^3 + LTV(1+금리)^3 — 레버드 IRR 이 목표에 닿는 최대
                총사업비를 구한 뒤 공사비를 빼고, 토지가의 취득 부대비용 6.4% 를 떼어 냅니다.
@@ -174,14 +174,14 @@
      기본값(호텔 ADR 모델과 같은 3%/년)을 Project GD 오피스 신축에서만 더합니다(시장 실측이 아닌 시나리오 조정). */
   var GD_GROWTH_ADJ = 3.0; /* %/년 — 신축 준공 시점 반영 시나리오 */
 
-  /* ── Project GD 전용 Opportunity IRR (2026-12-24 사용자 승인 — "GD 전용 18% 분리·적용") ──
-     사용자 지시(원문): "개발이잖아. 순수 개발이면은. Opportunity지. 그러면 요구 수익률은 어쨌든 18% 이상 가져야 되지."
-     · Project GD(gn18-*) 개발(신축) 잔여법의 목표 레버드 IRR 기본값 = 18.0% (Opportunity — 개발 블라인드 18% 이상).
+  /* ── Project GD 전용 Opportunity IRR (2026-12-24 사용자 승인 — "GD 전용 15% 분리·적용") ──
+     사용자 지시(원문): "개발이잖아. 순수 개발이면은. Opportunity지. 그러면 요구 수익률은 어쨌든 15% 기준 가져야 되지."
+     · Project GD(gn18-*) 개발(신축) 잔여법의 목표 레버드 IRR 기본값 = 15.0% (Opportunity — 개발 블라인드 15% 기준).
      · 전역 밸류애드 IRR(valuation.js VA_PROFILE '밸류애드' 12.0%)은 타 오피스 166건 · 종전부동산 개발(재건축)용으로 그대로 유지합니다.
-     · 호텔 HBU 모델도 같은 사이트 HBU 비교의 일관성을 위해 같은 18.0%를 적용합니다(Exit Cap 5.0%는 불변).
-     · 비관리자(팀) 화면도 GD 는 18.0%로 계산됩니다. 관리자 ✏️ 가정 수정의 물건별 vaIrr 보정은 그 위에 적용.
+     · 호텔 HBU 모델도 같은 사이트 HBU 비교의 일관성을 위해 같은 15.0%를 적용합니다(Exit Cap 5.0%는 불변).
+     · 비관리자(팀) 화면도 GD 는 15.0%로 계산됩니다. 관리자 ✏️ 가정 수정의 물건별 vaIrr 보정은 그 위에 적용.
      · valuation.js 의 프로필 키 '오퍼튜닉'(오타)는 다른 모듈이 참조할 수 있어 건드리지 않고 상수로 분리했습니다. */
-  var GD_OPP_IRR = 18.0;
+  var GD_OPP_IRR = 15.0;
   function isGdKey(key) { return /^gn18-/.test(String(key || '')); }
 
   /* ── 인허가 기간 현황 임대수익 (2026-12-24 사용자 지시) ─────────────────────────
@@ -387,7 +387,7 @@
      2026-12-24 지시(원문): "이건 개발로 봐야 되는데." — Project GD 는 개발(신축) 밸류애드
      (개발 잔여법)로만 계산하고, 호텔 패널과 같은 형식의 「📐 개발(신축) 계산 과정 + ✏️ 가정 수정」을 붙입니다.
      · 기본값 = 위 개발 잔여법 상수 A 그대로 + 전역 가정(역산 매각가 표 ✏️ 가정 수정 — LTV · 금리 ·
-       Exit Cap 기준/전체 보정)을 상속합니다. Project GD(gn18-*)만 목표 Opportunity IRR 18.0%를 기본으로 씁니다
+       Exit Cap 기준/전체 보정)을 상속합니다. Project GD(gn18-*)만 목표 Opportunity IRR 15.0%를 기본으로 씁니다
        (전역 밸류애드 IRR은 타 물건·종전부동산용). 임대료 상향 · 공실 해소 · 성장률 · Exit Cap 변동 ·
        공사기간(T)의 기본값은 0 또는 기존 값이므로 기본값에서 기존 개발 잔여법 계산값이 그대로 유지됩니다.
      · 보정값은 localStorage 'jkcm:devadj:v1:<key>' (Project GD 블록 = gn18-01 …, 종전부동산 =
@@ -680,7 +680,7 @@
     var H = { roomPy: Number(hm.roomPy) || 17.6, adr: Number(hm.adr) || 220000, occ: Number(hm.occ) || 85,
       roomShare: Number(hm.roomShare) || 77, gopMargin: Number(hm.gopMargin) || 35, ownerCost: Number(hm.ownerCost) || 5,
       growth: Number(hm.growth), exitCap: Number(hm.exitCap) || 5.0, acqPct: Number(hm.acqPct), exitCostPct: Number(hm.exitCost),
-      ltv: Number(hm.ltv), rate: Number(hm.rate), vaIrr: GD_OPP_IRR };   /* GD HBU 호텔도 같은 Opportunity IRR 18.0% 적용(Exit Cap 5.0% 불변) */
+      ltv: Number(hm.ltv), rate: Number(hm.rate), vaIrr: GD_OPP_IRR };   /* GD HBU 호텔도 같은 Opportunity IRR 15.0% 적용(Exit Cap 5.0% 불변) */
     var ex = adjNow();
     var T = A.devYears;
     var rooms = Math.max(1, Math.round(gfaPy / H.roomPy));
@@ -1040,7 +1040,7 @@
     h += dG('공사·보유기간 (T)', dev.T + '년' + mod('devYears'), '인허가·설계 1년 + 공사 2년 가정 · 가중계수 지수');
     h += dG('선순위 LTV', c1(q.ltv) + '%' + mod('ltv'), '가중계수 가중치');
     h += dG('금리', c1(q.rate) + '%' + mod('rate'), '가중계수 가중치');
-    h += dG('목표 Opportunity IRR', c1(q.vaIrr) + '%' + mod('vaIrr'), isGD ? ('Project GD 전용 Opportunity IRR ' + c1(GD_OPP_IRR) + '% — 개발 블라인드 18% 이상 기준(전역 밸류애드 IRR ' + c1(profNow().vaIrr) + '%와 분리)') : '역산 매각가를 맞추는 기준 (밸류애드 IRR)');
+    h += dG('목표 Opportunity IRR', c1(q.vaIrr) + '%' + mod('vaIrr'), isGD ? ('Project GD 전용 Opportunity IRR ' + c1(GD_OPP_IRR) + '% — 개발 블라인드 15% 기준 기준(전역 밸류애드 IRR ' + c1(profNow().vaIrr) + '%와 분리)') : '역산 매각가를 맞추는 기준 (밸류애드 IRR)');
     h += '</div>';
     /* ①~⑧ 단계 */
     var selfEq = (1 - q.ltv / 100) * Math.pow(1 + q.vaIrr / 100, dev.T);
@@ -1083,7 +1083,7 @@
     var q = x.dev.q, d = devDefaults(x.adjKey);
     var sk = x.adjKey;
     var h = '<div class="exhedit" id="exdevedit-' + esc(sk) + '"' + (DEV_OPEN[x.key] ? '' : ' hidden') + '>';
-    h += '<div class="exhedit-t">✏️ 가정 수정 — 숫자를 바꾸면 이 ' + (isGD ? '블록' : '물건') + '의 개발(신축·재건축) 잔여법 계산(토지 지불 가능가·대지 평당·개발 후 가치·가중계수)이 바로 다시 계산됩니다. 보정값은 이 브라우저에 물건별로 저장(' + esc(DADJ_PREFIX + sk) + ')되고 개발 잔여법 산정에만 씁니다. 전역 가정(LTV · 금리 · Exit Cap 기준/보정)은 역산 매각가 표의 ✏️ 가정 수정에서 바꾸며, 여기서 물건별로 보정한 값이 전역 값보다 우선합니다.' + (isGD ? ' Project GD 는 전역 밸류애드 IRR 12%와 분리된 전용 Opportunity IRR 18.0%를 기본으로 씁니다.' : ' 목표 수익률은 전역 밸류애드 IRR을 따릅니다.') + '</div>';
+    h += '<div class="exhedit-t">✏️ 가정 수정 — 숫자를 바꾸면 이 ' + (isGD ? '블록' : '물건') + '의 개발(신축·재건축) 잔여법 계산(토지 지불 가능가·대지 평당·개발 후 가치·가중계수)이 바로 다시 계산됩니다. 보정값은 이 브라우저에 물건별로 저장(' + esc(DADJ_PREFIX + sk) + ')되고 개발 잔여법 산정에만 씁니다. 전역 가정(LTV · 금리 · Exit Cap 기준/보정)은 역산 매각가 표의 ✏️ 가정 수정에서 바꾸며, 여기서 물건별로 보정한 값이 전역 값보다 우선합니다.' + (isGD ? ' Project GD 는 전역 밸류애드 IRR 12%와 분리된 전용 Opportunity IRR 15.0%를 기본으로 씁니다.' : ' 목표 수익률은 전역 밸류애드 IRR을 따릅니다.') + '</div>';
     dadjFieldDefs().forEach(function (grp) {
       h += '<div class="exhfg"><h5>' + esc(grp.g) + '</h5><div class="exhgrid2">';
       grp.items.forEach(function (f) {
@@ -1218,7 +1218,7 @@
     if (isAdm()) h += devPanelHTML(x, true);
     else h += devStepsHTML(x, dev, x.gfa);
     h += gdMarketHTML(x);
-    h += '<p class="kv-note">가정: ' + esc(A.constrSrc) + ' · 설계·감리 ' + A.designPct + '% · 취득 부대비 ' + A.acqPct + '% · 매각 부대비 ' + A.exitCostPct + '% · 공사기간 ' + A.devYears + '년 · LTV ' + c1(adjNow().ltv) + '% · 금리 ' + c1(adjNow().rate) + '% · 목표 Opportunity IRR ' + c1(GD_OPP_IRR) + '% (Project GD 전용 — 개발 블라인드 18% 이상 기준 · 전역 밸류애드 IRR ' + c1(profNow().vaIrr) + '%와 분리 · ✏️ 가정 수정이 관리자에게 적용되면 이 값도 함께 바뀝니다).</p>';
+    h += '<p class="kv-note">가정: ' + esc(A.constrSrc) + ' · 설계·감리 ' + A.designPct + '% · 취득 부대비 ' + A.acqPct + '% · 매각 부대비 ' + A.exitCostPct + '% · 공사기간 ' + A.devYears + '년 · LTV ' + c1(adjNow().ltv) + '% · 금리 ' + c1(adjNow().rate) + '% · 목표 Opportunity IRR ' + c1(GD_OPP_IRR) + '% (Project GD 전용 — 개발 블라인드 15% 기준 기준 · 전역 밸류애드 IRR ' + c1(profNow().vaIrr) + '%와 분리 · ✏️ 가정 수정이 관리자에게 적용되면 이 값도 함께 바뀝니다).</p>';
     h += '</div>';
     return h;
   }
@@ -1328,7 +1328,7 @@
         rows.map(function (x, i) { return govRowHTML(x, i + 1); }).join('') + '</tbody></table></div>';
       h += '<p class="ananote"><b>읽는 법</b> — 종전부동산은 <b>실물 기준</b>과 <b>개발(재건축) 기준</b>을 같은 표에서 함께 봅니다. ' +
         '<b>실물(Core/Core+)</b> = 공개 자료에 적힌 연면적을 임대면적 100%로 보고, 주소 권역의 시장 임대료·공실(RSquare 2026 Q3)과 Exit Cap(26.3Q), LTV ' + c1(adj.ltv) + '% · 금리 ' + c1(adj.rate) + '% · 보유 ' + adj.hold + '년 · Core/Core+ IRR ' + c1(prof.coreIrr) + '%·CoC ' + c1(prof.coreCoc) + '% 보수로 기존 역산 엔진(JKCM_EXIT)이 계산합니다. ' +
-        '<b>개발(재건축)</b> = 위 Project GD 와 같은 잔여법(공사비 ' + comma(A.constrPerPy) + '만원/평 · 설계·감리 ' + A.designPct + '% · 공사기간 ' + A.devYears + '년 · 목표 밸류애드 IRR ' + c1(prof.vaIrr) + '%, 종전부동산은 전역 밸류애드 IRR을 그대로 씁니다 — Project GD 전용 Opportunity IRR 18.0%와 분리)으로 토지 지불 가능가를 산출합니다. 276건에는 용도지역 필드가 없어, 2026-12-24 토지이음 조회로 도로명이 정확히 일치하고 허용 용적률이 확인된 서울 13건만 <b>허용 용적률 기준</b>(재건축 규모 = max(현황 연면적, 대지 × 허용 용적률))으로 보강했고 나머지는 현황 연면적과 같은 규모 가정입니다. ' +
+        '<b>개발(재건축)</b> = 위 Project GD 와 같은 잔여법(공사비 ' + comma(A.constrPerPy) + '만원/평 · 설계·감리 ' + A.designPct + '% · 공사기간 ' + A.devYears + '년 · 목표 밸류애드 IRR ' + c1(prof.vaIrr) + '%, 종전부동산은 전역 밸류애드 IRR을 그대로 씁니다 — Project GD 전용 Opportunity IRR 15.0%와 분리)으로 토지 지불 가능가를 산출합니다. 276건에는 용도지역 필드가 없어, 2026-12-24 토지이음 조회로 도로명이 정확히 일치하고 허용 용적률이 확인된 서울 13건만 <b>허용 용적률 기준</b>(재건축 규모 = max(현황 연면적, 대지 × 허용 용적률))으로 보강했고 나머지는 현황 연면적과 같은 규모 가정입니다. ' +
         '서울 65건 중 면적 보유는 대지 22건·연면적 15건뿐입니다 — 전수 보강은 지번 기반 용도지역 일괄 조회(아래 보고 참조)가 필요합니다. ' +
         '서울 외 지역은 RSquare 서울 지표만 있어 <b>근거 없음</b>으로 두었고, 연면적이 없는 건은 <b>입력 없음</b>입니다. 매도인 매입원본·매입시점은 자료에 없어 원본 미확인이며, 원문 비고에 매입→매각 금액이 적힌 건은 상태 칸에 병기했습니다.</p>';
     }
