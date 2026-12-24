@@ -104,16 +104,103 @@
     return null;
   }
 
-  /* ─────────────── 요구수익률 프로필 ─────────────── */
-  function profile() {
+  /* ─────────────── 요구수익률 프로필 (기본값) ─────────────── */
+  function baseProfile() {
     var P = VC() && VC().VA_PROFILE;
     var core = (P && P['코어 앤 코어플러스']) || { irr: 7.0, coc: 5.5 };
     var va = (P && P['밸류애드']) || { irr: 12.0, coc: 7.5 };
     return { coreIrr: Number(core.irr), coreCoc: Number(core.coc), vaIrr: Number(va.irr) };
   }
+  /* ─────────────── 역산 매각가 가정 보정 (전체 공통 · 관리자 · 2026-12-24 지시) ───────────────
+     2026-12-24 지시(원문): "역산 매각가 표 안에서 가정을 조절하게" · "금리도, 캡도 그대로"
+     — 역산 매각가 표의 ✏️ 가정 수정 패널에서 Core/Core+ 레버드 IRR · CoC, 밸류애드 IRR,
+       LTV(%), 금리(%), 보유기간(년), Exit Cap(오피스/물류/호텔 기준 · 전체 %p 보정)을 바꾸면
+       표·상세의 역산 매각가·순위·매도인 IRR 이 바로 다시 계산됩니다.
+     · 저장: localStorage 전체 공통 키 jkcm:exitadj:v1 (물건별 아님) · 관리자 모드에서만 적용·표시,
+       일반(팀) 모드에서는 기본값 기준 결과와 가정 문구만 보입니다.
+     · Exit Cap 우선순위 — ① 호텔: 호텔 카드의 물건별 보정값(jkcm:hoteladj:v1:<id>의 exitCap)이
+       있으면 그 값 ② 없으면 전역 '호텔 기준 Exit Cap'(비우면 기본 5.0%) + 전체 %p 보정
+       ③ 오피스·물류: 권역·섹터 기준 Cap(mk.capPct) 대신 전역 '오피스/물류 기준 Exit Cap'을
+       입력하면 그 값, 여기에 전체 %p 보정을 더함 · 밸류애드 전략 보정(증축 −0.2%p · DC +0.5%p)은
+       그 위에 그대로 적용. */
+  var EXADJ_KEY = 'jkcm:exitadj:v1';
+  var EXADJ_NUM = ['coreIrr', 'coreCoc', 'vaIrr', 'ltv', 'rate', 'hold', 'capOffice', 'capLog', 'capHotel', 'capAdj'];
+  var EXADJ_CACHE = null;
+  function exadjDefaults() {
+    var b = baseProfile();
+    return { coreIrr: b.coreIrr, coreCoc: b.coreCoc, vaIrr: b.vaIrr, ltv: 60, rate: 5.7, hold: 5, capOffice: null, capLog: null, capHotel: null, capAdj: 0 };
+  }
+  function exadjRaw() {
+    if (EXADJ_CACHE !== null) return EXADJ_CACHE;
+    var o = null;
+    try {
+      var raw = window.localStorage ? window.localStorage.getItem(EXADJ_KEY) : null;
+      if (raw) { var j = JSON.parse(raw); if (j && typeof j === 'object') o = j; }
+    } catch (e) { o = null; }
+    EXADJ_CACHE = o || {};
+    return EXADJ_CACHE;
+  }
+  function exitAdj() {
+    var d = exadjDefaults(), o = {};
+    for (var k in d) if (Object.prototype.hasOwnProperty.call(d, k)) o[k] = d[k];
+    if (isAdminMode()) {
+      var sv = exadjRaw();
+      for (var i = 0; i < EXADJ_NUM.length; i++) {
+        var kk = EXADJ_NUM[i];
+        if (sv[kk] == null || sv[kk] === '') continue;
+        var v = Number(sv[kk]);
+        if (!isFinite(v)) continue;
+        if (kk === 'capOffice' || kk === 'capLog' || kk === 'capHotel') { if (v > 0) o[kk] = v; }
+        else o[kk] = v;
+      }
+    }
+    if (!(o.coreIrr > 0)) o.coreIrr = d.coreIrr; if (o.coreIrr > 40) o.coreIrr = 40;
+    if (!(o.coreCoc > 0)) o.coreCoc = d.coreCoc; if (o.coreCoc > 40) o.coreCoc = 40;
+    if (!(o.vaIrr > 0)) o.vaIrr = d.vaIrr; if (o.vaIrr > 60) o.vaIrr = 60;
+    if (!(o.ltv >= 0)) o.ltv = d.ltv; if (o.ltv > 95) o.ltv = 95;
+    if (!(o.rate >= 0)) o.rate = d.rate; if (o.rate > 30) o.rate = 30;
+    if (!(o.hold >= 1)) o.hold = d.hold; o.hold = Math.max(1, Math.min(20, Math.round(o.hold)));
+    if (!isFinite(o.capAdj)) o.capAdj = 0; if (o.capAdj < -5) o.capAdj = -5; if (o.capAdj > 5) o.capAdj = 5;
+    return o;
+  }
+  function exadjCount() {
+    if (!isAdminMode()) return 0;
+    var d = exadjDefaults(), A = exitAdj(), n = 0;
+    for (var i = 0; i < EXADJ_NUM.length; i++) {
+      var k = EXADJ_NUM[i];
+      if (k === 'capOffice' || k === 'capLog' || k === 'capHotel') { if (A[k] != null) n++; }
+      else if (Math.abs(Number(A[k]) - Number(d[k])) > 1e-9) n++;
+    }
+    return n;
+  }
+  function exadjSet(k, v) {
+    var sv = exadjRaw(), o = {};
+    for (var kk in sv) if (Object.prototype.hasOwnProperty.call(sv, kk)) o[kk] = sv[kk];
+    if (v == null || v === '' || !isFinite(Number(v))) delete o[k]; else o[k] = Number(v);
+    if (!Object.keys(o).length) { try { if (window.localStorage) window.localStorage.removeItem(EXADJ_KEY); } catch (e) {} EXADJ_CACHE = {}; }
+    else { try { if (window.localStorage) window.localStorage.setItem(EXADJ_KEY, JSON.stringify(o)); } catch (e) {} EXADJ_CACHE = o; }
+  }
+  function exadjReset() { try { if (window.localStorage) window.localStorage.removeItem(EXADJ_KEY); } catch (e) {} EXADJ_CACHE = {}; }
+
+  function profile() {
+    var A = exitAdj();
+    return { coreIrr: A.coreIrr, coreCoc: A.coreCoc, vaIrr: A.vaIrr };
+  }
   function vaStrat(name) {
     var T = VC() && VC().VA_STRAT;
     return (T && T[name]) ? T[name] : null;
+  }
+  /* Exit Cap — 전역 기준/보정 반영 (p.sec 오피스·물류 기준) */
+  function capBaseOf(p, mk) {
+    var A = exitAdj();
+    if (p && p.sec === '물류' && A.capLog != null) return A.capLog;
+    if (p && p.sec === '오피스' && A.capOffice != null) return A.capOffice;
+    return (mk && mk.capPct != null) ? Number(mk.capPct) : null;
+  }
+  function effExitCap(p, mk) {
+    var b = capBaseOf(p, mk);
+    if (b == null || !isFinite(b)) return null;
+    return Math.max(0.2, Math.round((b + (Number(exitAdj().capAdj) || 0)) * 100) / 100);
   }
 
   /* ─────────────── 회색톤 — 자문사 선정 · 거래 완료 ─────────────── */
@@ -150,6 +237,28 @@
   var HOTEL_ENTRY = {
     'hotel-op-007': { entryCap: 7.0, src: '시트 facts 매입 Cap Rate 약 7%' },
     'deal-shilla-cheonan': { entryCap: 46 / 760 * 100, src: 'EBITDA 약 46억 ÷ 매입가 760억' }
+  };
+
+  /* ─────────────── 셰어딜 기준 역산 매각가 (2026-12-24 지시) ───────────────
+     지시(인계 메모): "CM 수익성 표 셰어딜 기준 역산 매각가 열 추가 (off-008 종로플레이스
+     2,060억·고정 4.3%·2028-09-08 만기 등)" · "상세 전략 표에 쉐어딜 행 추가, 없으면 미확인".
+     · 셰어딜(지분 거래)로 매수하며 매도인의 기존 대출을 그대로 승계한다고 보고, Core/Core+ 와
+       같은 요구수익률(레버드 IRR·평균 CoC 보수적) · 같은 엔진(NAI_VAL_CORE.calc)으로 역산한 최대
+       매수 가능 가격입니다. 다른 점은 자금조달뿐: LTV 60%·금리 5.7% 일괄 가정 대신
+       ① 기록된 대출금액을 고정 차입금으로 승계(총투자비 대비 LTV는 매각가에 따라 움직임)
+       ② 기록된 고정금리 ③ 보유기간은 대출만기(없으면 펀드만기)까지.
+       임대료·공실·OPEX·취득 부대비용·Exit Cap 산식은 Core/Core+ 와 동일(전역 가정 보정도 동일 적용).
+     · 대출금액·고정금리·만기가 모두 확인된 물건만 산출하고 그 외는 '미확인'입니다.
+     · 적용 매각가·순위(매도인 IRR)에는 넣지 않고 참고 열·상세의 '쉐어딜' 행으로만 보여 줍니다. */
+  var SHARE_DEAL = {
+    'off-008': {
+      loan: 2060, rate: 4.3, rateNote: '고정 4.3~4.4%', mat: '2028-09-08', matKind: '대출', fundMat: '2032-09-06', buy: 3300,
+      src: '캐피탈랜드투자운용 Q&A 2026-11-10(#3 펀드만기·#4 담보대출) · 2026-12-04 인터뷰 · 2027 만기 물건 리스트 2026-12-13 · 딜 자료실 2026-12-23'
+    },
+    'off-060': {
+      loan: 2043, rate: 3.01, rateNote: '트랜치 혼합(가중평균 3.01% — A 1,778억 2.80% · B 151억 5.50% · 144억 3.0%)', mat: '2027-01-14', matKind: '대출',
+      src: 'CM 자본구조 기록(이지스자산운용 태평로빌딩 — 2026-12 조사분)'
+    }
   };
 
   /* ─────────────── 지구단위계획 고시 검증 (상위 오피스 20건 · 2026-12-24) ───────────────
@@ -465,6 +574,42 @@
       expand: '미확인',
       point: '2011년 준공 11층·판교테크노밸리 코리아벤처타운(다산네트웍스 사옥 → 한국토지신탁 S&LB) — 현황 445.46%가 조례 준주거 400%를 초과, 지단 허용치·20년 용도제한 확인 필요',
       src: '건축물대장(bluepin 2026-12) · 더벨 2021-11-23 · 판교테크노밸리 지구단위계획'
+    },
+    /* 2026-12-24 추가 — 효성회현빌딩(호텔 섹터 거래 건): 12-24 지구단위·정비계획 고시 검증 결과
+       숙박이 정비계획 주용도(업무·판매·주거·숙박)에 포함된 것을 반영. */
+    'deal-hyosung-hoehyeon': {
+      n: '효성회현빌딩(옛 AK타워·레스케이프 호텔)',
+      addr: '서울특별시 중구 회현동1가 210 (퇴계로 67)',
+      zone: '일반상업지역',
+      district: '남대문 도시정비형 재개발사업 7-2·9-2지구',
+      gosi: '서울특별시고시 제2024-376호(2024-08-01)',
+      gosiStatus: '고시 확인',
+      lodging: { s: '허용', note: '정비계획 주용도 업무·판매·주거·숙박 — B동 관광호텔(레스케이프 204실) 운영 중 · 관광숙박 용적률 허용 720%·상한 1,040%(서울시 도시계획조례 §51②1호 다목)' },
+      dc: { s: '미확인', note: '용도지역(일반상업)상 방송통신시설 허용 — 정비계획 불허용도 조서 미확보' },
+      far: { cur: 999.96, allowed: 800, max: null, basis: '기준 600%·허용 800%·상한 α · 건폐 50% 이하·높이 70m+α', src: '서울특별시고시 제2024-376호 · 아주경제 2017-01-08(계획 용적률 999.94%) · 신영증권 오피스 보고서 2018 2Q(999.96%)' },
+      hotelAllowed: 1040,
+      expand: '불가(포화)',
+      point: 'A동 오피스(1만7,440㎡)+B동 호텔·리테일(4만3,081㎡, 레스케이프 204실) 복합 — 2019-12 KB와이즈스타전문투자형사모부동산투자신탁 제11호가 3,992억에 매입(효성중공업 99.83% 출자·AMC KB자산운용). 숙박은 정비계획상 허용 용도(관광호텔 영업 중) — 조선호텔앤리조트 우선매수권 보유(2026-12-16 보도), 2026-12 매각 추진',
+      src: '토지이음 2026-12-24 · 서울특별시고시 제2024-376호(2024-08-01) · JKCM_FAR · 더벨 2020-01-02 · SPI 2026-12-10·12-16'
+    },
+    /* 2026-12-24 추가 — 구 포르쉐 타워(이촌동 212-1, 옛 포르쉐센터 용산) CM 신규 등재.
+       출처: 2026-04-23 서울특별시고시 제2026-225호(용산역 일대 지구단위계획구역) 원문 대조(서울시보 제4144호 p.402~406).
+       이촌동 212-1대(1,755.2㎡)는 이촌1 가구 도면표시 3(일반주거지역·준주거지역, 불허 3)로 불허용도에 숙박시설이 없음
+       — 국토계획법 원칙상 제2종일반주거 숙박은 원천 제한이나 관광진흥법 §16⑤ 사업계획승인 특례로 관광호텔은 조건부 가능(2026-12-22 검토). */
+    'deal-porsche-ichon': {
+      n: '구 포르쉐 타워(이촌동 212-1)',
+      addr: '서울특별시 용산구 이촌로 12 (이촌동 212-1)',
+      zone: '제2종일반주거지역',
+      district: '용산역 일대 지구단위계획구역 — 이촌1 가구 도면표시 3(일반주거지역·준주거지역)',
+      gosi: '서울특별시고시 제2026-225호(2026-04-23)',
+      gosiStatus: '고시 확인',
+      lodging: { s: '조건부', note: '도면표시 3 불허용도에 숙박시설 없음 — 제2종일반주거 원칙상 숙박 제한, 관광진흥법 §16⑤ 사업계획승인 특례로 관광호텔 조건부 가능(2026-12-22 고시 원문 대조) · 용적률 상한 200%(범례 200/220)·건폐율 60%·조례 §51②9호 한시 +50%p 완화 조항' },
+      dc: { s: '미확인', note: '제2종일반주거지역 — 도심형 엣지DC(9.8MW) 계획은 2026-08 주민설명회 파행·용산구청 건축심의 보류로 중단' },
+      far: { cur: 191.5, allowed: 200, max: null, basis: '용산역 일대 지구단위계획 용적률 상한 200% · 건폐율 60%', src: '바로자산운용·한국종합건축사사무소 검토보고서 2026-11 · 서울특별시고시 제2026-225호' },
+      hotelAllowed: 250,
+      expand: '불가(포화)',
+      point: '2017-07 준공(지하4~지상6층, 연면적 10,559.42㎡=3,194.24평, 대지 1,755.2㎡=530.9평) — 용적률 191.5%/상한 200%로 증축 여지 없음. 2022-04 바로자산운용 매입 후 전체 공실, 엣지DC(9.8MW) 매각 추진이 건축심의 보류·잔금기한 경과로 중단 — 리모델링(개조비 100~150억) 후 관광호텔 전환은 조건부(관광진흥법 특례·용산구 사전협의 전제), 차량용 리프트 3대·층고 6.0m는 모빌리티·EV 전시장 등 기존 용도에 적합',
+      src: '서울특별시고시 제2026-225호(2026-04-23) · 바로자산운용·한국종합건축사사무소 검토보고서 2026-11 · 더벨 2024-12-02 · 2026-12-22 고시 원문 대조'
     }
   };
 
@@ -671,9 +816,10 @@
 
   /* ─────────────── 계산 공통 ─────────────── */
   function capParams(p) {
-    /* 2026-12-24 지시 — LTV 60% · 금리 5.7% 일괄 가정(전 물건 · 자본구조 기록 승계 안 함).
-       자본구조 기록(sc.capInfo)은 카드에 기록 텍스트로만 남기고 계산에는 쓰지 않습니다. */
-    return { ltv: 60, rate: 5.7, ltvAssumed: true, rateAssumed: true };
+    /* 2026-12-24 — LTV 60% · 금리 5.7% · 보유 5년 일괄 가정이 기본값이고, 관리자가 역산 매각가 표의
+       ✏️ 가정 수정 패널에서 바꾼 전역 값(exitAdj)이 있으면 그 값을 씁니다(자본구조 기록은 계산에 쓰지 않음). */
+    var A = exitAdj();
+    return { ltv: A.ltv, rate: A.rate, hold: A.hold, ltvAssumed: A.ltv === 60, rateAssumed: A.rate === 5.7 };
   }
   function calcAt(p, x, mk, ltv, rate, over) {
     var sc = SC(), V = VC();
@@ -748,8 +894,11 @@
     var cp = capParams(p);
     o.ltv = cp.ltv; o.rate = cp.rate; o.ltvAssumed = cp.ltvAssumed; o.rateAssumed = cp.rateAssumed; o.mk = mk;
     var prof = profile();
-    o.irr = solveX(p, mk, cp.ltv, cp.rate, 'irr', prof.coreIrr, null, p.value != null ? Number(p.value) : 1000);
-    o.coc = solveX(p, mk, cp.ltv, cp.rate, 'coc', prof.coreCoc, null, p.value != null ? Number(p.value) : 1000);
+    var ecap = effExitCap(p, mk), ehold = exitAdj().hold;
+    o.exitCap = ecap; o.hold = ehold;
+    var coreOver = { hold_years: ehold, exit_cap_pct: ecap };
+    o.irr = solveX(p, mk, cp.ltv, cp.rate, 'irr', prof.coreIrr, coreOver, p.value != null ? Number(p.value) : 1000);
+    o.coc = solveX(p, mk, cp.ltv, cp.rate, 'coc', prof.coreCoc, coreOver, p.value != null ? Number(p.value) : 1000);
     if (o.irr != null && o.coc != null) { o.price = Math.min(o.irr, o.coc); o.which = (o.irr <= o.coc) ? 'irr' : 'coc'; }
     else if (o.irr != null) { o.price = o.irr; o.which = 'irr'; }
     else if (o.coc != null) { o.price = o.coc; o.which = 'coc'; }
@@ -793,20 +942,22 @@
   function vaCompute(p, st, mk, cp, prof) {
     var area = Number(p.area) || 0;
     var capex = area * Number(st.capPerPy) / 1e4;   /* 만원/평 × 평 ÷ 1e4 = 억 */
+    var ecap = effExitCap(p, mk);
     var over = {
       rent_per_py_month: mk.rentWon * (1 + Number(st.uplift) / 100),
       vacancy_pct: Math.max(0, mk.vacPct - Number(st.vacancy)),
       capex_initial: Math.round(capex * 10) / 10,
-      exit_cap_pct: mk.capPct + Number(st.exitCap),
+      exit_cap_pct: ecap + Number(st.exitCap),
       rent_growth_pct: 2.0 + Number(st.growth),
-      hold_years: 5
+      hold_years: exitAdj().hold
     };
     var price = solveX(p, mk, cp.ltv, cp.rate, 'irr', prof.vaIrr, over, p.value != null ? Number(p.value) : 1000);
     return { price: price, capex: capex, over: over };
   }
-  function stratNote(st, mk) {
+  function stratNote(st, mk, capBase) {
+    var cb = (capBase != null && isFinite(capBase)) ? capBase : (mk ? mk.capPct : 0);
     return '임대료 ' + (st.uplift > 0 ? '+' : '') + st.uplift + '% · 공실 ' + (st.vacancy > 0 ? '−' : (st.vacancy < 0 ? '+' : '')) + Math.abs(st.vacancy) +
-      '%p · CapEx ' + comma(st.capPerPy) + '만원/평 · Exit Cap ' + (mk.capPct + st.exitCap).toFixed(2) + '% · 성장 ' + (2.0 + st.growth).toFixed(1) + '% · 5년';
+      '%p · CapEx ' + comma(st.capPerPy) + '만원/평 · Exit Cap ' + (cb + st.exitCap).toFixed(2) + '% · 성장 ' + (2.0 + st.growth).toFixed(1) + '% · ' + exitAdj().hold + '년';
   }
   function statusWord(st) { return st === 'ok' ? '산출' : (st === 'no' ? '비적합' : (st === 'cond' ? '조건부·참고' : '검토 불가')); }
   function c1(v) {
@@ -896,9 +1047,11 @@
   var HADJ_CACHE = {};
   var EXH_OPEN = {};
   function hotelDefaults() {
+    /* 기본값(HOTEL_M · 기본 요구수익률) — 전역 가정 보정(exitAdj)은 hotelParamsOf 에서 덮어씁니다.
+       이렇게 둬야 카드의 '보정' 표시가 전역 가정으로 바꾼 값(IRR·LTV·금리·보유기간·Exit Cap)에도 붙습니다. */
     var o = {};
     for (var k in HOTEL_M) if (Object.prototype.hasOwnProperty.call(HOTEL_M, k) && k !== 'star') o[k] = HOTEL_M[k];
-    o.vaIrr = profile().vaIrr;
+    o.vaIrr = baseProfile().vaIrr;
     return o;
   }
   function hadjLoad(id) {
@@ -940,10 +1093,18 @@
   function hotelParamsOf(id) {
     var d = hotelDefaults(), o = {};
     for (var k in d) if (Object.prototype.hasOwnProperty.call(d, k)) o[k] = d[k];
-    var sv = (id != null && isAdminMode()) ? hadjLoad(id) : null;
-    if (sv) for (var i = 0; i < HADJ_KEYS.length; i++) {
-      var kk = HADJ_KEYS[i];
-      if (sv[kk] != null && isFinite(Number(sv[kk]))) o[kk] = Number(sv[kk]);
+    /* 우선순위 — ① 전역 가정(역산 매각가 표 ✏️ 가정 수정, 관리자): IRR·LTV·금리·보유기간·Exit Cap
+       (호텔 기준 = 전역 '호텔 기준 Exit Cap' + 전체 %p 보정, 비우면 HOTEL_M.exitCap 5.0%)
+       ② 물건별 호텔 카드 보정(jkcm:hoteladj:v1:<id>)이 있으면 그 값이 전역보다 우선(특히 exitCap). */
+    if (isAdminMode()) {
+      var GA = exitAdj();
+      o.vaIrr = GA.vaIrr; o.ltv = GA.ltv; o.rate = GA.rate; o.hold = GA.hold;
+      o.exitCap = Math.round(((GA.capHotel != null ? GA.capHotel : HOTEL_M.exitCap) + GA.capAdj) * 100) / 100;
+      var sv = (id != null) ? hadjLoad(id) : null;
+      if (sv) for (var i = 0; i < HADJ_KEYS.length; i++) {
+        var kk = HADJ_KEYS[i];
+        if (sv[kk] != null && isFinite(Number(sv[kk]))) o[kk] = Number(sv[kk]);
+      }
     }
     /* 0 나눗셈·해 상한 안전장치 */
     if (!(o.roomPy > 0.1)) o.roomPy = HOTEL_M.roomPy;
@@ -957,7 +1118,7 @@
     if (!(o.occ >= 0)) o.occ = 0; if (o.occ > 100) o.occ = 100;
     if (!(o.hold >= 1)) o.hold = 1; o.hold = Math.max(1, Math.min(20, Math.round(o.hold)));
     if (!(o.growth > -99)) o.growth = 0;
-    if (!(o.vaIrr > 0)) o.vaIrr = profile().vaIrr;
+    if (!(o.vaIrr > 0)) o.vaIrr = baseProfile().vaIrr;
     if (!(o.adr >= 0)) o.adr = 0;
     if (!(o.gopMargin >= 0)) o.gopMargin = 0;
     if (!(o.ownerCost >= 0)) o.ownerCost = 0;
@@ -1066,9 +1227,10 @@
     var opexPct = 100 - H.gopMargin;
     function mod(k) { return (Math.abs(Number(H[k]) - Number(d[k])) > 1e-9) ? ' <span class="exhmod">보정</span>' : ''; }
     var adjN = isAdminMode() ? hadjCount(p.id) : 0;
+    var gAdjN = isAdminMode() ? exadjCount() : 0;
     var h = '';
     h += '<div class="exhhead"><b>🏨 호텔 컨버전 계산 과정 <span class="exhsub">4성급 ADR 모델 · 초기 가정(이니셜) → 결과 · 자본조달(금리) 포함</span></b>' +
-      (adjN ? '<span class="exhbadge">보정 ' + adjN + '개</span>' : '<span class="exhbadge def">기본값</span>') +
+      ((adjN || gAdjN) ? '<span class="exhbadge">보정 ' + (adjN + gAdjN) + '개' + (gAdjN ? ' (전역 ' + gAdjN + ')' : '') + '</span>' : '<span class="exhbadge def">기본값</span>') +
       (isAdminMode() ? '<button type="button" class="exhbtn exhtog" data-hadj-toggle="' + esc(p.id) + '" aria-expanded="' + (EXH_OPEN[p.id] ? 'true' : 'false') + '">✏️ 가정 수정</button>' : '') +
       '</div>';
     h += '<div class="exhsum">' +
@@ -1140,13 +1302,13 @@
     h += exhRow('⑫ Entry Cap', 'NOI 1년차 ' + c1(o.noi1) + '억 ÷ 역산 매각가 ' + c1(o.price) + '억', n2(o.entryCap) + '%');
     h += exhRow('⑫ Exit 객실당', 'Exit 매각가치 ' + c1(o.exitValue) + '억 ÷ ' + comma(rooms) + '실', n2(o.exitPerKey) + '억');
     h += '</tbody></table></div>';
-    h += '<p class="exhfoot">모든 숫자는 위 가정(기본값 HOTEL_M 또는 보정값)과 NAI_VAL_CORE.calc 반환값에서 그대로 계산합니다 · 결과를 거꾸로 맞추지 않습니다.' + (adjN ? ' 현재 <b>보정 ' + adjN + '개</b> 적용 중 — ↺ 기본값으로 되돌릴 수 있습니다.' : '') + '</p>';
+    h += '<p class="exhfoot">모든 숫자는 위 가정(기본값 HOTEL_M 또는 보정값)과 NAI_VAL_CORE.calc 반환값에서 그대로 계산합니다 · 결과를 거꾸로 맞추지 않습니다.' + ((adjN || gAdjN) ? ' 현재 <b>보정 ' + (adjN + gAdjN) + '개</b>' + (gAdjN ? ' (전역 가정 ' + gAdjN + '개 포함)' : '') + ' 적용 중 — ↺ 기본값으로 되돌릴 수 있습니다.' : '') + '</p>';
     return h;
   }
   function hotelEditHTML(p, H) {
     var d = hotelDefaults();
     var h = '<div class="exhedit" id="exhedit-' + esc(p.id) + '"' + (EXH_OPEN[p.id] ? '' : ' hidden') + '>';
-    h += '<div class="exhedit-t">✏️ 가정 수정 — 숫자를 바꾸면 이 물건의 호텔 컨버전 계산(역산 매각가·객실당·Entry Cap·Exit 매각가치·레버드 IRR)이 바로 다시 계산됩니다. 보정값은 이 브라우저에 물건별로 저장(jkcm:hoteladj:v1:' + esc(p.id) + ')되고 호텔 컨버전 산정에만 씁니다.</div>';
+    h += '<div class="exhedit-t">✏️ 가정 수정 — 숫자를 바꾸면 이 물건의 호텔 컨버전 계산(역산 매각가·객실당·Entry Cap·Exit 매각가치·레버드 IRR)이 바로 다시 계산됩니다. 보정값은 이 브라우저에 물건별로 저장(jkcm:hoteladj:v1:' + esc(p.id) + ')되고 호텔 컨버전 산정에만 씁니다. 전역 가정(Core/Core+ IRR·CoC · 밸류애드 IRR · LTV · 금리 · 보유기간 · Exit Cap)은 역산 매각가 표의 ✏️ 가정 수정에서 바꾸며, 여기서 물건별로 보정한 값이 전역 값보다 우선합니다(Exit Cap 포함).</div>';
     HADJ_FIELDS.forEach(function (grp) {
       h += '<div class="exhfg"><h5>' + esc(grp.g) + '</h5><div class="exhgrid2">';
       grp.items.forEach(function (f) {
@@ -1158,7 +1320,7 @@
       h += '</div></div>';
     });
     h += '<div class="exhbtns"><button type="button" class="exhbtn exhreset" data-hadj-reset="' + esc(p.id) + '">↺ 기본값으로</button>' +
-      '<span class="exhnote">기본값 = 4성급 ADR 모델 기준값(HOTEL_M) · 목표 레버드 IRR ' + n1(hotelDefaults().vaIrr) + '% · 되돌리면 저장된 보정값을 지웁니다.</span></div>';
+      '<span class="exhnote">기본값 = 4성급 ADR 모델 기준값(HOTEL_M) · 목표 레버드 IRR ' + n1(hotelDefaults().vaIrr) + '% · 전역 가정(LTV ' + n1(exitAdj().ltv) + '% · 금리 ' + n1(exitAdj().rate) + '% · 보유 ' + exitAdj().hold + '년 · Exit Cap ' + n2(HOTEL_M.exitCap) + '%) 포함 · 되돌리면 저장된 물건별 보정값을 지웁니다.</span></div>';
     h += '</div>';
     return h;
   }
@@ -1233,7 +1395,7 @@
     var cp = capParams(p);
     var res = vaCompute(p, st, mk, cp, prof);
     o.head = fc.head; o.cur = fc.cur; o.allowed = fc.allowed;
-    o.note = '여유 ' + pctp(fc.head) + ' (현황 ' + n1(fc.cur) + '% / 허용 ' + n1(fc.allowed) + '%, ' + fc.curSrc + ') · CapEx ' + comma(res.capex) + '억 · ' + stratNote(st, mk);
+    o.note = '여유 ' + pctp(fc.head) + ' (현황 ' + n1(fc.cur) + '% / 허용 ' + n1(fc.allowed) + '%, ' + fc.curSrc + ') · CapEx ' + comma(res.capex) + '억 · ' + stratNote(st, mk, effExitCap(p, mk));
     if (res.price == null) { o.status = 'na'; o.reason = '산출 불가 — ' + prof.vaIrr.toFixed(1) + '% IRR 조건 성립 안 함'; return o; }
     o.status = 'ok'; o.price = res.price; o.capex = res.capex;
     return o;
@@ -1241,7 +1403,15 @@
 
   function vaHotel(p, prof) {
     var o = { k: 'hotel', label: '호텔 컨버전', status: '', price: null, reason: '', note: '' };
-    if (p.sec === '호텔') { o.status = 'no'; o.reason = '비적합 — 이미 호텔'; return o; }
+    if (p.sec === '호텔') {
+      o.status = 'no';
+      var vzH = vzOf(p.id);
+      if (vzH) o.vz = vzH;
+      /* 2026-12-24 — 지구단위·정비계획 고시 검증 결과(숙박 허용 등)를 이미 호텔인 건의 사유에도 반영 */
+      o.reason = '비적합 — 이미 호텔' + ((vzH && vzH.lodging && vzH.lodging.s && vzH.lodging.s !== '미확인')
+        ? ' (고시 검증: 숙박 ' + vzH.lodging.s + (vzH.gosi ? ' — ' + vzH.gosi : '') + ')' : '');
+      return o;
+    }
     if (p.sec !== '오피스') { o.status = 'no'; o.reason = '검토 제외 — 오피스 전환 전략 아님'; return o; }
     if (isDev(p)) { o.status = 'no'; o.reason = '검토 제외 — 개발 사업지(준공 전)'; return o; }
     var vz0 = vzOf(p.id);
@@ -1277,11 +1447,91 @@
     var vls = (vz0 && vz0.lodging) ? String(vz0.lodging.s || '') : '';
     if (vz0 && vls !== '허용') {
       o.cond = true; o.condGrade = vls || '미확인';
-      o.condNote = (vls === '조건부')
-        ? ('조건부 — 지구단위계획상 숙박 조건부 허용(' + (vz0.lodging.note || '') + ')')
-        : ('고시 미확인 — 숙박 허용 여부 미확인' + (vz0.lodging && vz0.lodging.note ? ' (' + vz0.lodging.note + ')' : ''));
+      if (vls === '조건부') {
+        o.condNote = '조건부 — 지구단위계획상 숙박 조건부 허용(' + (vz0.lodging.note || '') + ')';
+      } else {
+        /* 2026-12-24 문구 정리 — 고시 검증은 끝났고(gosiStatus) '숙박 허용 여부'만 불허용도 조서에 없어 못 정한 경우를
+           '고시 미확인'으로 뭉뚱그리지 않고 실제 확인 상태를 그대로 쓰도록 바꿨습니다. */
+        var gs0 = String(vz0.gosiStatus || '');
+        var stTxt = (gs0 === '고시 확인')
+          ? ('고시 확인(' + (vz0.gosi || '구역·고시번호') + ')됐으나 불허용도 조서(숙박 허용·불허) 미확보')
+          : (gs0 || '개별 고시 미확보');
+        o.condNote = '숙박 허용 여부 미확인 — ' + stTxt + (vz0.lodging && vz0.lodging.note ? ' · ' + vz0.lodging.note : '');
+      }
       o.reason = o.condNote;
     }
+    return o;
+  }
+
+  /* ─────────────── 셰어딜 기준 역산 매각가 — 계산 ───────────────
+     solveX 의 일반형: 가격 x 마다 LTV 가 달라지는(대출금액 고정) 경우를 풀기 위해 f(x) 를 직접 받습니다.
+     가격이 오르면 지표는 단조 감소. */
+  function solveBy(f, target, seed, loMin) {
+    var lo = (loMin > 0 ? loMin : 1), vlo = f(lo);
+    if (!isFinite(vlo) || vlo < target) return null;
+    var hi = Math.max(lo * 1.2, (seed > 0 ? seed * 2 : 1000)), guard = 0, vh = NaN;
+    while (guard++ < 80) {
+      vh = f(hi);
+      if (!isFinite(vh) || vh <= target) break;   /* NaN = 목표 초과/에쿼티 음수 → 상한으로 */
+      hi *= 1.7;
+      if (hi > 2e7) return null;
+    }
+    vh = f(hi);
+    if (isFinite(vh) && vh > target) return null;
+    for (var i = 0; i < 110; i++) {
+      var mid = (lo + hi) / 2, vm = f(mid);
+      if (isFinite(vm) && vm > target) lo = mid; else hi = mid;
+    }
+    return (lo + hi) / 2;
+  }
+  function shareOf(p, prof) {
+    var o = { k: 'share', label: '쉐어딜', status: 'na', price: null, reason: '', note: '', sd: null };
+    var sd = SHARE_DEAL[p.id];
+    if (!sd) { o.reason = '미확인 — 셰어딜 가정(대출 승계·고정금리·만기) 없음'; return o; }
+    o.sd = sd;
+    if (p.sec !== '오피스' && p.sec !== '물류') { o.reason = '산출 제외 — ' + p.sec + ' 섹터 셰어딜 산출 없음'; return o; }
+    if (isDev(p)) { o.reason = '검토 제외 — 개발 사업지(준공 전)'; return o; }
+    if (!(Number(p.area) > 0)) { o.reason = '검토 불가 — 연면적 미기재'; return o; }
+    var sc = SC(), mk = sc && sc.marketOf ? sc.marketOf(p) : null;
+    if (!mk) { o.reason = '검토 불가 — 시장 임대료·공실·Cap 근거 없음'; return o; }
+    if (mk.blocked) { o.reason = '산출 제외 — ' + mk.reason; return o; }
+    var miss = [];
+    if (!(Number(sd.loan) > 0)) miss.push('대출금액');
+    if (!(Number(sd.rate) > 0)) miss.push('고정금리');
+    if (!sd.mat) miss.push('만기');
+    if (miss.length) { o.reason = '미확인 — ' + miss.join('·') + ' 미확인'; return o; }
+    var mw = parseQ(sd.mat);
+    var nq = mw ? (qpos(mw) - NOW_POS) : 0;
+    if (!(nq > 0)) { o.reason = '산출 불가 — 기록된 만기(' + sd.mat + ')가 기준시점(2026.4Q) 이전'; return o; }
+    var hold = Math.max(1, Math.min(20, Math.round(nq / 4)));
+    var acq = acqPctOf(p);
+    var over = { hold_years: hold, exit_cap_pct: effExitCap(p, mk) };
+    var loan = Number(sd.loan), rate = Number(sd.rate);
+    var ltvAt = function (x) { return loan / (x * (1 + acq / 100)) * 100; };
+    var f = function (metric) {
+      return function (x) {
+        var ltv = ltvAt(x);
+        if (!(ltv > 0) || ltv >= 99.5) return NaN;   /* 에쿼티 0 이하 = 성립 안 함 */
+        var r = calcAt(p, x, mk, ltv, rate, over);
+        return metricOf(r, metric);
+      };
+    };
+    var seed = p.value != null ? Number(p.value) : 1000;
+    /* 하한 = 승계 대출이 매각가+취득부대비의 99%가 되는 가격(그 아래는 에쿼티 0 이하로 성립 안 함) */
+    var loMin = loan * 100 / (99 * (1 + acq / 100)) * 1.001;
+    var irr = solveBy(f('irr'), prof.coreIrr, seed, loMin);
+    var coc = solveBy(f('coc'), prof.coreCoc, seed, loMin);
+    o.irr = irr; o.coc = coc; o.loan = loan; o.rate = rate; o.hold = hold; o.mat = sd.mat; o.acqPct = acq;
+    if (irr != null && coc != null) { o.price = Math.min(irr, coc); o.which = (irr <= coc) ? 'irr' : 'coc'; }
+    else if (irr != null) { o.price = irr; o.which = 'irr'; }
+    else if (coc != null) { o.price = coc; o.which = 'coc'; }
+    if (o.price == null) { o.reason = '산출 불가 — ' + prof.coreIrr.toFixed(1) + '% IRR·CoC ' + prof.coreCoc.toFixed(1) + '% 조건 성립 안 함(대출 승계 규모 대비)'; return o; }
+    o.status = 'ok';
+    o.ltvAt = ltvAt(o.price); o.rateNote = sd.rateNote || '';
+    o.note = '기존 대출 ' + comma(loan) + '억 승계(' + (sd.rateNote || ('고정 ' + n1(rate) + '%')) + ' · ' + sd.matKind + ' 만기 ' + sd.mat + (sd.fundMat ? ' / 펀드 만기 ' + sd.fundMat : '') + '까지 ' + hold + '년 보유)' +
+      ' · 매각가 대비 LTV ' + n1(o.ltvAt) + '%' +
+      (sd.buy ? ' · 취득가 ' + comma(sd.buy) + '억 기준 LTV ' + n1(loan / sd.buy * 100) + '%' : '') +
+      ' · 같은 요구수익률(레버드 IRR ' + n1(prof.coreIrr) + '%·CoC ' + n1(prof.coreCoc) + '% 보수적) 역산 · 임대·OPEX·Exit Cap 산식은 Core/Core+ 와 동일';
     return o;
   }
 
@@ -1310,7 +1560,7 @@
     var cp = capParams(p);
     var res = vaCompute(p, st, mk, cp, prof);
     o.mw = pw.mw;
-    o.note = '전력 ' + pw.mw + 'MW 확보(' + pw.txt + ') · CapEx ' + comma(res.capex) + '억 · ' + stratNote(st, mk) + ' · 전력·상면료 실사 전 가정';
+    o.note = '전력 ' + pw.mw + 'MW 확보(' + pw.txt + ') · CapEx ' + comma(res.capex) + '억 · ' + stratNote(st, mk, effExitCap(p, mk)) + ' · 전력·상면료 실사 전 가정';
     if (res.price == null) { o.status = 'na'; o.reason = '산출 불가 — ' + prof.vaIrr.toFixed(1) + '% IRR 조건 성립 안 함'; return o; }
     o.status = 'ok'; o.price = res.price; o.capex = res.capex;
     return o;
@@ -1333,6 +1583,8 @@
     r.core = coreOf(p);
     r.va = { exp: vaExp(p, prof), hotel: vaHotel(p, prof), dc: vaDc(p, prof) };
     ['exp', 'hotel', 'dc'].forEach(function (k) { r.va[k].id = p.id; });
+    /* 2026-12-24 — 셰어딜 기준 역산 매각가(참고 열 · 상세 쉐어딜 행). 적용 매각가·순위 계산에는 넣지 않음. */
+    r.share = shareOf(p, prof);
     var cands = [];
     if (r.core.price != null) cands.push({ key: 'core', label: 'Core/Core+', price: r.core.price });
     ['exp', 'hotel', 'dc'].forEach(function (k) {
@@ -1536,20 +1788,77 @@
     if (r.buy && r.buy.when && r.appPrice == null) return '<td class="num"><span class="exmut">매각가 미산출</span></td>';
     return '<td class="num"><span class="exmut">원본 미확인</span></td>';
   }
+  /* 2026-12-24 지시 — 거래 완료(회색톤 done) 자산의 실제 거래 가격·평당 가격.
+     원천: props.value(매각가 — basis '보도 금액'·'실거래'·'매각가(공시)') 와 status 문구
+     '매각완료(YYYY-MM-DD · 매수자 · ○○억원)' — 확인되지 않으면 null(지어내지 않음). */
+  function saleOf(p) {
+    if (!p) return null;
+    var raw = String(p.status || '');
+    var amount = null;
+    if (p.value != null && isFinite(Number(p.value)) && Number(p.value) > 0 && /매각|실거래|보도/.test(String(p.basis || ''))) amount = Number(p.value);
+    if (amount == null) {
+      var m = raw.match(/([\d,]+(?:\.\d+)?)\s*조\s*([\d,]+)?\s*억/);
+      if (m) amount = Number(m[1].replace(/,/g, '')) * 10000 + (m[2] ? Number(m[2].replace(/,/g, '')) : 0);
+      else { var m2 = raw.match(/([\d,]+)\s*억원/); if (m2) amount = Number(m2[1].replace(/,/g, '')); }
+    }
+    if (amount == null) return null;
+    var dm = raw.match(/(\d{4}[.\-]\d{1,2}[.\-]\d{1,2})/);
+    var bm = raw.match(/·\s*([^·)]+)\s*·\s*[\d,.]+(?:\s*조\s*[\d,]+)?\s*억/);
+    var area = pyOf(p);
+    var srcLbl = '';
+    if (p.src && p.src.length) srcLbl = String(p.src[0].label || '');
+    return { amount: amount, date: dm ? dm[1] : '', buyer: bm ? bm[1].trim() : '', perPy: area ? Math.round(amount * 10000 / area) : null, area: area, basis: String(p.basis || ''), src: srcLbl, priceTxt: String(p.price || '') };
+  }
+  function saleTxt(so) {
+    if (!so) return '실제 거래가 미확인';
+    return '실거래 ' + comma(so.amount) + '억' + (so.perPy ? ' · 평당 ' + comma(so.perPy) + '만원' : ' · 평당 미확인(면적 미기재)');
+  }
+  /* 2026-12-24 지시 — 순위 칸 아래 수임 판단 체크박스(수임 추진 · 보류). 물건 리스트 행(judgeChips)과
+     같은 상태(ST.judge, app.js)를 읽습니다 — window.JKCM_JUDGE.get(id). 클릭 처리는 app.js 의 [data-judge]. */
+  function judgeOf(id) { try { return (window.JKCM_JUDGE && window.JKCM_JUDGE.get) ? window.JKCM_JUDGE.get(id) : 'none'; } catch (e) { return 'none'; } }
+  var RANK_JUDGE_OPTS = [['go', '수임 추진'], ['pass', '보류']];
+  function rankJudgeChips(p) {
+    var cur = judgeOf(p.id);
+    return '<div class="jchips rjchips">' + RANK_JUDGE_OPTS.map(function (s) {
+      var on = cur === s[0];
+      return '<label class="jchk jc-' + s[0] + (on ? ' on' : '') + '" data-judge="' + esc(p.id) + '|' + s[0] + '" data-jtoggle="1">' +
+        '<input type="checkbox"' + (on ? ' checked' : '') + '><span>' + s[1] + '</span></label>';
+    }).join('') + '</div>';
+  }
   function statusCell(r) {
     var p = r.p, a = assetOf(p.id);
     var st = String(p.status || '').trim();
     var ast = String(a.status || '').trim();
     if (r.gray.tone === 'done' && /매각|종결|완료/.test(ast)) st = ast;
     if (!st) st = ast || '미기재';
-    return '<td class="exst">' + grayBadge(r.gray) + '<span class="scoremut">' + esc(st) + '</span></td>';
+    var so = r.gray.tone === 'done' ? saleOf(p) : null;
+    var saleH = '';
+    if (r.gray.tone === 'done') {
+      saleH = so
+        ? '<span class="exsale"><b>' + comma(so.amount) + '억</b>' + (so.perPy ? ' · 평당 ' + comma(so.perPy) + '만원' : ' · 평당 미확인(면적 미기재)') + (so.date ? ' · ' + esc(so.date) : '') + '</span>'
+        : '<span class="exsale exmut">실제 거래가 미확인</span>';
+    }
+    return '<td class="exst">' + grayBadge(r.gray) + '<span class="scoremut">' + esc(st) + '</span>' + saleH + '</td>';
+  }
+  /* 2026-12-24 지시 — 셰어딜 기준 역산 매각가 열 (기존 산식과 같은 엔진, 자금조달만 셰어딜 승계 가정) */
+  function shareCell(r, adm) {
+    var s = r.share;
+    if (!s || s.price == null) {
+      return '<td class="num exshare"><span class="exmut">미확인</span>' + (adm && s && s.reason ? '<span class="scoremut">' + esc(s.reason) + '</span>' : '') + '</td>';
+    }
+    var sd = s.sd || {};
+    return '<td class="num exprice exshare"><b>' + comma(s.price) + '억</b>' +
+      (perPyTxt(s.price, r.p) ? '<span class="scoremut">' + perPyTxt(s.price, r.p) + '</span>' : '') +
+      '<span class="scoremut">대출 ' + comma(s.loan) + '억 승계 · ' + n1(s.rate) + '% · ' + esc(s.mat) + ' 만기</span>' +
+      '<span class="scoremut">' + esc(sd.rateNote || '') + ' · ' + s.hold + '년 · LTV ' + n1(s.ltvAt) + '%' + (s.which === 'coc' ? ' · CoC 기준' : ' · IRR 기준') + '</span></td>';
   }
   function tableHead(adm, prof) {
     return '<thead><tr>' +
-      '<th>순위</th><th>물건</th><th class="num">매도인 매입원본<br>(부대비용 포함)</th>' +
+      '<th>순위<br><span class="exthsub">수임 추진 · 보류</span></th><th>물건</th><th class="num">매도인 매입원본<br>(부대비용 포함)</th>' +
       '<th class="num">Core/Core+ 역산 매각가' + (adm ? '<br>(IRR ' + n1(prof.coreIrr) + '% · CoC ' + n1(prof.coreCoc) + '% 보수)' : '') + '</th>' +
-      '<th class="num">Value-Add 역산 매각가' + (adm ? '<br>(IRR 12% · 최적 전략)' : '') + '</th>' +
-      '<th>적용 전략</th><th class="num">매도인 IRR<br>(매입원본 → 매각가)</th><th>상태</th></tr></thead>';
+      '<th class="num">쉐어딜 기준 역산 매각가<br>(대출 승계 · 고정금리 · 만기)</th>' +
+      '<th class="num">Value-Add 역산 매각가' + (adm ? '<br>(IRR ' + n1(prof.vaIrr) + '% · 최적 전략)' : '') + '</th>' +
+      '<th>적용 전략</th><th class="num">매도인 IRR<br>(매입원본 → 매각가)</th><th>상태 · 실거래</th></tr></thead>';
   }
   /* 2026-12-24 지시 — 물건명 아래에 면적(평) 표시 */
   function pyOf(p) {
@@ -1588,12 +1897,73 @@
     var cls = 'exrow' + (r.gray.tone ? ' exgray exgray-' + r.gray.tone : '');
     var nm = '<button type="button" class="lnk" data-kind="asset" data-id="' + esc(p.id) + '">' + esc(p.name) + '</button>';
     return '<tr class="' + cls + '" data-exrow="' + esc(p.id) + '">' +
-      '<td class="num exrank"><b>' + rank + '</b>' + (r.gray.tone ? '<span class="exmut">' + esc(r.gray.label) + '</span>' : '') + '</td>' +
+      '<td class="num exrank"><b>' + rank + '</b>' + (r.gray.tone ? '<span class="exmut">' + esc(r.gray.label) + '</span>' : '') + rankJudgeChips(p) + '</td>' +
       '<td class="exname"><span class="scorename">' + nm + '</span><span class="scoremut">' + esc(p.sec + ' · ' + r.owner) + '</span>' +
       (areaTxtOf(p) ? '<span class="scoremut exarea">' + esc(areaTxtOf(p)) + '</span>' : '') + '</td>' +
-      buyCell(r) + coreCell(r, adm) + vaCell(r, adm) +
+      buyCell(r) + coreCell(r, adm) + shareCell(r, adm) + vaCell(r, adm) +
       '<td class="exstrategy">' + (r.appLabel ? '<b>' + esc(r.appLabel) + '</b><span class="scoremut">' + comma(r.appPrice) + '억</span>' + (perPyTxt(r.appPrice, p) ? '<span class="scoremut">' + perPyTxt(r.appPrice, p) + '</span>' : '') : '<span class="exmut">—</span>') + '</td>' +
       sellerCell(r) + statusCell(r) + '</tr>';
+  }
+
+  /* ─────────────── ✏️ 가정 수정 — 역산 매각가 표 전역 가정 패널 (관리자 · 2026-12-24 지시) ─────────────── */
+  /* 전역 가정을 바꾸면 전체 재계산 — 응답 캐시(MEMO·RANK·호텔 보정 캐시)를 비우고 화면을 다시 그립니다. */
+  function rerenderExit() {
+    MEMO = {}; RANK = null; HADJ_CACHE = {};
+    if (typeof window.JKCM_APP_RERENDER === 'function') { window.JKCM_APP_RERENDER(); return; }
+    var box = document.getElementById('exitRankAll');
+    if (box) {
+      var tmp = document.createElement('div');
+      tmp.innerHTML = rankBlockHTML(propsAll());
+      var nw = tmp.firstElementChild || tmp.firstChild;
+      if (nw && nw.outerHTML) box.outerHTML = nw.outerHTML;
+    }
+  }
+  var EXADJ_OPEN = false;
+  function exadjFieldDefs() {
+    return [
+      { g: '요구수익률 · 자금조달 (Core/Core+ · 밸류애드 공통)', items: [
+        { k: 'coreIrr', l: 'Core/Core+ 레버드 IRR', u: '%', step: 0.1, min: 1, max: 40 },
+        { k: 'coreCoc', l: 'Core/Core+ CoC', u: '%', step: 0.1, min: 1, max: 40 },
+        { k: 'vaIrr', l: '밸류애드 IRR', u: '%', step: 0.1, min: 1, max: 60 },
+        { k: 'ltv', l: 'LTV', u: '%', step: 1, min: 0, max: 95 },
+        { k: 'rate', l: '금리', u: '%', step: 0.1, min: 0, max: 30 },
+        { k: 'hold', l: '보유기간', u: '년', step: 1, min: 1, max: 20 }
+      ] },
+      { g: 'Exit Cap — 기준 대비 보정 (호텔은 호텔 카드의 물건별 보정값이 우선)', items: [
+        { k: 'capOffice', l: '오피스 기준 Exit Cap', u: '%', step: 0.1, min: 0.5, max: 20, blank: '기본 = 권역 Cap' },
+        { k: 'capLog', l: '물류 기준 Exit Cap', u: '%', step: 0.1, min: 0.5, max: 20, blank: '기본 = 물류 Cap' },
+        { k: 'capHotel', l: '호텔 기준 Exit Cap', u: '%', step: 0.1, min: 0.5, max: 20, blank: '기본 = 5.0%' },
+        { k: 'capAdj', l: '전체 Exit Cap 보정', u: '%p', step: 0.1, min: -5, max: 5 }
+      ] }
+    ];
+  }
+  function exadjPanelHTML() {
+    var A = exitAdj(), d = exadjDefaults();
+    var h = '<div class="exhedit exadjpanel" id="exitAdjoint"' + (EXADJ_OPEN ? '' : ' hidden') + '>';
+    h += '<div class="exhedit-t">✏️ 가정 수정 — 숫자를 바꾸면 이 표와 물건 상세의 역산 매각가·순위·매도인 IRR·호텔 컨버전이 바로 다시 계산됩니다. 보정값은 이 브라우저 전체 공통(jkcm:exitadj:v1)으로 저장되고 관리자 모드에서만 적용됩니다. 일반(팀) 모드에서는 기본값 기준 결과가 보입니다.</div>';
+    exadjFieldDefs().forEach(function (grp) {
+      h += '<div class="exhfg"><h5>' + esc(grp.g) + '</h5><div class="exhgrid2">';
+      grp.items.forEach(function (f) {
+        var v = A[f.k];
+        var isCap = (f.k === 'capOffice' || f.k === 'capLog' || f.k === 'capHotel');
+        var isMod = isCap ? (v != null) : (Math.abs(Number(v) - Number(d[f.k])) > 1e-9);
+        h += '<label class="exhf' + (isMod ? ' mod' : '') + '"><span>' + esc(f.l) + ' <em>보정</em></span>' +
+          '<b><input type="number" inputmode="decimal" data-exadj="' + esc(f.k) + '" value="' + (v == null ? '' : esc(v)) + '" step="' + f.step + '" min="' + f.min + '" max="' + f.max + '"' + (f.blank ? ' placeholder="' + esc(f.blank) + '"' : '') + '> ' + esc(f.u) + '</b></label>';
+      });
+      h += '</div></div>';
+    });
+    h += '<div class="exhbtns"><button type="button" class="exhbtn exhreset" data-exadj-reset="1">↺ 기본값으로</button>' +
+      '<span class="exhnote">기본값 = Core/Core+ IRR ' + n1(d.coreIrr) + '% · CoC ' + n1(d.coreCoc) + '% · 밸류애드 IRR ' + n1(d.vaIrr) + '% · LTV 60% · 금리 5.7% · 보유 5년 · Exit Cap 권역·섹터 기준(호텔 5.0%) · 되돌리면 저장된 전역 보정값을 지웁니다.</span></div>';
+    h += '</div>';
+    return h;
+  }
+  function exadjBarHTML(adm) {
+    if (!adm) return '';
+    var n = exadjCount();
+    return '<div class="exadjbar"><button type="button" class="exhbtn exadjtog" data-exadj-toggle="1" aria-expanded="' + (EXADJ_OPEN ? 'true' : 'false') + '">✏️ 가정 수정</button>' +
+      (n ? '<span class="exhbadge">보정 ' + n + '개</span>' : '<span class="exhbadge def">기본값</span>') +
+      '<span class="exadjnote">전역 가정 — Core/Core+ IRR·CoC · 밸류애드 IRR · LTV · 금리 · 보유기간 · Exit Cap(오피스/물류/호텔 기준 · 전체 %p 보정) · 이 브라우저 전체 공통 저장 · 관리자 전용</span></div>' +
+      exadjPanelHTML();
   }
 
   function rankBlockHTML(list) {
@@ -1607,6 +1977,7 @@
     var headTxt = EXIT_SEC === '전체' ? (arr.length + '건 전체') : ('<b>' + esc(EXIT_SEC) + '</b> ' + arr.length + '건 / 전체 ' + all.length + '건');
     var h = '<div class="block scorerank exitrank' + (EXIT_HIDEGRAY ? ' exhidegray' : '') + '" id="exitRankAll">' +
       '<h2>📈 역산 매각가 · 매도인 IRR 우선순위 — ' + headTxt + ' <span>' + (adm ? ('Core/Core+ ' + n1(prof.coreIrr) + '%·CoC ' + n1(prof.coreCoc) + ' · Value-Add IRR ' + n1(prof.vaIrr) + '% · ') : '') + '매도인 매입원본(부대비용 포함) 대비 역산 매각가 IRR 높은 순</span></h2>' +
+      exadjBarHTML(adm) +
       exitSectorTabsHTML(pool) +
       sumHTML(c) +
       '<div class="exctl"><label class="exhide"><input type="checkbox" data-ex-hidegray="1"' + (EXIT_HIDEGRAY ? ' checked' : '') + '> 회색톤(자문사 선정·거래 완료) ' + (c.grayAdv + c.grayDone) + '건 제외하고 보기</label>' +
@@ -1618,6 +1989,10 @@
       '매입원본 = 매입가' + (adm ? ' + 취득 부대비용(오피스 6.4% · 물류 4.6% 가정, 그 외 섹터 미반영)' : ' (부대비용 포함 — 섹터별 가정)') + '. ' +
       '<b>매입가 옆에는 매입 시점을 병기</b>했고, 시점이 확인되지 않으면 ‘매입시점 미확인’으로 둡니다. ' +
       '<b>지분 일부 매각(예: 카카오 판교아지트 — 지분 49.9% 매각 4,800억)</b>은 건물 전체 거래가 아니므로 전체 환산값(추산)으로 계산하고 ⚠ 경고를 붙였습니다. ' +
+      '<b>쉐어딜 기준 역산 매각가</b> = 셰어딜(지분 거래)로 매수하며 매도인의 기존 대출을 그대로 승계한다고 보고(대출금액 고정 · 기록 고정금리 · 대출만기까지 보유) Core/Core+ 와 같은 요구수익률·같은 엔진으로 역산한 최대 매수 가능 가격입니다. ' +
+      '대출금액·고정금리·만기가 확인된 물건만 산출하고 그 외는 <b>미확인</b>입니다 — 적용 매각가·순위에는 넣지 않고 참고로만 보여 줍니다. ' +
+      '<b>거래 완료(회색톤)</b> 행은 상태 칸에 실제 거래가와 평당 금액(매각가 ÷ 연면적)을 함께 표시합니다 — 확인되지 않으면 미확인으로 둡니다. ' +
+      '순위 아래 체크박스는 <b>수임 추진 · 보류</b> 판단(물건 리스트 행·상세의 판단과 같은 상태)입니다. ' +
       '매입시점이 없어 IRR 산출이 안 되는 물건은 뒤로(시점 미확인), 매입원본이 없는 물건은 맨 뒤(원본 미확인)로 보냈습니다. ' +
       '<b>지구단위계획 고시 검증</b> — 매도인 IRR 상위 오피스 20건은 2026-12-24 실제 지구단위계획·정비구역 고시, 숙박/데이터센터 허용 여부, 건축물대장 용적률(현황 vs 허용)을 확인해 반영(<b>🏛️ 고시 검증</b> 배지 · 상세 카드에 근거 표). 검증 결과 숙박 불허는 호텔 컨버전 비적합, <b>숙박 조건부·미확인은 조건부·참고(적용 매각가·순위 제외)</b>, 용적률 포화는 증축 비적합으로 반영했고, 20건 밖은 토지이음 조사본(JKCM_FAR) 상태에 따라 <b>고시 확인</b>·<b>고시 미확보 · 조례 적용</b>·<b>지구단위 미해당 · 조례 적용</b>·<b>지구단위 미조회</b>로 구분해 표시합니다. INNO88(off-061)의 케펠자산운용 CF 모델(2026-06-10)과 제안서·IM 원문 E.NOC 3종(312,147·303,106·319,762원)·렌트롤 실적, 제안서 vFFF(2025.10)·다온(idab) 2025.06 외부 가치추정은 상세 카드·밸류에이션 탭에 참고로 분리 병기했습니다.</p>' +
       (adm ? ('<details class="exassume"><summary>가정 · 산식 자세히 (공통 상수 · Value-Add 전략 가정 · 호텔 컨버전 ADR 모델)</summary>' +
@@ -1625,11 +2000,11 @@
       '<p class="ananote"><b>Core/Core+</b> — 사내 요구수익률 프로필(VA_PROFILE · 코어 앤 코어플러스): 레버드 IRR ' + n1(prof.coreIrr) + '% · 평균 CoC ' + n1(prof.coreCoc) + '%. ' +
       '입력: 시장 임대료·공실·Exit Cap은 잣대 v2와 같음(오피스 RSquare 2026 Q3 권역×규모 명목임대료·공실 · BBD Cap 대용치 4.2% / 물류 CM DA1 2026 2Q · 3Q Cap), ' +
       '임대면적 = props.area(연면적) × 100%(계약면적≈연면적 — 종로플레이스 13,835평 확인, 70% 환산은 참고 토글), 임대면적 100% · 관리비 별도 수령 가정(순 OPEX 오피스 5%·물류 10% — 실측 보정, 잣대 v2 가정 상수 참조), 임대료 상승 2%/년, 보유 5년, 매각 부대비용 0.5%, 취득 부대비용 6.4%(오피스)/4.6%(물류), ' +
-      'LTV·금리 = LTV 60% · 금리 5.7% 일괄 가정(전 물건 · 자본구조 기록 승계 안 함 — 기록 금리·LTV는 자본구조 카드의 기록으로만 남김). IRR 기준(레버드 IRR ' + n1(prof.coreIrr) + '%)과 CoC 기준(평균 CoC ' + n1(prof.coreCoc) + '%)을 각각 역산해 <b>작은 값(보수적)</b>을 씁니다.</p>' +
+      'LTV·금리·보유기간 = LTV ' + n1(exitAdj().ltv) + '% · 금리 ' + n1(exitAdj().rate) + '% · 보유 ' + exitAdj().hold + '년' + (exadjCount() ? ' (✏️ 가정 수정 보정 ' + exadjCount() + '개 적용)' : ' 일괄 가정') + '(전 물건 · 자본구조 기록 승계 안 함 — 기록 금리·LTV는 자본구조 카드의 기록으로만 남김). Exit Cap = 권역·섹터 기준 Cap(오피스 BBD 4.2% 등 · 물류 2026 3Q)에 ' + (exitAdj().capOffice != null ? '오피스 기준 ' + n1(exitAdj().capOffice) + '% · ' : '') + (exitAdj().capLog != null ? '물류 기준 ' + n1(exitAdj().capLog) + '% · ' : '') + '전체 보정 ' + (exitAdj().capAdj > 0 ? '+' : '') + n1(exitAdj().capAdj) + '%p 적용. IRR 기준(레버드 IRR ' + n1(prof.coreIrr) + '%)과 CoC 기준(평균 CoC ' + n1(prof.coreCoc) + '%)을 각각 역산해 <b>작은 값(보수적)</b>을 씁니다.</p>' +
       '<p class="ananote"><b>Value-Add</b> — 밸류애드 IRR ' + n1(prof.vaIrr) + '% · 전략 가정은 valuation.js 밸류애드 전략(VA_STRAT) 기본값 그대로: ' +
       '① 증축 = 임대료 +12% · 공실 −1%p · CapEx 700만원/평 · Exit Cap −0.2%p · 성장 2.3% ' +
       '② 데이터센터 컨버전 = 임대료 +150% · 공실 0 · CapEx 600만원/평(물류 650) · Exit Cap +0.5%p · 성장 3.5%. ' +
-      '보유 5년 · CapEx = 연면적 × 단가 · 적용 조건: 증축은 허용 용적률 여유(현황 ÷ 허용)가 5%p 이상이고, 데이터센터 컨버전은 전력(MW) 근거가 있을 때만 산출했습니다. ' +
+      '보유 ' + exitAdj().hold + '년 · CapEx = 연면적 × 단가 · 적용 조건: 증축은 허용 용적률 여유(현황 ÷ 허용)가 5%p 이상이고, 데이터센터 컨버전은 전력(MW) 근거가 있을 때만 산출했습니다. ' +
       '③ 호텔 컨버전은 임대료 기반이 아니라 <b>ADR(객실 평균단가) 기반 4성급 호텔 전환 모델</b>로 별도 산출합니다(아래 호텔 컨버전 가정) — 용도지역이 관광숙박을 허용(서울 조례 §51②1호)할 때만 산출합니다. ' +
       '그 밖에는 <b>비적합</b>(여유 용적률 없음·용도지역 불허·이미 해당 용도) 또는 <b>검토 불가</b>(근거 미확인)로 사유를 그대로 보입니다. ' +
       '<b>평당 금액</b> = 역산 매각가 ÷ 연면적(props.area).</p>' +
@@ -1656,6 +2031,22 @@
   }
 
   /* ─────────────── HTML — 물건 상세 카드 (하단 매입원본 고정 표시) ─────────────── */
+  /* 2026-12-24 지시 — 상세 전략 표(전략·역산 매각가·조건·가정·사유)에 '쉐어딜' 행 추가.
+     계산은 표의 '셰어딜 기준 역산 매각가' 열과 같은 셰어딜 가정(취득가 승계·고정금리·대출/펀드 만기).
+     셰어딜 가정이 없는 물건은 '미확인'. */
+  function shareRowHTML(r, adm) {
+    var s = r.share;
+    var cls = (s && s.price != null) ? 'exok exshrow' : 'exna exshrow';
+    var val, why;
+    if (s && s.price != null) {
+      val = '<b>' + comma(s.price) + '억</b>' + (perPyTxt(s.price, r.p) ? '<span class="scoremut">' + esc(perPyTxt(s.price, r.p)) + '</span>' : '');
+      why = adm ? (s.note || '') + (s.sd && s.sd.src ? ' · 출처: ' + s.sd.src : '') : '';
+    } else {
+      val = '<span class="exmut">미확인</span>';
+      why = adm ? (s ? (s.reason || '') + '' : '') + (s && s.sd && s.sd.src ? ' · 출처: ' + s.sd.src : '') : '';
+    }
+    return '<tr class="' + cls + '"><th>쉐어딜</th><td class="num">' + val + '</td><td>' + esc(why) + '</td></tr>';
+  }
   function vaRowHTML(o, adm) {
     var cls = o.status === 'ok' ? (o.cond ? 'excond' : 'exok') : (o.status === 'no' ? 'exno' : 'exna');
     var unit = '';
@@ -1719,12 +2110,12 @@
     var eff = area * mk.rentWon * 12 / 1e8;
     var income = eff * (1 - mk.vacPct / 100);
     var noi = income * (1 - opexFrac);
-    var val = noi / (mk.capPct / 100);
+    var val = noi / (effExitCap(p, mk) / 100);
     var b = r.buy;
     var acqTxt = '';
     if (b) acqTxt = ' · 취득원가 ' + comma(r.basisTotal) + '억(매입 ' + comma(b.v) + '억×' + (1 + r.acqPct / 100).toFixed(3) + ')';
     var h = '<div class="excfbox" id="exmkt-' + esc(p.id) + '"><b>📊 ' + esc(cfg.label) + '</b> <span class="exvz exvz-yes">가정 — 실적 확인 시 변동</span>' +
-      '<p class="kv-note">시장 명목임대료 ' + comma(mk.rentWon) + '원/평·월(' + esc(mk.rentBasis || '') + ') · 공실 ' + n1(mk.vacPct) + '% · 순 OPEX ' + n1(opexRatio) + '% → <b>1년차 NOI 약 ' + comma(Math.round(noi)) + '억(' + comma(Math.round(noi * 1e8)) + '원)</b> → Exit Cap ' + n2(mk.capPct) + '%(' + esc(mk.capBasis || '') + ') → <b>시장 비교 약 ' + comma(val) + '억</b>' + esc(acqTxt) + '</p>' +
+      '<p class="kv-note">시장 명목임대료 ' + comma(mk.rentWon) + '원/평·월(' + esc(mk.rentBasis || '') + ') · 공실 ' + n1(mk.vacPct) + '% · 순 OPEX ' + n1(opexRatio) + '% → <b>1년차 NOI 약 ' + comma(Math.round(noi)) + '억(' + comma(Math.round(noi * 1e8)) + '원)</b> → Exit Cap ' + n2(effExitCap(p, mk)) + '%(' + esc(mk.capBasis || '') + ') → <b>시장 비교 약 ' + comma(val) + '억</b>' + esc(acqTxt) + '</p>' +
       '<p class="ananote">우리 Core/Core+ 역산 매각가(IRR ' + n1(profile().coreIrr) + '% · CoC ' + n1(profile().coreCoc) + '% 보수적 역산)는 <b>' + (r.core.price != null ? comma(r.core.price) + '억' : '—') + '</b>' + (r.core.irr != null ? ' (IRR 기준 ' + comma(r.core.irr) + '억)' : '') + ' — 단순 자본환원 시장 비교값(' + comma(val) + '억)과 기준이 달라 구분해 봅니다. 실적 렌트롤·실제 임대차가 확인되면 바뀔 수 있는 가정치입니다. 출처: ' + esc(mk.src || '') + '</p>' +
       (vzOf(p.id) && vzOf(p.id).lodging && vzOf(p.id).lodging.s !== '허용' ? '<p class="ananote">지구단위계획 검증: 숙박 ' + esc(vzOf(p.id).lodging.s) + ' — 호텔 컨버전' + (r.va.hotel.price != null ? ' ' + comma(r.va.hotel.price) + '억' : '') + '은 조건부·참고로 적용 매각가·순위에서 제외했습니다.</p>' : '') +
       '</div>';
@@ -1844,9 +2235,11 @@
     return '<div class="scorekpis exitkpis" id="exkpi-' + esc(p.id) + '">' +
       '<div><span>매도인 매입원본 (부대비용 포함)</span><b>' + (r.buy ? comma(r.basisTotal) + '억' : '원본 미확인') + '</b><i>' + esc(buySub) + '</i></div>' +
       '<div><span>Core/Core+ 역산 매각가</span><b>' + (r.core.price != null ? comma(r.core.price) + '억' : '—') + '</b><i>' + (r.core.price != null ? (adm ? (r.core.hotelCap ? ('호텔 entry cap ' + n2(r.core.entryCap) + '%') : ('IRR ' + comma(r.core.irr) + ' · CoC ' + comma(r.core.coc) + '억')) : '') : esc(adm ? (r.core.reason || '') : '')) + '</i></div>' +
+      '<div><span>쉐어딜 기준 역산 매각가</span><b>' + (r.share && r.share.price != null ? comma(r.share.price) + '억' : '미확인') + '</b><i>' + esc(r.share && r.share.price != null ? ('대출 ' + comma(r.share.loan) + '억 승계 · ' + n1(r.share.rate) + '% · ' + r.share.mat + ' 만기 · ' + r.share.hold + '년') : (adm ? (r.share ? r.share.reason : '') : '')) + '</i></div>' +
       '<div><span>Value-Add 역산 매각가</span><b>' + (vaBest != null ? comma(vaBest) + '억' : '—') + '</b><i>' + (vaBest != null ? ('증축 · 호텔 · DC 중 최고(조건부 제외' + (vcb ? ' · 조건부·참고 ' + esc(vcb.label) + ' ' + comma(vcb.price) + '억' : '') + ')') : (vcb ? ('조건부·참고만 — ' + esc(vcb.label) + ' ' + comma(vcb.price) + '억(적용 제외)') : '산출 가능 전략 없음')) + '</i></div>' +
       '<div><span>적용 전략 · 매각가</span><b>' + (r.appLabel ? esc(r.appLabel) + ' ' + comma(r.appPrice) + '억' : '—') + '</b><i>산출 가능한 전략 중 최고(조건부·참고 제외)</i></div>' +
       '<div><span>매도인 IRR (가격 차익)</span><b class="' + (r.seller && r.seller.irr >= 10 ? 'scoregood' : (r.seller && r.seller.irr < 0 ? 'scorebad' : '')) + '">' + (r.seller ? sgn(r.seller.irr, 1) : '—') + '</b><i>' + (r.seller ? ('×' + n2(r.seller.mult) + ' · ' + n1(r.seller.n) + '년 (매입시점 → 2026.4Q)') : (r.buy && !r.buy.when ? '매입시점 미확인' : (r.buy ? '매각가 미산출' : '매입원본 미확인'))) + '</i></div>' +
+      (r.gray.tone === 'done' ? (function () { var so0 = saleOf(p); return '<div class="exsales"><span>실제 거래가 (매각 완료)</span><b>' + (so0 ? comma(so0.amount) + '억' : '미확인') + '</b><i>' + esc(so0 ? ((so0.perPy ? '평당 ' + comma(so0.perPy) + '만원' : '평당 미확인(면적 미기재)') + (so0.date ? ' · 종결 ' + so0.date : '') + (so0.buyer ? ' · 매수자 ' + so0.buyer : '') + (so0.basis ? ' · ' + so0.basis : '')) : '실제 거래가 미확인') + '</i></div>'; })() : '') +
       '<div><span>상태 (회색톤)</span><b>' + (r.gray.tone ? esc(r.gray.label) : '우선 검토 대상') + '</b><i>' + esc(r.gray.tone ? (r.gray.note || '') : '자문사 선정 전 · 진행 전') + '</i></div>' +
       '</div>';
   }
@@ -1866,6 +2259,12 @@
     var h = '<div class="dsec exitcard' + (r.gray.tone ? ' exgraycard exgraycard-' + r.gray.tone : '') + '" id="exitcard-' + esc(p.id) + '">' +
       '<h3>📈 역산 매각가 · 매도인 IRR <span class="sub2">' + (rank ? ('우선순위 ' + rank + '위 / ' + (rankTotal || propsAll().length) + '건' + (EXIT_SEC !== '전체' ? ' (' + esc(EXIT_SEC) + ')' : '')) : '') + (adm ? (' · Core/Core+ IRR ' + n1(prof.coreIrr) + '%·CoC ' + n1(prof.coreCoc) + ' · Value-Add IRR ' + n1(prof.vaIrr) + '%') : '') + '</span> ' + grayBadge(r.gray) + ' ' + vzBadgeHTML(vzOf(p.id), false) + '</h3>';
     h += exitKpisHTML(r, prof, adm);
+    if (r.gray.tone === 'done') {
+      var soD = saleOf(p);
+      h += '<p class="kv-note exsaleline"><b>✅ 실제 거래 (매각 완료)</b> — ' + (soD
+        ? ('매각가 <b>' + comma(soD.amount) + '억원</b>' + (soD.perPy ? ' · 평당 ' + comma(soD.perPy) + '만원(연면적 기준)' : ' · 평당 미확인(면적 미기재)') + (soD.date ? ' · 종결 ' + esc(soD.date) : '') + (soD.buyer ? ' · 매수자 ' + esc(soD.buyer) : '') + ' · 출처 ' + esc(soD.src || soD.basis || '보도') + (soD.priceTxt ? ' · ' + esc(soD.priceTxt) : ''))
+        : '실제 거래가 미확인') + '</p>';
+    }
     if (wlines.length) h += '<p class="kv-note buywarn"><b>' + wlines.map(esc).join('</b><br><b>') + '</b></p>';
     if (vcb) h += '<p class="anawarn excondwarn"><b>⚠ ' + esc(vcb.obj.condGrade || '조건부') + ' · 참고 — 적용 매각가·순위 제외</b> — ' + esc(vcb.label) + ' ' + comma(vcb.price) + '억: ' + esc(vcb.obj.condNote || '조건부') + '. 적용 매각가·순위·매도인 IRR 산정에서 제외했습니다.</p>';
     if (r.buy && p.buyNote) h += '<p class="kv-note">' + esc(p.buyNote) + '</p>';
@@ -1873,7 +2272,7 @@
       '<tr class="' + (r.core.status === 'ok' ? 'exok' : 'exna') + '"><th>Core/Core+' + (adm ? (' (IRR ' + n1(prof.coreIrr) + '% · CoC ' + n1(prof.coreCoc) + '%)') : '') + '</th><td class="num">' +
       (r.core.price != null ? '<b>' + comma(r.core.price) + '억</b>' : '<span class="exmut">' + esc(r.core.price == null && r.core.status !== 'ok' ? '검토 불가' : '산출') + '</span>') + '</td><td>' +
       esc(r.core.price != null ? (adm ? (r.core.hotelCap ? ('호텔 entry cap ' + n2(r.core.entryCap) + '% → ' + n1(prof.coreIrr) + '% 기준 · ' + (r.core.src || '')) : ('IRR 기준 ' + comma(r.core.irr) + '억 · CoC 기준 ' + comma(r.core.coc) + '억 중 보수적 · ' + (r.core.mk ? r.core.mk.rentBasis + ' · ' + r.core.mk.vacBasis + ' · ' + r.core.mk.capBasis : ''))) : '') : (adm ? (r.core.reason || '') : '')) + '</td></tr>' +
-      vaRowHTML(r.va.exp, adm) + vaRowHTML(r.va.hotel, adm) + vaRowHTML(r.va.dc, adm) +
+      shareRowHTML(r, adm) + vaRowHTML(r.va.exp, adm) + vaRowHTML(r.va.hotel, adm) + vaRowHTML(r.va.dc, adm) +
       '</tbody></table></div>';
     if (adm) h += '<p class="kv-note">매도인 IRR = (적용 매각가 ÷ 매도인 매입원본)^(1/보유연수) − 1 · 가격 차익 기준 연환산(운영 현금흐름 제외) · 보유연수 = 매입시점 → 2026.4Q. 부대비용 = 오피스 6.4% · 물류 4.6% 가정. Value-Add 가정은 valuation.js 밸류애드 전략(VA_STRAT) 기본값(보유 5년 · CapEx = 연면적 × 단가)입니다.</p>';
     /* 2026-12-24 지시 — 호텔 컨버전 계산 과정(이니셜 → 결과 · 금리 포함) + ✏️ 가정 수정 (관리자 전용) */
@@ -1947,6 +2346,26 @@
         refreshHotelAsset(id2, true);
         return;
       }
+      /* ✏️ 전역 가정 수정(역산 매각가 표) 펼치기/접기 · ↺ 전체 기본값으로 */
+      var xg = t.closest('[data-exadj-toggle]');
+      if (xg) {
+        e.preventDefault();
+        if (!isAdminMode()) return;
+        EXADJ_OPEN = !EXADJ_OPEN;
+        var xp = document.getElementById('exitAdjoint');
+        if (xp) xp.hidden = !EXADJ_OPEN;
+        xg.setAttribute('aria-expanded', EXADJ_OPEN ? 'true' : 'false');
+        return;
+      }
+      var xr = t.closest('[data-exadj-reset]');
+      if (xr) {
+        e.preventDefault();
+        if (!isAdminMode()) return;
+        exadjReset();
+        EXADJ_OPEN = true;
+        rerenderExit();
+        return;
+      }
     });
     document.addEventListener('input', function (e) {
       var t = e && e.target;
@@ -1964,6 +2383,21 @@
     document.addEventListener('change', function (e) {
       var t = e && e.target;
       if (!t || !t.hasAttribute) return;
+      /* ✏️ 가정 수정(전역) — 숫자를 바꾸면 표·상세를 바로 다시 그립니다(변경 확정 시점: blur·Enter·스텝). */
+      if (t.hasAttribute('data-exadj')) {
+        if (!isAdminMode()) return;
+        var ek = t.getAttribute('data-exadj');
+        var ev = (t.value === '' || t.value == null) ? '' : Number(t.value);
+        if (ev !== '' && !isFinite(ev)) { return; }
+        if (ev !== '') {
+          var emn = Number(t.getAttribute('min')), emx = Number(t.getAttribute('max'));
+          if (isFinite(emn) && ev < emn) ev = emn;
+          if (isFinite(emx) && ev > emx) ev = emx;
+        }
+        exadjSet(ek, ev);
+        rerenderExit();
+        return;
+      }
       if (t.hasAttribute('data-ex-hidegray')) {
         EXIT_HIDEGRAY = !!t.checked;
         var box = document.getElementById('exitRankAll');
@@ -2013,6 +2447,11 @@
     marketCompareHTML: function (p) { return mktCompareHTML(typeof p === 'string' ? propById(p) : p); },
     hotelParams: hotelParamsOf,
     hotelAdj: hadjSet,
+    exitAdj: exitAdj,
+    exitAdjDefaults: exadjDefaults,
+    exitAdjSet: exadjSet,
+    exitAdjReset: exadjReset,
+    shareOf: function (p) { var pp = typeof p === 'string' ? propById(p) : p; return pp ? evalOf(pp).share : null; },
     hotelAdjReset: hadjReset,
     hotelStepsHTML: function (p) { var r = evalOf(typeof p === 'string' ? propById(p) : p); return (r && r.va.hotel && r.va.hotel.calc) ? hotelStepsHTML(typeof p === 'string' ? propById(p) : p, r.va.hotel) : ''; },
     sector: function (s) { if (s === undefined) return EXIT_SEC; if (exitSectorList().indexOf(s) >= 0) { EXIT_SEC = s; RANK = null; } return EXIT_SEC; },

@@ -384,3 +384,21 @@ table.exhcf tfoot td{font-size:10.4px;color:var(--ink2);line-height:1.45;backgro
 .exhnote{font-size:10.2px;color:var(--muted);line-height:1.4}
 @media(max-width:1100px){.exhgrid,.exhsum{grid-template-columns:repeat(3,minmax(0,1fr))}.exhgrid2{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:700px){.exhgrid,.exhsum{grid-template-columns:repeat(2,minmax(0,1fr))}.exhbox{overflow-x:auto}table.exhct{min-width:560px}}
+
+/* 2026-12-24 — 역산 매각가 표: ✏️ 전역 가정 수정 패널 · 순위 칸 수임 추진/보류 체크박스 · 셰어딜 열 · 실거래 표시 */
+.exadjbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:6px 0 4px}
+.exadjnote{font-size:10.4px;color:var(--muted);line-height:1.4}
+.exadjpanel{margin:4px 0 8px;background:#fbfdff}
+table.exitt{min-width:1340px}
+table.exitt td.exshare{min-width:176px}
+table.exitt td.exrank{min-width:104px}
+table.exitt td.exst{min-width:150px}
+table.exitt th .exthsub{display:block;font-size:9.4px;font-weight:600;color:var(--muted);white-space:nowrap}
+table.exitt td.exrank .rjchips{display:flex;flex-direction:column;align-items:flex-start;gap:2px;margin:3px 0 0}
+table.exitt td.exrank .jchk{font-size:10.6px;gap:3px}
+table.exitt td.exrank .jchk input{width:13px;height:13px}
+.exsale{display:block;margin-top:2px;font-size:10.5px;font-weight:700;color:var(--ink2);line-height:1.35}
+.exsale b{color:var(--ink)}
+.exsales b{color:#1d5e3a!important}
+.exsaleline{margin:2px 0 6px}
+@media(max-width:700px){.exadjpanel .exhgrid2{grid-template-columns:repeat(2,minmax(0,1fr))}}

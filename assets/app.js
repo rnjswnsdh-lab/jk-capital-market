@@ -207,16 +207,36 @@
   var ST = (function () { try { return JSON.parse(localStorage.getItem(SKEY) || '{}'); } catch (e) { return {}; } })();
   ST.pin = ST.pin || {}; ST.st = ST.st || {}; ST.log = ST.log || {}; ST.f = ST.f || {}; ST.contacts = ST.contacts || {}; ST.proj = ST.proj || {}; ST.moved = ST.moved || {}; ST.sict = ST.sict || {};
   function save() { try { localStorage.setItem(SKEY, JSON.stringify(ST)); } catch (e) {} }
-  /* 자산 판단 상태 — 2026-12-24 지시로 '수임 추진'·'패스'·'미정' 3개로 축소.
+  /* 자산 판단 상태 — 2026-12-24 지시로 '수임 추진'·'보류'·'미정' 3개로 축소.
+     표시 라벨은 2026-12-24 지시로 '패스' → '보류'로 변경(내부 값·저장값 'pass' 와 옛 표기 '패스'는 그대로 호환).
      옛 값('review'·'검토'·'me'·'내가 할 가능성 있음')은 읽을 때 'none'(미정)으로 정규화합니다. */
-  var JUDGE_OPTS = [['go', '수임 추진'], ['pass', '패스'], ['none', '미정']];
+  var JUDGE_OPTS = [['go', '수임 추진'], ['pass', '보류'], ['none', '미정']];
   function judgeNorm(v) {
     v = String(v == null ? '' : v).trim();
     if (v === 'go' || v === '수임 추진') return 'go';
-    if (v === 'pass' || v === '패스') return 'pass';
+    if (v === 'pass' || v === '패스' || v === '보류') return 'pass';
     return 'none';
   }
-  function judgeLabel(v) { var k = judgeNorm(v); return k === 'go' ? '수임 추진' : k === 'pass' ? '패스' : '미정'; }
+  function judgeLabel(v) { var k = judgeNorm(v); return k === 'go' ? '수임 추진' : k === 'pass' ? '보류' : '미정'; }
+  /* 판단(수임 추진·보류) — 같은 물건의 모든 [data-judge] 요소(물건 리스트 행·역산 매각가 표 순위 칸·상세 칩)를
+     한 상태로 맞춥니다. data-judge="id|옵션" · data-jtoggle="1" 이면 같은 옵션을 다시 누를 때 해제(미정). */
+  function syncJudge(id) {
+    var cur = judgeNorm((ST.judge || {})[id]);
+    var els = document.querySelectorAll('[data-judge]');
+    for (var i = 0; i < els.length; i++) {
+      var el = els[i];
+      var v = String(el.getAttribute('data-judge') || '').split('|');
+      if (v[0] !== String(id)) continue;
+      var on = judgeNorm(v[1]) === cur;
+      var cl = String(el.className || '').replace(/\bon\b/g, ' ').replace(/\s+/g, ' ').trim();
+      el.className = cl + (on ? ' on' : '');
+      if (el.tagName === 'LABEL') { var inp = el.querySelector('input'); if (inp) inp.checked = on; }
+    }
+  }
+  window.JKCM_JUDGE = {
+    get: function (id) { return judgeNorm((ST.judge || {})[id]); },
+    set: function (id, v) { ST.judge = ST.judge || {}; ST.judge[id] = judgeNorm(v); save(); syncJudge(id); }
+  };
   /* ── 일반 모드 — 이메일 인증으로 들어온 캐피탈마켓 팀원(NBL 본인 인증 구조와 같음) ──
      · 접속코드(관리자)로 들어오면 그대로 관리자 모드.
      · 이메일 인증(gate.who 가 메일)으로 들어오면 이름+회사 메일로 본인을 밝힙니다.
@@ -286,9 +306,11 @@
   /* 권역은 고정 목록을 쓰지 않고, 화면을 그릴 때 그 용도의 물건에 실제로 있는 값만 계산합니다.
      오피스·호텔은 권역 구분(CBD·GBD·YBD·BBD·기타)을, 물류·데이터센터·골프는 데이터에 적힌 지역(경기·인천·부산…)을 씁니다.
      아래 ZONE_RANK 는 '목록'이 아니라 이미 있는 값의 표시 순서만 정하는 값입니다. */
-  var ZONE_RANK = { 'CBD': 1, 'GBD': 2, 'YBD': 3, 'BBD': 4, '기타': 5 };
-  /* 권역을 지역(시·도) 표기로 읽는 용도 — 데이터의 zone 이 전부 '기타'라 권역 축이 되지 못함 */
-  function zoneIsRegion(sec) { return sec === '물류' || sec === '데이터센터' || sec === '골프'; }
+  /* 2026-12-24 — 물류 권역 라벨(zone: 수도권 서부/동부 · 충청권 · 동남권 · 호남권 · 강원권 · 해외)을 추가했습니다.
+     오피스·호텔은 CBD/GBD/YBD/BBD/기타, 물류는 zone 의 권역 라벨, 데이터센터·골프는 region(시·도)을 씁니다. */
+  var ZONE_RANK = { 'CBD': 1, 'GBD': 2, 'YBD': 3, 'BBD': 4, '수도권 서부': 1, '수도권 동부': 2, '충청권': 3, '동남권': 4, '호남권': 5, '강원권': 6, '해외': 7, '기타': 9 };
+  /* 권역을 지역(시·도) 표기로 읽는 용도 — 데이터의 zone 이 전부 '기타'라 권역 축이 되지 못함 (물류는 2026-12-24 부터 zone 에 권역 라벨) */
+  function zoneIsRegion(sec) { return sec === '데이터센터' || sec === '골프'; }
   function zoneValOf(p, sec) {
     if (!p) return '';
     return zoneIsRegion(sec) ? String(p.region || '') : String(p.zone || '');
@@ -655,8 +677,6 @@
       link('market', '시장분석', (window.MarketAnalytics ? window.MarketAnalytics.counts().comps : 0)) +
       link('advisors', '자문사', ADV.length) +
       link('map', '지도', coordN()) +
-      link('gn18', 'Project GD', GNB.length) +
-      link('gov', '종전부동산', GM.length) +
       link('meeting', '회의', AG.length) +
       link('plan', '2027 사업계획', PLAN.length);
   }
@@ -742,8 +762,7 @@
     /* 시장지표 — 원본 사이트 홈 "섹터별 3Q 지표" 타일 양식(카드 전환·점·누르면 섹터 리포트) */
     h += mktStripHTML();
 
-    /* 🏗️ 섹터별 공사비 · LH 표준건축비 — 딜브릿지 공개 자료 위젯 이식 (2026-12-24 지시) */
-    if (window.ConstructionCost && window.ConstructionCost.sectionHTML) h += window.ConstructionCost.sectionHTML();
+    /* 🏗️ 섹터별 공사비 · LH 표준건축비 위젯은 홈 맨 아래로 이동 (2026-12-24 지시: "위에 옮겨 놓지 말고") */
 
     /* 아티클 — 시장지표 바로 아래 */
     if (ART.length) {
@@ -774,6 +793,9 @@
 
     h += '<p class="basis" style="margin-top:26px">기준 ' + esc(META.propsAsOf || META.asof || '2026-12-13') + ' · 통합 물건 DB · 2027 만기 물건 리스트 · 자문사 딜 ' + nf.format(META.advisorDeals || 0) + '건 · DC 스크리닝 2026-11-23 · 씨오파트너 2026-12-12. 담당자는 이름·직급·부서·역할만 싣고 연락처는 넣지 않았습니다.' +
       ' 물건 ' + nf.format(PROPS.length) + '건 중 매도인 접점 확인 ' + nf.format(PROPS.filter(function (p) { return p.contact; }).length) + '건입니다.</p>';
+
+    /* 🏗️ 섹터별 공사비 · LH 표준건축비 — 홈 최하단(자문사별 매각 자문 진행현황·기준 각주 다음 맨 끝 · 2026-12-24 지시) */
+    if (window.ConstructionCost && window.ConstructionCost.sectionHTML) h += window.ConstructionCost.sectionHTML();
     view.innerHTML = h;
     document.querySelectorAll('[data-adv]').forEach(function (r) { r.addEventListener('click', function () { location.hash = '#/advisors/' + r.getAttribute('data-adv'); }); });
     bindMktStrip();
@@ -995,12 +1017,13 @@
       return '<option value="' + o[0] + '"' + (st.key === o[0] ? ' selected' : '') + '>' + o[1] + ' 순</option>';
     }).join('') + '</select>';
   }
-  /* 2026-12-24 지시 — 아래 물건 리스트에서 물건별로 '수임 추진 / 패스' 체크박스를 바로 누르게(상세 안 열고도) */
+  /* 2026-12-24 지시 — 물건 리스트 행에서 '수임 추진 / 보류' 체크박스를 바로 누르게(상세 안 열고도).
+     역산 매각가 표 순위 칸의 체크박스(cm-exit.js rankJudgeChips)와 같은 상태를 씁니다(data-jtoggle). */
   function judgeChips(p) {
     var cur = judgeNorm((ST.judge || {})[p.id]);
-    return '<div class="jchips">' + [['go', '수임 추진'], ['pass', '패스']].map(function (s) {
+    return '<div class="jchips">' + [['go', '수임 추진'], ['pass', '보류']].map(function (s) {
       var on = cur === s[0];
-      return '<label class="jchk jc-' + s[0] + (on ? ' on' : '') + '" data-judge="' + esc(p.id) + '|' + (on ? 'none' : s[0]) + '">' +
+      return '<label class="jchk jc-' + s[0] + (on ? ' on' : '') + '" data-judge="' + esc(p.id) + '|' + s[0] + '" data-jtoggle="1">' +
         '<input type="checkbox"' + (on ? ' checked' : '') + '><span>' + s[1] + '</span></label>';
     }).join('') + '</div>';
   }
@@ -1480,6 +1503,26 @@
   }
 
   /* ── 물건 탭 ── */
+  /* 2026-12-24 지시 — 물건 탭 하위 탭(Project GD · 종전부동산) 공통 머리: 물건 하위 탭 막을 맨 위에 끼우고
+     기존 gn18View / govView 본문을 그대로 물건 탭 안에서 렌더합니다. */
+  function assetsSubTabBar(curKey) {
+    return subTabs([['#/assets', '전체', PROPS.length]].concat(SECS.map(function (x) { return ['#/assets/' + x, x, secCount(x)]; })).concat([
+      ['#/assets/gn18', 'Project GD', GNB.length],
+      ['#/assets/gov', '종전부동산', GM.length]
+    ]), curKey);
+  }
+  function assetsSubView(which, arg) {
+    ST.sec = which;
+    if (which === 'gn18') { document.title = 'Project GD · 물건 · JK 캐피탈마켓'; gn18View(arg ? decodeURIComponent(arg) : ''); }
+    else { document.title = '종전부동산 · 물건 · JK 캐피탈마켓'; govView(); }
+    view.className = 'wrap mapwide';
+    var tb = document.createElement('div');
+    tb.innerHTML = assetsSubTabBar(which);
+    if (view.firstChild) view.insertBefore(tb.firstChild, view.firstChild); else view.appendChild(tb.firstChild);
+    window.scrollTo(0, 0);
+    setTimeout(mountOpenAna, 30);
+  }
+
   function assetsView(sub) {
     var st = fState('props');
     if (sub) st.sec = sub;
@@ -1495,7 +1538,11 @@
       '<p class="lead">2027년 만기·매각 예상 물건입니다. 용도·권역·만기 분기·면적·운용사로 좁히고, 탭핑할 건을 그 자리에서 지정합니다.</p></div>' +
       '<span class="sp"></span><div class="asof">기준 ' + esc(META.propsAsOf || META.asof || '2026-12-13') + '<br>만기 리스트 · 자문사 딜 · 자산 DB</div></div>';
 
-    h += subTabs([['#/assets', '전체', pop.length]].concat(SECS.map(function (x) { return ['#/assets/' + x, x, bySec[x] || 0]; })), st.sec === 'ALL' ? '전체' : st.sec);
+    /* 2026-12-24 지시 — Project GD · 종전부동산을 물건 탭 하위 탭으로 통합(같은 목록·상세 구조로 따로 검토) */
+    h += subTabs([['#/assets', '전체', pop.length]].concat(SECS.map(function (x) { return ['#/assets/' + x, x, bySec[x] || 0]; })).concat([
+      ['#/assets/gn18', 'Project GD', GNB.length],
+      ['#/assets/gov', '종전부동산', GM.length]
+    ]), st.sec === 'ALL' ? '전체' : st.sec);
     h += '<div class="sumline"><div><b>' + nf.format(pop.length) + '</b>전체</div>' +
       SECS.map(function (s) { return '<div><b>' + nf.format(bySec[s] || 0) + '</b>' + esc(s) + '</div>'; }).join('') +
       (st.sec === '데이터센터' ? '<div><b>' + nf.format(DC.length) + '</b>DC 전수</div>' : '') +
@@ -3906,7 +3953,7 @@
         : esc(p.src || '-')) + '</dd>' +
       '</dl></div>';
 
-    /* 판단 층 — 딜브릿지 cm2027 과 같은 값. 2026-12-24 지시로 '수임 추진·패스·미정' 3개만 둡니다. */
+    /* 판단 층 — 딜브릿지 cm2027 과 같은 값. 2026-12-24 지시로 '수임 추진·보류·미정' 3개만 둡니다. */
     h += '<div class="dsec"><h3>② 판단 <span class="sub2">회의에서 정하는 값 · 이 브라우저에 저장</span></h3>' +
       '<div class="chips">' + JUDGE_OPTS.map(function (s) {
         var on = judgeNorm((ST.judge || {})[p.id]) === s[0];
@@ -4972,15 +5019,18 @@
       km.style.height = Math.max(340, h) + 'px';
     } catch (e) { /* noop */ }
   }
+  /* 2026-12-24 — cm-exit.js 의 ✏️ 가정 수정(전역 가정) 등에서 화면 재그림을 요청할 때 씁니다(스크롤 위치 유지). */
+  window.JKCM_APP_RERENDER = function () { var y = (typeof window.scrollY === 'number') ? window.scrollY : 0; route(); window.scrollTo(0, y); };
   function route() {
     if (memLoginPending()) { memLoginView(); return; }
     var h = (location.hash || '#/').replace(/^#\/?/, '').split('?')[0];
     var parts = h.split('/');
     var cur = { '': 'home', 'assets': 'assets', 'log': 'assets', 'hotel': 'assets', 'market': 'market', 'owners': 'customers', 'si': 'customers', 'customers': 'customers', 'dc': 'assets', 'plan': 'plan', 'meeting': 'meeting', 'co': 'customers', 'asset': 'assets', 'advisors': 'advisors', 'map': 'map', 'gn18': 'gn18', 'gov': 'gov' }[parts[0]] || 'home';
-    if (cur !== 'gn18' && window.JKCM_BLOCKS3D) { try { window.JKCM_BLOCKS3D.destroy(); } catch (eG3) { /* noop */ } }
+    var _isGdRoute = (parts[0] === 'gn18') || (parts[0] === 'assets' && parts[1] === 'gn18');
+    if (!_isGdRoute && window.JKCM_BLOCKS3D) { try { window.JKCM_BLOCKS3D.destroy(); } catch (eG3) { /* noop */ } }
     $('#nav').innerHTML = navHTML(cur);
     /* 지도 화면(지도·Project GD)은 딜브릿지처럼 전체 폭·화면 높이를 그대로 채웁니다 (2026-12-23). 다른 화면은 기존 폭 그대로입니다. */
-    if (view) view.className = 'wrap' + ((cur === 'map' || cur === 'gn18') ? ' mapwide' : '');
+    if (view) view.className = 'wrap' + ((cur === 'map' || cur === 'gn18' || (parts[0] === 'assets' && parts[1] === 'gn18')) ? ' mapwide' : '');
     syncHdrH();
     $('#who').innerHTML = (function () {
       var s = sessGet();
@@ -5003,6 +5053,7 @@
     if (parts[0] === 'log') { assetsView('물류'); if (parts[1]) openDrawer('log', parts[1]); return; }
     if (parts[0] === 'hotel') { assetsView('호텔'); if (parts[1]) { ST.open = ST.open || {}; ST.open['asset:' + parts[1]] = 1; save(); assetsView('호텔'); setTimeout(mountOpenAna, 30); } return; }
     if (parts[0] === 'dc') { assetsView('데이터센터'); return; }
+    if (parts[0] === 'assets' && (parts[1] === 'gn18' || parts[1] === 'gov')) { cur = 'assets'; navCur = 'assets'; assetsSubView(parts[1], parts[2] || ''); return; }
     if (parts[0] === 'assets' && parts[1]) { document.title = '물건 · JK 캐피탈마켓'; assetsView(decodeURIComponent(parts[1])); return; }
     if (cur === 'assets') { document.title = '물건 · JK 캐피탈마켓'; assetsView(); }
     else if (parts[0] === 'owners') { customersView('amc'); }
@@ -5015,8 +5066,8 @@
       if (parts[1] === 'own' && parts[2]) mapView('', decodeURIComponent(parts[2]));
       else mapView(parts[1]);
     }
-    else if (cur === 'gn18') { document.title = 'Project GD · JK 캐피탈마켓'; gn18View(parts[1] ? decodeURIComponent(parts[1]) : ''); }
-    else if (cur === 'gov') { document.title = '종전부동산 · JK 캐피탈마켓'; govView(); }
+    else if (cur === 'gn18') { assetsSubView('gn18', parts[1] || ''); return; }   /* 옛 링크 호환 — 물건 탭 안 Project GD */
+    else if (cur === 'gov') { assetsSubView('gov', ''); return; }                   /* 옛 링크 호환 — 물건 탭 안 종전부동산 */
     else if (cur === 'hotel') { document.title = '호텔 · JK 캐피탈마켓'; hotelView(); }
     else if (cur === 'market') { document.title = '시장분석 · JK 캐피탈마켓'; marketView(); }
     else if (cur === 'owners') { document.title = 'AMC·담당자 · JK 캐피탈마켓'; ownersView(); }
@@ -5093,8 +5144,11 @@
       if (jg) {
         e.preventDefault(); e.stopPropagation();
         var jj = String(jg.getAttribute('data-judge')).split('|');
-        ST.judge = ST.judge || {}; ST.judge[jj[0]] = judgeNorm(jj[1]); save();
-        var yy0 = window.scrollY; route(); window.scrollTo(0, yy0); return;
+        var jopt = judgeNorm(jj[1]);
+        var jcur = judgeNorm((ST.judge || {})[jj[0]]);
+        var jto = (jg.hasAttribute('data-jtoggle') && jcur === jopt) ? 'none' : jopt;
+        ST.judge = ST.judge || {}; ST.judge[jj[0]] = jto; save();
+        syncJudge(jj[0]); return;   /* 재그림 없이 같은 물건의 모든 판단 표시만 갱신 — 스크롤 위치 유지 */
       }
       var pb = e.target.closest('[data-pin]');
       if (pb) {
