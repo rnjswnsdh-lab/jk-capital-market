@@ -1076,7 +1076,7 @@
       return '<div class="liwrap' + (open ? ' open' : '') + (exg && exg.tone ? ' exgraywrap exgraywrap-' + exg.tone : '') + '" id="w-asset-' + esc(p.id) + '">' +
         '<div class="li asset" data-kind="asset" data-id="' + esc(p.id) + '">' +
           '<div class="c-sec">' + secTag(p.sec) + '</div>' +
-          '<div class="c-nm">' + naiTag(p) + '<b>' + esc(p.name) + '</b> ' + regBadge(p) +
+          '<div class="c-nm">' + naiTag(p) + '<b>' + esc(p.name) + '</b> ' + (p.form ? '<span class="badge b-hold">' + esc(p.form) + '</span> ' : '') + regBadge(p) +
             '<span class="sub">' + esc(p.where || p.region || '-') +
             (advNames(p) ? ' · 자문사 ' + esc(advNames(p)) : (p.gap ? ' · 자문사 미선정' : '')) + '</span>' +
             asNotesHTML(p) + '</div>' +
