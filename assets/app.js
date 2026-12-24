@@ -854,13 +854,9 @@
     var c = marketCounts();
     var h = '<div class="phead"><div><h1>시장분석</h1>' +
       '<p class="lead">섹터별 시장 추이 — 권역별 공실률·평당 임대료·관리비·Cap rate·분기 거래규모와 거래사례 ' + nf.format(c.comps) +
-      '건입니다. 시장분석 원본과 <b>같은 모듈·같은 데이터</b>로 그립니다. 원본이 바뀌면 <code>scripts/sync_market.sh</code> 한 번으로 이 화면도 같이 바뀝니다.</p></div>' +
-      '<span class="sp"></span><div class="asof">기준 ' + esc(meta.asOf || '-') + '<br>공통 모듈 ' + esc(M ? M.version : '-') + '</div></div>';
-    h += '<p class="basis"><b>데이터 기준</b> 매도인·매수인·Cap rate·임대료·NOC·렌트프리·대출금리는 사내 원본 시트(CM DA1 거래사례 261030·Rsquare 물류 DB 25.4Q)와 공개 보도에서 확인된 값을 그대로 표시합니다. 확인된 값이 없는 칸은 <b>미공개</b>이고 추정으로 채우지 않았습니다.</p>';
-    if (M && M.source) {
-      h += '<p class="basis"><b>동기화</b> 시장분석 원본 · 커밋 <code>' + esc(String(M.source.commit || '').slice(0, 7)) +
-        '</code> · 모듈 ' + esc(M.version) + ' (' + esc(M.schema) + ') — 이 화면은 손으로 고치지 않고 <code>scripts/sync_market.sh</code>로 받아옵니다.</p>';
-    }
+      '건입니다.</p></div>' +
+      '<span class="sp"></span><div class="asof">데이터 기준일 ' + esc(meta.asOf || '-') + '</div></div>';
+    h += '<p class="basis"><b>데이터 기준</b> 매도인·매수인·Cap rate·임대료·NOC·렌트프리·대출금리는 공개 보도와 공개된 시장 자료에서 확인된 값을 그대로 표시합니다. 확인된 값이 없는 칸은 <b>미공개</b>이고 추정으로 채우지 않았습니다.</p>';
     h += '<div class="mk-root" id="mkHost"></div>';
     view.innerHTML = h;
     var host = $('#mkHost');
@@ -1514,7 +1510,7 @@
         '<span class="mkt-src" data-role="src">' + esc([m.src, m.as_of].filter(Boolean).join(' · ')) + '</span>' + dots + '</button>';
     });
     h += '</div><p class="srcnote" style="margin-top:8px">' + (upd ? esc(upd) + ' 갱신 · ' : '') +
-      '시장 집계값과 거래사례별 매도인·매수인·Cap·임대료·NOC·렌트프리(원본 시트·공개 보도 확인값)를 표시합니다. 값이 없는 칸은 미공개입니다.</p>';
+      '시장 집계값과 거래사례별 매도인·매수인·Cap·임대료·NOC·렌트프리(공개 보도·공개 시장자료 확인값)를 표시합니다. 값이 없는 칸은 미공개입니다.</p>';
     return h;
   }
   function bindMktStrip() {

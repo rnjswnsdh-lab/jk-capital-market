@@ -1,5 +1,5 @@
 /*! 시장분석 공통 모듈 — 자동 생성 파일입니다. 직접 고치지 마세요.
- *  원본  rnjswnsdh-lab/Jk-asset--map main @ df13201  (shell.js MK-MODULE:BEGIN 구간)
+ *  원본  rnjswnsdh-lab/Jk-asset--map main @ 4dd9b89  (shell.js MK-MODULE:BEGIN 구간)
  *  생성  scripts/sync_market.sh  ·  모듈 1.1.0  ·  스키마 mk-dash@1
  *  같은 원본이면 몇 번을 돌려도 같은 바이트가 나옵니다(생성 시각은 VERSION.json 에만 기록).
  */
@@ -277,7 +277,7 @@
     var cover = [
       ['오피스', '5종(공실률·임대료·관리비·Cap·거래규모)', (count.office || 0) + '건', '통합 리서치 시장 집계·거래사례', '시장 집계 확보'],
       ['물류센터', '4종(임대료·공실률·관리비·Cap)', (count.logistics || 0) + '건', 'Rsquare 물류 DB 25.4Q + 공개 보도', '시장 집계 확보'],
-      ['호텔', '3종(서울 OCC·ADR·RevPAR 2015~2024)', (count.hotel || 0) + '건', '호텔업 운영현황(한국호텔업협회) + 공개 보도', '거래사례는 공개 보도'],
+      ['호텔', '6종(서울 OCC·ADR·RevPAR — 2025 CoStar·CBRE / 2015~2024 한국호텔업협회)', (count.hotel || 0) + '건', 'CBRE 호텔 리포트 · 한국호텔업협회 + 공개 보도', '거래사례는 공개 보도'],
       ['리테일', '1종(일반상가 공실률 2026 1~3Q)', (count.retail || 0) + '건', '한국부동산원 3Q 임대동향 + 공개 보도', '공실률·임대지수 확보 · Cap 시계열 원본 미확보'],
       ['데이터센터', '1종(수도권 상면임대료 2019·2025)', (count.dc || 0) + '건', 'CBRE Research + 공개 보도', 'Cap·임대료 리서치값(보도)'],
       ['골프장', '1종(내장객 2022~2025)', (count.golf || 0) + '건', '한국골프장경영협회 + 공개 보도', '가격은 우협가·보도 기준']
@@ -342,7 +342,7 @@
   }
   var api = {
     version: '1.1.0', schema: 'mk-dash@1',
-    source: { repo: 'rnjswnsdh-lab/Jk-asset--map', ref: 'main', commit: 'df13201c64dc8ecac967775f3ccb2504b0c3d805' },
+    source: { repo: 'rnjswnsdh-lab/Jk-asset--map', ref: 'main', commit: '4dd9b8985c1ca9295ebfc0f7ec7b72c7c2d4ae9c' },
     meta: function () { return mkData().meta || {}; },
     sectors: function () { return MK_SECTOR_ORDER.slice(); },
     summaries: summaries,
