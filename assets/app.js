@@ -5053,7 +5053,7 @@
     if (parts[0] === 'log') { assetsView('물류'); if (parts[1]) openDrawer('log', parts[1]); return; }
     if (parts[0] === 'hotel') { assetsView('호텔'); if (parts[1]) { ST.open = ST.open || {}; ST.open['asset:' + parts[1]] = 1; save(); assetsView('호텔'); setTimeout(mountOpenAna, 30); } return; }
     if (parts[0] === 'dc') { assetsView('데이터센터'); return; }
-    if (parts[0] === 'assets' && (parts[1] === 'gn18' || parts[1] === 'gov')) { cur = 'assets'; navCur = 'assets'; assetsSubView(parts[1], parts[2] || ''); return; }
+    if (parts[0] === 'assets' && (parts[1] === 'gn18' || parts[1] === 'gov')) { assetsSubView(parts[1], parts[2] || ''); return; }
     if (parts[0] === 'assets' && parts[1]) { document.title = '물건 · JK 캐피탈마켓'; assetsView(decodeURIComponent(parts[1])); return; }
     if (cur === 'assets') { document.title = '물건 · JK 캐피탈마켓'; assetsView(); }
     else if (parts[0] === 'owners') { customersView('amc'); }
