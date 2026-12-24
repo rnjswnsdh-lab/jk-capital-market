@@ -6293,8 +6293,13 @@
         var jopt = judgeNorm(jj[1]);
         var jcur = judgeNorm((ST.judge || {})[jj[0]]);
         var jto = (jg.hasAttribute('data-jtoggle') && jcur === jopt) ? 'none' : jopt;
-        ST.judge = ST.judge || {}; ST.judge[jj[0]] = jto; save();
-        syncJudge(jj[0]); return;   /* 재그림 없이 같은 물건의 모든 판단 표시만 갱신 — 스크롤 위치 유지 */
+        var jid = jj[0];
+        ST.judge = ST.judge || {}; ST.judge[jid] = jto; save();
+        syncJudge(jid);
+        /* <input type="checkbox"> 직접 클릭 시 e.preventDefault() 때문에 핸들러 종료 직후 브라우저가 checked를 원복하므로,
+           한 틱 뒤에 다시 맞춰 체크 표시가 유지되게 함. */
+        setTimeout(function () { syncJudge(jid); }, 0);
+        return;   /* 재그림 없이 같은 물건의 모든 판단 표시만 갱신 — 스크롤 위치 유지 */
       }
       var pb = e.target.closest('[data-pin]');
       if (pb) {
