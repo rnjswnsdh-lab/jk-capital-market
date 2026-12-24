@@ -2063,7 +2063,7 @@
     return s.split(/\s*;\s*/).filter(Boolean);
   }
   function coDetailHTML(c) {
-    var r = siRe(c), axes = { asset: '부동산 보유 많은 기업', growth: '성장 산업', succ: '승계 국면', hotel: '호텔업 하는 기업', dc: '데이터센터 하는 기업', logi: '물류 기업' };
+    var r = siRe(c), axes = { asset: '부동산 보유 많은 기업', growth: '성장 산업', succ: '승계 기업', hotel: '호텔 Op.co', dc: '데이터센터 Op.co', logi: '물류기업' };
     var h = '<div class="dsum">' +
       '<div><b>' + (c.ast != null ? nf.format(c.ast) : '미확보') + '</b>자산(' + esc(c.revy || '-') + ', 억원)</div>' +
       '<div><b>' + (c.rev != null ? nf.format(c.rev) : '미확보') + '</b>매출(' + esc(c.revy || '-') + ')</div>' +
@@ -2090,7 +2090,7 @@
     h += '</div>';
     if (c.succ) {
       var sc = c.succ;
-      h += '<div class="dsec"><h3>승계 국면 <span class="sub2">2·3세 경영권 승계</span></h3><dl class="kv">' +
+      h += '<div class="dsec"><h3>승계 기업 <span class="sub2">2·3세 경영권 승계</span></h3><dl class="kv">' +
         '<dt>승계 주체</dt><dd>' + esc(sc.who || '확인 필요') + '</dd>' +
         '<dt>시점·사건</dt><dd>' + esc(sc.when || '확인 필요') + '</dd>' +
         '<dt>지분</dt><dd>' + esc(sc.stake || '확인 필요') + '</dd>' +
@@ -2161,21 +2161,21 @@
     var st = SS;
     var q = st.q;
     var all = SI.filter(function (c) { return !siIsAlias(c.id) && pass(q, [c.name, c.ind, c.case, c.note, c.ct ? c.ct.n : '', c.role]); });
-    var axis = { asset: '부동산 보유 많은 기업', growth: '성장 산업', succ: '승계 국면', hotel: '호텔업 하는 기업', dc: '데이터센터 하는 기업', logi: '물류 기업' };
+    var axis = { asset: '부동산 보유 많은 기업', growth: '성장 산업', succ: '승계 기업', hotel: '호텔 Op.co', dc: '데이터센터 Op.co', logi: '물류기업' };
     var AC = CNT.asset || 0, GC = CNT.growth || 0, SC = CNT.succ || 0, HC = CNT.hotel || 0, DCC = CNT.dc || 0, LG = CNT.logi || 0;
 
     var h = '<div class="phead"><div><h1>SI 고객</h1>' +
-      '<p class="lead">사옥·물류·데이터센터를 직접 매입·이전하는 기업입니다. 부동산 보유 많은 기업 / 성장 산업 / 승계 국면 / 호텔업 하는 기업 / 데이터센터 하는 기업 / 물류 기업 여섯 축으로 봅니다.</p></div>' +
+      '<p class="lead">사옥·물류·데이터센터를 직접 매입·이전하는 기업입니다. 부동산 보유 많은 기업 / 성장 산업 / 승계 기업 / 호텔 Op.co / 데이터센터 Op.co / 물류기업 여섯 축으로 봅니다.</p></div>' +
       '<span class="sp"></span><div class="asof">기준 ' + esc(META.asof || '2026-12-13') + '<br>통합 DB 기업 고객 · 씨오파트너</div></div>';
 
     if (head) h = head + h;
     h += '<div class="sumline"><div><b>' + nf.format(CNT.si || SI.length) + '</b>SI 고객 전체</div>' +
       '<div><b>' + nf.format(AC) + '</b>부동산 보유 많은 기업</div>' +
       '<div><b>' + nf.format(GC) + '</b>성장 산업</div>' +
-      '<div><b>' + nf.format(SC) + '</b>승계 국면</div>' +
-      '<div><b>' + nf.format(HC) + '</b>호텔업 하는 기업</div>' +
-      '<div><b>' + nf.format(DCC) + '</b>데이터센터 하는 기업</div>' +
-      '<div><b>' + nf.format(LG) + '</b>물류 기업</div>' +
+      '<div><b>' + nf.format(SC) + '</b>승계 기업</div>' +
+      '<div><b>' + nf.format(HC) + '</b>호텔 Op.co</div>' +
+      '<div><b>' + nf.format(DCC) + '</b>데이터센터 Op.co</div>' +
+      '<div><b>' + nf.format(LG) + '</b>물류기업</div>' +
       '<div><b>' + nf.format(CNT.contact || 0) + '</b>컨택 확인</div></div>';
 
     h += '<div class="tools"><input type="search" id="q" placeholder="기업명·업종·컨택 검색" value="' + esc(q) + '">' +
@@ -2190,7 +2190,7 @@
     rows = st.axis === 'hotel' ? sortBy(rows, 'name', 1, false) : sortBy(rows, 'ast', -1, true);
 
     h += '<div class="tools"><div class="chips">' +
-      [{ v: 'asset', label: '부동산 보유 많은 기업', n: AC }, { v: 'growth', label: '성장 산업', n: GC }, { v: 'succ', label: '승계 국면', n: SC }, { v: 'hotel', label: '호텔업 하는 기업', n: HC }, { v: 'dc', label: '데이터센터 하는 기업', n: DCC }, { v: 'logi', label: '물류 기업', n: LG }].map(function (c) {
+      [{ v: 'asset', label: '부동산 보유 많은 기업', n: AC }, { v: 'growth', label: '성장 산업', n: GC }, { v: 'succ', label: '승계 기업', n: SC }, { v: 'hotel', label: '호텔 Op.co', n: HC }, { v: 'dc', label: '데이터센터 Op.co', n: DCC }, { v: 'logi', label: '물류기업', n: LG }].map(function (c) {
         return '<button type="button" class="chip' + (st.axis === c.v ? ' on' : '') + '" data-axis="' + c.v + '">' + esc(c.label) + '<span class="n">' + nf.format(c.n) + '</span></button>';
       }).join('') + '</div><span class="sp"></span>' +
       '<select id="listSel"><option value="ALL"' + (st.list === 'ALL' ? ' selected' : '') + '>목록: 축 전체</option>' +
