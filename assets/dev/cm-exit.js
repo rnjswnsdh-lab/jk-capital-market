@@ -853,14 +853,131 @@
     benchPerKeyMkt: 6.9 /* 시장 참고 2025년 서울 4성급 객실당 평균 거래가 6.9억원(쿠시먼 · 3성 2.6억 · 5성 12.6억) */
   };
   function hotelNoiMargin() { return HOTEL_M.gopMargin - HOTEL_M.ownerCost; }   /* 30% */
-  function hotelRoomsOf(p) { var a = pyOf(p); return (a && a > 0) ? Math.max(1, Math.round(a / HOTEL_M.roomPy)) : null; }
-  function hotelInp(p, px) {
-    var H = HOTEL_M;
+
+  /* ─────────────── 호텔 컨버전 가정 보정 (2026-12-24 지시) ───────────────
+     2026-12-24 지시(원문): "이니셜부터 그 과정들을 다 넣어줘" · "그거를 수정할 수 있게끔
+     내가 보정할 수 있게끔 그 수정 버튼을 만들어주고" · "금리도 금리 과정에 대한 부분도 또 안에 넣어주고"
+     · 호텔 컨버전 상세 카드에 ⓪ 초기 가정 → ①~⑫ 단계별 계산 과정(자본조달·금리·연도별 현금흐름 포함)을
+       HOTEL_M · NAI_VAL_CORE.calc 반환값 그대로 계산해 표로 보여 줍니다.
+     · '✏️ 가정 수정' 버튼(관리자 모드에서만)으로 ADR·OCC·GOP·Exit Cap·CapEx·LTV·금리·목표 IRR 등
+       모든 가정을 물건별로 고치면 그 물건의 호텔 컨버전 계산이 즉시 다시 계산됩니다.
+     · 보정값은 localStorage 'jkcm:hoteladj:v1:<assetId>' 에 저장해 다시 열어도 유지하고,
+       기본값은 HOTEL_M · 프로필(밸류애드 IRR)이며 일반(팀) 모드에는 기본값 기준 결과만 보입니다.
+     · 보정값은 호텔 컨버전 산정 안에서만 씁니다(코어 7% · 증축 · DC 전략 계산에는 쓰지 않음). */
+  var HADJ_PREFIX = 'jkcm:hoteladj:v1:';
+  var HADJ_KEYS = ['roomPy', 'adr', 'occ', 'roomShare', 'gopMargin', 'ownerCost', 'growth', 'exitCap', 'capPerPy', 'hold', 'exitCost', 'acqPct', 'ltv', 'rate', 'vaIrr', 'benchPerKey', 'benchPerKeyMkt'];
+  var HADJ_FIELDS = [
+    { g: '운영 가정 — 객실 · 매출 · NOI', items: [
+      { k: 'adr', l: 'ADR (객실 평균단가)', u: '원/박', step: 1000, min: 50000, max: 900000 },
+      { k: 'occ', l: 'OCC (객실가동률)', u: '%', step: 1, min: 0, max: 100 },
+      { k: 'roomPy', l: '객실 1실당 연면적', u: '평', step: 0.1, min: 5, max: 60 },
+      { k: 'roomShare', l: '객실 매출 비중', u: '%', step: 1, min: 10, max: 100 },
+      { k: 'gopMargin', l: 'GOP 마진', u: '%', step: 1, min: 0, max: 90 },
+      { k: 'ownerCost', l: '건물주 부담', u: '%', step: 0.5, min: 0, max: 40 },
+      { k: 'growth', l: 'NOI 성장률', u: '%/년', step: 0.1, min: -20, max: 20 },
+      { k: 'hold', l: '보유기간', u: '년', step: 1, min: 1, max: 15 }
+    ] },
+    { g: '매각 · 비용 가정', items: [
+      { k: 'exitCap', l: 'Exit Cap', u: '%', step: 0.1, min: 0.5, max: 20 },
+      { k: 'capPerPy', l: 'CapEx (FF&E 포함)', u: '만원/평', step: 10, min: 0, max: 5000 },
+      { k: 'acqPct', l: '취득 부대비용', u: '%', step: 0.1, min: 0, max: 30 },
+      { k: 'exitCost', l: '매각 부대비용', u: '%', step: 0.1, min: 0, max: 20 }
+    ] },
+    { g: '자본조달 · 금리 · 목표 수익률', items: [
+      { k: 'ltv', l: '선순위 LTV', u: '%', step: 1, min: 0, max: 90 },
+      { k: 'rate', l: '선순위 금리', u: '%', step: 0.1, min: 0, max: 30 },
+      { k: 'vaIrr', l: '목표 레버드 IRR', u: '%', step: 0.5, min: 1, max: 40 }
+    ] },
+    { g: '검증 기준 (객실당 금액)', items: [
+      { k: 'benchPerKey', l: '기준 객실당 금액', u: '억', step: 0.1, min: 0.1, max: 50 },
+      { k: 'benchPerKeyMkt', l: '시장 참고 객실당 금액', u: '억', step: 0.1, min: 0.1, max: 50 }
+    ] }
+  ];
+  var HADJ_CACHE = {};
+  var EXH_OPEN = {};
+  function hotelDefaults() {
+    var o = {};
+    for (var k in HOTEL_M) if (Object.prototype.hasOwnProperty.call(HOTEL_M, k) && k !== 'star') o[k] = HOTEL_M[k];
+    o.vaIrr = profile().vaIrr;
+    return o;
+  }
+  function hadjLoad(id) {
+    id = String(id || '');
+    if (Object.prototype.hasOwnProperty.call(HADJ_CACHE, id)) return HADJ_CACHE[id];
+    var o = null;
+    try {
+      var raw = window.localStorage ? window.localStorage.getItem(HADJ_PREFIX + id) : null;
+      if (raw) { var j = JSON.parse(raw); if (j && typeof j === 'object') o = j; }
+    } catch (e) { o = null; }
+    HADJ_CACHE[id] = o;
+    return o;
+  }
+  function hadjCount(id) {
+    var sv = hadjLoad(id), n = 0;
+    if (sv) for (var i = 0; i < HADJ_KEYS.length; i++) if (sv[HADJ_KEYS[i]] != null && isFinite(Number(sv[HADJ_KEYS[i]]))) n++;
+    return n;
+  }
+  function hadjWrite(id, o) {
+    id = String(id || '');
+    if (!o || !Object.keys(o).length) {
+      try { if (window.localStorage) window.localStorage.removeItem(HADJ_PREFIX + id); } catch (e) {}
+      HADJ_CACHE[id] = null;
+      return;
+    }
+    try { if (window.localStorage) window.localStorage.setItem(HADJ_PREFIX + id, JSON.stringify(o)); } catch (e) {}
+    HADJ_CACHE[id] = o;
+  }
+  function hadjSet(id, k, v) {
+    var cur = hadjLoad(id), o = {};
+    if (cur) for (var kk in cur) if (Object.prototype.hasOwnProperty.call(cur, kk)) o[kk] = cur[kk];
+    var def = hotelDefaults();
+    v = Number(v);
+    if (!isFinite(v)) return;
+    if (Math.abs(v - Number(def[k])) < 1e-9) delete o[k]; else o[k] = v;
+    hadjWrite(id, o);
+  }
+  function hadjReset(id) { hadjWrite(id, null); }
+  function hotelParamsOf(id) {
+    var d = hotelDefaults(), o = {};
+    for (var k in d) if (Object.prototype.hasOwnProperty.call(d, k)) o[k] = d[k];
+    var sv = (id != null && isAdminMode()) ? hadjLoad(id) : null;
+    if (sv) for (var i = 0; i < HADJ_KEYS.length; i++) {
+      var kk = HADJ_KEYS[i];
+      if (sv[kk] != null && isFinite(Number(sv[kk]))) o[kk] = Number(sv[kk]);
+    }
+    /* 0 나눗셈·해 상한 안전장치 */
+    if (!(o.roomPy > 0.1)) o.roomPy = HOTEL_M.roomPy;
+    if (!(o.roomShare > 0)) o.roomShare = HOTEL_M.roomShare;
+    if (!(o.exitCap > 0)) o.exitCap = HOTEL_M.exitCap;
+    if (!(o.acqPct >= 0)) o.acqPct = 0;
+    if (!(o.exitCost >= 0)) o.exitCost = 0;
+    if (!(o.ltv >= 0)) o.ltv = 0; if (o.ltv > 100) o.ltv = 100;
+    if (!(o.rate >= 0)) o.rate = 0;
+    if (!(o.capPerPy >= 0)) o.capPerPy = 0;
+    if (!(o.occ >= 0)) o.occ = 0; if (o.occ > 100) o.occ = 100;
+    if (!(o.hold >= 1)) o.hold = 1; o.hold = Math.max(1, Math.min(20, Math.round(o.hold)));
+    if (!(o.growth > -99)) o.growth = 0;
+    if (!(o.vaIrr > 0)) o.vaIrr = profile().vaIrr;
+    if (!(o.adr >= 0)) o.adr = 0;
+    if (!(o.gopMargin >= 0)) o.gopMargin = 0;
+    if (!(o.ownerCost >= 0)) o.ownerCost = 0;
+    if (!(o.benchPerKey > 0)) o.benchPerKey = HOTEL_M.benchPerKey;
+    if (!(o.benchPerKeyMkt > 0)) o.benchPerKeyMkt = HOTEL_M.benchPerKeyMkt;
+    return o;
+  }
+  function hotelRoomsOf(p) {
+    var a = pyOf(p);
+    if (!(a && a > 0)) return null;
+    var H = hotelParamsOf(p && p.id);
+    return Math.max(1, Math.round(a / H.roomPy));
+  }
+  function hotelInp(p, px, H) {
+    H = H || hotelParamsOf(p && p.id);
     var area = Number(p.area) || 0;
     var rooms = Math.max(1, Math.round(area / H.roomPy));
     var roomRev = rooms * H.adr * (H.occ / 100) * 365 / 1e8;        /* 억 */
     var totalRev = roomRev / (H.roomShare / 100);                     /* 억 */
-    var opex = totalRev * (100 - H.gopMargin + H.ownerCost) / 100;    /* OPEX 65% + 건물주 부담 5% = 총매출의 70% */
+    var opex = totalRev * (100 - H.gopMargin + H.ownerCost) / 100;    /* OPEX + 건물주 부담 = 총매출의 (100−NOI마진)% */
     var capex = area * H.capPerPy / 1e4;                              /* 만원/평 × 평 ÷ 1e4 = 억 */
     return {
       name: p.name, sector: 'hotel', area_py: area, hold_years: H.hold,
@@ -874,21 +991,21 @@
       ltv_senior: H.ltv, ltv_mezz: 0, deposit_eok: 0,
       s_rate1: H.rate, s_rate2: H.rate, s_rate3: H.rate,
       m_rate1: 0, m_rate2: 0, m_rate3: 0,
-      target_irr: 12, asset_id: p.id
+      target_irr: H.vaIrr, asset_id: p.id
     };
   }
-  function hotelCalcAt(p, px) {
+  function hotelCalcAt(p, px, H) {
     var V = VC();
     if (!V || !V.calc) return null;
-    try { return V.calc(hotelInp(p, px)); } catch (e) { return null; }
+    try { return V.calc(hotelInp(p, px, H)); } catch (e) { return null; }
   }
   /* 레버드 IRR 이 단조 감소 — 목표 IRR 을 맞추는 최대 가격을 이분법으로 풉니다(solveX 와 같은 방식).
      고가에서는 NCF 가 모두 음수가 되어 calc 의 irr() 이 NaN 을 돌려주므로(NaN = 목표보다 높은 가격대),
      상단은 '유한값이 target 이하' 또는 'NaN' 중 먼저 나오는 곳에서 잡고 그 구간을 이분법으로 좁힙니다. */
-  function solveHotel(p, target, seed) {
+  function solveHotel(p, target, seed, H) {
     var V = VC();
     if (!V || !V.calc) return null;
-    var f = function (x) { var r = hotelCalcAt(p, x); return (r && isFinite(r.levIrr)) ? r.levIrr * 100 : NaN; };
+    var f = function (x) { var r = hotelCalcAt(p, x, H); return (r && isFinite(r.levIrr)) ? r.levIrr * 100 : NaN; };
     var lo = 1, vlo = f(lo);
     if (!isFinite(vlo) || vlo < target) return null;
     var hi = Math.max(10, (seed > 0 ? seed : 1000)), vh = f(hi), guard = 0;
@@ -905,7 +1022,7 @@
     return (lo + hi) / 2;
   }
   function hotelModel(p, prof) {
-    var H = HOTEL_M;
+    var H = hotelParamsOf(p.id);
     var area = Number(p.area) || 0;
     var rooms = Math.max(1, Math.round(area / H.roomPy));
     var roomRev = rooms * H.adr * (H.occ / 100) * 365 / 1e8;
@@ -914,11 +1031,13 @@
     var ownerCost = totalRev * H.ownerCost / 100;
     var noi1 = totalRev - totalRev * (100 - H.gopMargin) / 100 - ownerCost;
     var capex = area * H.capPerPy / 1e4;
-    var out = { rooms: rooms, roomRev: roomRev, totalRev: totalRev, gop: gop, ownerCost: ownerCost, noi1: noi1, capex: capex, price: null };
-    var price = solveHotel(p, prof.vaIrr, p.value != null ? Number(p.value) : 1000);
+    var out = { H: H, rooms: rooms, roomRev: roomRev, totalRev: totalRev, gop: gop, ownerCost: ownerCost, noi1: noi1, capex: capex, price: null };
+    var target = (H.vaIrr > 0) ? H.vaIrr : prof.vaIrr;
+    var price = solveHotel(p, target, p.value != null ? Number(p.value) : 1000, H);
     if (price == null) return out;
-    var rr = hotelCalcAt(p, price);
+    var rr = hotelCalcAt(p, price, H);
     out.price = price;
+    out.calc = rr;
     out.entryCap = price > 0 ? noi1 / price * 100 : null;
     out.levIrr = rr && isFinite(rr.levIrr) ? rr.levIrr * 100 : null;
     out.exitValue = rr && isFinite(rr.exitValue) ? rr.exitValue : null;
@@ -929,6 +1048,169 @@
     return out;
   }
 
+  /* ─────────────── 호텔 컨버전 계산 과정 표 · 가정 수정 패널 (2026-12-24) ─────────────── */
+  function exhG(l, v, s) {
+    return '<div class="exhgc"><span>' + l + '</span><b>' + v + '</b>' + (s ? '<i>' + s + '</i>' : '') + '</div>';
+  }
+  function exhRow(step, f, v) {
+    return '<tr><th>' + step + '</th><td>' + f + '</td><td class="num"><b>' + v + '</b></td></tr>';
+  }
+  function hotelStepsHTML(p, o) {
+    var H = o.H, rr = o.calc, rows = (rr && rr.rows) || [];
+    var d = hotelDefaults();
+    var area = Number(p.area) || 0;
+    var rooms = o.rooms;
+    var N = rows.length || H.hold;
+    var lastRow = rows.length ? rows[rows.length - 1] : null;
+    var noiMargin = H.gopMargin - H.ownerCost;
+    var opexPct = 100 - H.gopMargin;
+    function mod(k) { return (Math.abs(Number(H[k]) - Number(d[k])) > 1e-9) ? ' <span class="exhmod">보정</span>' : ''; }
+    var adjN = isAdminMode() ? hadjCount(p.id) : 0;
+    var h = '';
+    h += '<div class="exhhead"><b>🏨 호텔 컨버전 계산 과정 <span class="exhsub">4성급 ADR 모델 · 초기 가정(이니셜) → 결과 · 자본조달(금리) 포함</span></b>' +
+      (adjN ? '<span class="exhbadge">보정 ' + adjN + '개</span>' : '<span class="exhbadge def">기본값</span>') +
+      (isAdminMode() ? '<button type="button" class="exhbtn exhtog" data-hadj-toggle="' + esc(p.id) + '" aria-expanded="' + (EXH_OPEN[p.id] ? 'true' : 'false') + '">✏️ 가정 수정</button>' : '') +
+      '</div>';
+    h += '<div class="exhsum">' +
+      '<div class="exhsumc"><b>' + c1(o.price) + '억</b><span>⑪ 역산 매각가 (레버드 IRR ' + n1(H.vaIrr) + '% 기준)</span></div>' +
+      '<div class="exhsumc"><b>' + n2(o.perKey) + '억</b><span>⑫ 객실당 (검증 기준 ' + n1(H.benchPerKey) + '억)</span></div>' +
+      '<div class="exhsumc"><b>' + n2(o.entryCap) + '%</b><span>Entry Cap (NOI1 ÷ 매각가)</span></div>' +
+      '<div class="exhsumc"><b>' + c1(o.exitValue) + '억</b><span>⑧ Exit 매각가치 (Exit Cap ' + n2(H.exitCap) + '%)</span></div>' +
+      '<div class="exhsumc"><b>' + n1(o.levIrr) + '%</b><span>⑩ 레버드 IRR (목표 ' + n1(H.vaIrr) + '%)</span></div>' +
+      '<div class="exhsumc"><b>' + c1(rr ? rr.equity : null) + '억</b><span>에쿼티 · 선순위 ' + c1(rr ? rr.senior : null) + '억 (LTV ' + n1(H.ltv) + '% · 금리 ' + n1(H.rate) + '%)</span></div>' +
+      '</div>';
+    /* ⓪ 초기 가정 */
+    h += '<div class="exhsec-t">⓪ 초기 가정 (이니셜)</div><div class="exhgrid">';
+    h += exhG('연면적', comma(area) + '평', 'props.area');
+    h += exhG('객실 1실당 연면적', n1(H.roomPy) + '평' + mod('roomPy'), '객실 수 = 연면적 ÷ ' + n1(H.roomPy) + '평');
+    h += exhG('ADR (객실 평균단가)', comma(H.adr) + '원' + mod('adr'), '객실 1실·1박 평균');
+    h += exhG('OCC (객실가동률)', n1(H.occ) + '%' + mod('occ'), '연 365일');
+    h += exhG('객실 매출 비중', n1(H.roomShare) + '%' + mod('roomShare'), '식음·기타 ' + n1(100 - H.roomShare) + '%');
+    h += exhG('GOP 마진', n1(H.gopMargin) + '%' + mod('gopMargin'), 'OPEX ' + n1(opexPct) + '%');
+    h += exhG('건물주 부담', n1(H.ownerCost) + '%' + mod('ownerCost'), '재산세·보험·FF&E 예비비·AM수수료');
+    h += exhG('NOI 마진', n1(noiMargin) + '%', 'GOP − 건물주 부담');
+    h += exhG('NOI 성장률', n1(H.growth) + '%/년' + mod('growth'), '매출·OPEX 동일 성장');
+    h += exhG('보유기간', H.hold + '년' + mod('hold'), '매각 시점');
+    h += exhG('Exit Cap', n2(H.exitCap) + '%' + mod('exitCap'), 'Exit NOI ÷ Exit Cap');
+    h += exhG('CapEx (초기 1회)', comma(H.capPerPy) + '만원/평' + mod('capPerPy'), '연면적 × 단가 · FF&E 포함');
+    h += exhG('취득 부대비용', n1(H.acqPct) + '%' + mod('acqPct'), '매각가 × ' + n1(H.acqPct) + '%');
+    h += exhG('매각 부대비용', n1(H.exitCost) + '%' + mod('exitCost'), 'Exit 매각가치 × ' + n1(H.exitCost) + '%');
+    h += exhG('선순위 LTV', n1(H.ltv) + '%' + mod('ltv'), '총투자비 × ' + n1(H.ltv) + '%');
+    h += exhG('금리', n1(H.rate) + '%' + mod('rate'), '선순위 차입금 × ' + n1(H.rate) + '%');
+    h += exhG('목표 레버드 IRR', n1(H.vaIrr) + '%' + mod('vaIrr'), '역산 매각가를 맞추는 기준');
+    h += exhG('검증 기준 객실당', n1(H.benchPerKey) + '억' + mod('benchPerKey'), '시장 참고 ' + n1(H.benchPerKeyMkt) + '억' + mod('benchPerKeyMkt'));
+    h += '</div>';
+    /* ①~⑨ 운영 · 매각 */
+    h += '<div class="scorewrap"><table class="anat exhct"><thead><tr><th>단계</th><th>계산 · 수식</th><th class="num">값</th></tr></thead><tbody>';
+    h += exhRow('① 객실 수', 'round(연면적 ' + comma(area) + '평 ÷ 객실 1실당 ' + n1(H.roomPy) + '평)', comma(rooms) + '실');
+    h += exhRow('② 객실 매출(연)', comma(rooms) + '실 × ADR ' + comma(H.adr) + '원 × OCC ' + n1(H.occ) + '% × 365일 ÷ 1억', c1(o.roomRev) + '억');
+    h += exhRow('③ 총매출', '객실 매출 ' + c1(o.roomRev) + '억 ÷ 객실 비중 ' + n1(H.roomShare) + '%', c1(o.totalRev) + '억');
+    h += exhRow('④ OPEX', '총매출 ' + c1(o.totalRev) + '억 × (100 − GOP ' + n1(H.gopMargin) + ')%', c1(o.totalRev * opexPct / 100) + '억');
+    h += exhRow('④ GOP', '총매출 ' + c1(o.totalRev) + '억 − OPEX ' + c1(o.totalRev * opexPct / 100) + '억 (= 총매출 × ' + n1(H.gopMargin) + '%)', c1(o.gop) + '억');
+    h += exhRow('⑤ 건물주 부담', '총매출 ' + c1(o.totalRev) + '억 × ' + n1(H.ownerCost) + '%', c1(o.ownerCost) + '억');
+    h += exhRow('⑥ NOI 1년차', 'GOP ' + c1(o.gop) + '억 − 건물주 부담 ' + c1(o.ownerCost) + '억 (= 총매출 × ' + n1(noiMargin) + '%)', c1(rr ? rr.noi1 : o.noi1) + '억');
+    h += exhRow('⑦ 성장 → Exit NOI', 'NOI_y = NOI_1 × (1 + ' + n1(H.growth) + '%)^(y−1) → ' + N + '년차 NOI ' + c1(lastRow ? lastRow.noi : null) + '억 × (1 + ' + n1(H.growth) + '%)', 'Exit NOI ' + c1(rr ? rr.exitNoi : null) + '억');
+    h += exhRow('⑧ Exit 매각가치', 'Exit NOI ' + c1(rr ? rr.exitNoi : null) + '억 ÷ Exit Cap ' + n2(H.exitCap) + '% → 매각 부대비용 ' + n1(H.exitCost) + '% 차감', c1(rr ? rr.exitValue : null) + '억 (순대금 ' + c1(rr ? rr.netSale : null) + '억)');
+    h += exhRow('⑨ CapEx (초기 1회)', '연면적 ' + comma(area) + '평 × ' + comma(H.capPerPy) + '만원/평 ÷ 10,000', c1(rr ? rr.capex0 : o.capex) + '억');
+    if (rr) {
+      var interest = rows.length ? rows[0].interest : null;
+      var eqRecover = rr.netSale - rr.debtEnd - (rr.deposit || 0);
+      h += '<tr class="exhsec"><th colspan="3">⑩ 자본조달 · 금리 — 취득가(역산 매각가)에서 출발해 레버드 IRR을 계산</th></tr>';
+      h += exhRow('⑩-1 취득가 (역산 매각가)', '호텔 컨버전 역산 매각가(아래 ⑪에서 레버드 IRR ' + n1(H.vaIrr) + '%로 이분법 산출)', c1(rr.price) + '억');
+      h += exhRow('⑩-2 취득 부대비용', '취득가 ' + c1(rr.price) + '억 × ' + n1(H.acqPct) + '%', c1(rr.acq) + '억');
+      h += exhRow('⑩-3 총투자비', '취득가 ' + c1(rr.price) + ' + 취득 부대비용 ' + c1(rr.acq) + ' + CapEx ' + c1(rr.capex0), c1(rr.total) + '억');
+      h += exhRow('⑩-4 선순위 차입금', '총투자비 ' + c1(rr.total) + '억 × LTV ' + n1(H.ltv) + '%', c1(rr.senior) + '억');
+      h += exhRow('⑩-5 자기자본(에쿼티)', '총투자비 ' + c1(rr.total) + '억 − 선순위 차입금 ' + c1(rr.senior) + '억', c1(rr.equity) + '억');
+      h += exhRow('⑩-6 연 이자 (금리 ' + n1(H.rate) + '%)', '선순위 차입금 ' + c1(rr.senior) + '억 × ' + n1(H.rate) + '% → 매년 동일', c1(interest) + '억/년' + (isFinite(rr.dscrMin) ? ' · 최저 DSCR ' + n2(rr.dscrMin) + 'x' : ''));
+      var cfh = '<table class="anat exhcf"><thead><tr><th>⑩-7 연도별 현금흐름</th><th class="num">NOI</th><th class="num">이자 (' + n1(H.rate) + '%)</th><th class="num">NCF (NOI − 이자)</th><th class="num">누적 NCF</th><th class="num">DSCR</th><th class="num">CoC</th></tr></thead><tbody>';
+      rows.forEach(function (x, i) {
+        cfh += '<tr' + (i === rows.length - 1 ? ' class="last"' : '') + '><td>' + x.y + '년차' + (i === rows.length - 1 ? ' · 매각' : '') + '</td><td class="num">' + c1(x.noi) + '</td><td class="num">' + c1(x.interest) + '</td><td class="num">' + c1(x.ncf) + '</td><td class="num">' + c1(x.cum) + '</td><td class="num">' + (isFinite(x.dscr) ? n2(x.dscr) + 'x' : '—') + '</td><td class="num">' + (isFinite(x.coc) ? n1(x.coc * 100) + '%' : '—') + '</td></tr>';
+      });
+      cfh += '</tbody><tfoot><tr><td colspan="7">Exit — 매각 순대금 ' + c1(rr.netSale) + '억 − 선순위 상환 ' + c1(rr.debtEnd) + '억 = 에쿼티 회수 <b>' + c1(eqRecover) + '억</b> · 에쿼티 현금흐름: 0년차 −' + c1(rr.equity) + '억 → 1~' + N + '년차 NCF → ' + N + '년차 매각 회수 → 레버드 IRR <b>' + n2(rr.levIrr * 100) + '%</b>' + (isFinite(rr.unlevIrr) ? ' (언레버드 ' + n2(rr.unlevIrr * 100) + '%)' : '') + '</td></tr></tfoot></table>';
+      h += '<tr class="exhcfrow"><td colspan="3">' + cfh + '</td></tr>';
+      h += exhRow('⑩-8 레버드 IRR', '에쿼티 −' + c1(rr.equity) + '억 → 연 NCF + 매각 회수 ' + c1(eqRecover) + '억의 IRR', n2(rr.levIrr * 100) + '% (= 목표 ' + n1(H.vaIrr) + '%)' + (isFinite(rr.unlevIrr) ? ' · 언레버드 ' + n2(rr.unlevIrr * 100) + '%' : ''));
+    }
+    /* ⑪~⑫ 결과 */
+    var gap = (o.perKey != null && H.benchPerKey > 0) ? (o.perKey / H.benchPerKey - 1) * 100 : null;
+    var gapM = (o.perKey != null && H.benchPerKeyMkt > 0) ? (o.perKey / H.benchPerKeyMkt - 1) * 100 : null;
+    h += '<tr class="exhsec"><th colspan="3">⑪ ~ ⑫ 역산 결과</th></tr>';
+    h += exhRow('⑪ 역산 매각가', '레버드 IRR ' + n1(H.vaIrr) + '%가 되는 최대 매수 가능 가격(이분법 · 가격↑ → 에쿼티↑ → IRR↓)', c1(o.price) + '억');
+    h += exhRow('⑫ 객실당 금액', c1(o.price) + '억 ÷ ' + comma(rooms) + '실 → 검증 기준 ' + n1(H.benchPerKey) + '억 대비 ' + (gap == null ? '—' : (gap > 0 ? '+' : '−') + n1(Math.abs(gap)) + '%') + ' · 시장 참고 ' + n1(H.benchPerKeyMkt) + '억 대비 ' + (gapM == null ? '—' : (gapM > 0 ? '+' : '−') + n1(Math.abs(gapM)) + '%'), n2(o.perKey) + '억');
+    h += exhRow('⑫ 평당 금액', c1(o.price) + '억 × 10,000 ÷ ' + comma(area) + '평', comma(Math.round(o.perPy)) + '만원/평');
+    h += exhRow('⑫ Entry Cap', 'NOI 1년차 ' + c1(o.noi1) + '억 ÷ 역산 매각가 ' + c1(o.price) + '억', n2(o.entryCap) + '%');
+    h += exhRow('⑫ Exit 객실당', 'Exit 매각가치 ' + c1(o.exitValue) + '억 ÷ ' + comma(rooms) + '실', n2(o.exitPerKey) + '억');
+    h += '</tbody></table></div>';
+    h += '<p class="exhfoot">모든 숫자는 위 가정(기본값 HOTEL_M 또는 보정값)과 NAI_VAL_CORE.calc 반환값에서 그대로 계산합니다 · 결과를 거꾸로 맞추지 않습니다.' + (adjN ? ' 현재 <b>보정 ' + adjN + '개</b> 적용 중 — ↺ 기본값으로 되돌릴 수 있습니다.' : '') + '</p>';
+    return h;
+  }
+  function hotelEditHTML(p, H) {
+    var d = hotelDefaults();
+    var h = '<div class="exhedit" id="exhedit-' + esc(p.id) + '"' + (EXH_OPEN[p.id] ? '' : ' hidden') + '>';
+    h += '<div class="exhedit-t">✏️ 가정 수정 — 숫자를 바꾸면 이 물건의 호텔 컨버전 계산(역산 매각가·객실당·Entry Cap·Exit 매각가치·레버드 IRR)이 바로 다시 계산됩니다. 보정값은 이 브라우저에 물건별로 저장(jkcm:hoteladj:v1:' + esc(p.id) + ')되고 호텔 컨버전 산정에만 씁니다.</div>';
+    HADJ_FIELDS.forEach(function (grp) {
+      h += '<div class="exhfg"><h5>' + esc(grp.g) + '</h5><div class="exhgrid2">';
+      grp.items.forEach(function (f) {
+        var v = H[f.k];
+        var isMod = Math.abs(Number(v) - Number(d[f.k])) > 1e-9;
+        h += '<label class="exhf' + (isMod ? ' mod' : '') + '"><span>' + esc(f.l) + ' <em>보정</em></span>' +
+          '<b><input type="number" inputmode="decimal" data-hadj="' + esc(p.id) + '|' + esc(f.k) + '" value="' + esc(v) + '" step="' + f.step + '" min="' + f.min + '" max="' + f.max + '"> ' + esc(f.u) + '</b></label>';
+      });
+      h += '</div></div>';
+    });
+    h += '<div class="exhbtns"><button type="button" class="exhbtn exhreset" data-hadj-reset="' + esc(p.id) + '">↺ 기본값으로</button>' +
+      '<span class="exhnote">기본값 = 4성급 ADR 모델 기준값(HOTEL_M) · 목표 레버드 IRR ' + n1(hotelDefaults().vaIrr) + '% · 되돌리면 저장된 보정값을 지웁니다.</span></div>';
+    h += '</div>';
+    return h;
+  }
+  function hotelDetailHTML(p) {
+    if (!isAdminMode()) return '';
+    var r = evalOf(p);
+    var o = r && r.va && r.va.hotel;
+    if (!o || o.price == null || !o.calc || !o.H) return '';
+    return '<div class="excfbox exhbox" id="exhotel-' + esc(p.id) + '">' +
+      '<div class="exhbody" id="exhbody-' + esc(p.id) + '">' + hotelStepsHTML(p, o) + '</div>' +
+      hotelEditHTML(p, o.H) + '</div>';
+  }
+  function hotelSwapOuter(el, html) {
+    if (!el) return;
+    var tmp = document.createElement('div');
+    tmp.innerHTML = html;
+    var nw = tmp.firstElementChild || tmp.firstChild;
+    if (nw && nw.outerHTML) el.outerHTML = nw.outerHTML;
+  }
+  function refreshHotelRows(p, r, adm) {
+    var id = p.id, o = r.va.hotel;
+    var hr = document.querySelector('tr[data-exhrow="' + id + '"]');
+    if (hr && o) hotelSwapOuter(hr, vaRowHTML(o, adm));
+    var kp = document.getElementById('exkpi-' + id);
+    if (kp) hotelSwapOuter(kp, exitKpisHTML(r, profile(), adm));
+    var tr = document.querySelector('tr[data-exrow="' + id + '"]');
+    if (tr) {
+      var tmp = document.createElement('div');
+      tmp.innerHTML = '<table><tbody>' + rowHTML(r, rankOf(id) || '', adm) + '</tbody></table>';
+      var ntr = tmp.querySelector('tr');
+      if (ntr && ntr.outerHTML) tr.outerHTML = ntr.outerHTML;
+    }
+  }
+  function refreshHotelAsset(id, full) {
+    var p = propById(id);
+    if (!p) return;
+    delete MEMO[id];
+    RANK = null;
+    var r = evalOf(p);
+    var o = r.va.hotel;
+    var adm = isAdminMode();
+    if (full) {
+      var box = document.getElementById('exhotel-' + id);
+      var ed = document.getElementById('exhedit-' + id);
+      if (ed && !ed.hidden) EXH_OPEN[id] = true;
+      if (box && o && o.price != null) hotelSwapOuter(box, hotelDetailHTML(p));
+    } else {
+      var hb = document.getElementById('exhbody-' + id);
+      if (hb && o && o.price != null) hb.innerHTML = hotelStepsHTML(p, o);
+    }
+    refreshHotelRows(p, r, adm);
+  }
   function vaExp(p, prof) {
     var o = { k: 'exp', label: '증축', status: '', price: null, reason: '', note: '' };
     if (p.sec === '골프' || p.sec === '데이터센터' || p.sec === '호텔') { o.status = 'no'; o.reason = '검토 제외 — ' + p.sec + ' 증축 모델 없음'; return o; }
@@ -976,12 +1258,15 @@
     /* 2026-12-24 ADR 모델 — 호텔은 임대료 기반이 아니므로 오피스 시장 임대료·Cap 은 필요 없고 연면적만 있으면 산출합니다. */
     if (!(Number(p.area) > 0)) { o.status = 'na'; o.reason = '검토 불가 — 면적 미기재'; return o; }
     var res = hotelModel(p, prof);
+    var H = res.H;
+    o.H = H; o.calc = res.calc || null; o.perPy = res.perPy != null ? res.perPy : null;
     o.rooms = res.rooms; o.roomRev = res.roomRev; o.totalRev = res.totalRev; o.gop = res.gop; o.ownerCost = res.ownerCost; o.noi1 = res.noi1; o.capex = res.capex;
     o.note = '호텔 허용 ' + n1(allowed) + '%' + (it && it.hotelMax ? '(한시 ' + n1(it.hotelMax) + '%)' : '') +
-      ' · 4성급 ADR ' + comma(HOTEL_M.adr) + '원 · OCC ' + n1(HOTEL_M.occ) + '% · 약 ' + comma(res.rooms) + '실(객실 1실당 ' + HOTEL_M.roomPy + '평 · 포포인츠 남산 실측 기준) · ' +
-      '객실매출 ' + c1(res.roomRev) + '억 → 총매출 ' + c1(res.totalRev) + '억(객실 비중 ' + HOTEL_M.roomShare + '%) · GOP ' + c1(res.gop) + '억(' + n1(HOTEL_M.gopMargin) + '%) − 건물주 부담 ' + c1(res.ownerCost) + '억(' + n1(HOTEL_M.ownerCost) + '%) = NOI ' + c1(res.noi1) + '억(NOI 마진 ' + n1(hotelNoiMargin()) + '%) · ' +
-      'CapEx ' + comma(res.capex) + '억(' + comma(HOTEL_M.capPerPy) + '만원/평·FF&E 포함) · Exit Cap ' + n2(HOTEL_M.exitCap) + '% · 성장 ' + n1(HOTEL_M.growth) + '% · ' + HOTEL_M.hold + '년';
-    if (res.price == null) { o.status = 'na'; o.reason = '산출 불가 — ' + prof.vaIrr.toFixed(1) + '% IRR 조건 성립 안 함'; return o; }
+      ' · 4성급 ADR ' + comma(H.adr) + '원 · OCC ' + n1(H.occ) + '% · 약 ' + comma(res.rooms) + '실(객실 1실당 ' + H.roomPy + '평 · 포포인츠 남산 실측 기준) · ' +
+      '객실매출 ' + c1(res.roomRev) + '억 → 총매출 ' + c1(res.totalRev) + '억(객실 비중 ' + H.roomShare + '%) · GOP ' + c1(res.gop) + '억(' + n1(H.gopMargin) + '%) − 건물주 부담 ' + c1(res.ownerCost) + '억(' + n1(H.ownerCost) + '%) = NOI ' + c1(res.noi1) + '억(NOI 마진 ' + n1(H.gopMargin - H.ownerCost) + '%) · ' +
+      'CapEx ' + comma(res.capex) + '억(' + comma(H.capPerPy) + '만원/평·FF&E 포함) · Exit Cap ' + n2(H.exitCap) + '% · 성장 ' + n1(H.growth) + '% · ' + H.hold + '년' +
+      ' · LTV ' + n1(H.ltv) + '% · 금리 ' + n1(H.rate) + '%';
+    if (res.price == null) { o.status = 'na'; o.reason = '산출 불가 — ' + H.vaIrr.toFixed(1) + '% IRR 조건 성립 안 함'; return o; }
     o.status = 'ok'; o.price = res.price; o.capex = res.capex;
     o.entryCap = res.entryCap; o.exitValue = res.exitValue; o.perKey = res.perKey; o.exitPerKey = res.exitPerKey; o.levIrr = res.levIrr;
     o.note += ' · 역산 매각가 ' + c1(res.price) + '억(Entry Cap ' + n2(res.entryCap) + '%) · 객실당 ' + c1(res.perKey) + '억 · Exit 매각가치 ' + c1(res.exitValue) + '억(객실당 ' + c1(res.exitPerKey) + '억)';
@@ -1091,15 +1376,42 @@
     });
     return arr;
   }
+  /* 2026-12-24 지시 — 역산 매각가 표에 섹터 탭(전체·오피스·물류·호텔·데이터센터·골프).
+     탭을 누르면 그 섹터 물건만 남기고 순위를 그 섹터 안에서 1…N으로 다시 매깁니다.
+     상태는 모듈 변수(EXIT_SEC)로 들고 있어 화면을 다시 그려도 유지됩니다(다른 필터와 함께 동작). */
+  var EXIT_SECS = ['전체', '오피스', '물류', '호텔', '데이터센터', '골프'];
+  var EXIT_SEC = '전체';
+  var EXIT_HIDEGRAY = false;
+  function exitSectorList(pool) {
+    var all = pool || propsAll();
+    var seen = {}, list = EXIT_SECS.slice();
+    EXIT_SECS.forEach(function (s) { seen[s] = 1; });
+    all.forEach(function (p) { var s = String(p.sec || ''); if (s && !seen[s]) { seen[s] = 1; list.push(s); } });
+    return list;
+  }
+  function exitSectorCounts(pool) {
+    var all = pool || propsAll(), cnt = { '전체': all.length };
+    all.forEach(function (p) { var s = String(p.sec || ''); if (s) cnt[s] = (cnt[s] || 0) + 1; });
+    return cnt;
+  }
+  function exitSectorTabsHTML(pool) {
+    var list = exitSectorList(pool), cnt = exitSectorCounts(pool);
+    return '<div class="sectabs exitsecs" role="tablist" aria-label="역산 매각가 섹터">' +
+      list.map(function (s) {
+        return '<button type="button" class="sectab' + (EXIT_SEC === s ? ' on' : '') + '" role="tab" aria-selected="' + (EXIT_SEC === s ? 'true' : 'false') + '" data-exit-sector="' + esc(s) + '">' + esc(s) + ' <span class="n">' + (cnt[s] || 0) + '</span></button>';
+      }).join('') + '</div>';
+  }
   var RANK = null;
   function rankMap() {
     if (RANK) return RANK;
     RANK = {};
     var arr = allRows();
+    if (EXIT_SEC !== '전체') arr = arr.filter(function (r) { return String(r.p.sec) === EXIT_SEC; });
     arr.forEach(function (r, i) { RANK[r.id] = { rank: i + 1, total: arr.length }; });
     return RANK;
   }
   function rankOf(id) { var m = rankMap(); return m[id] ? m[id].rank : null; }
+  function rankTotalOf(id) { var m = rankMap(); return m[id] ? m[id].total : null; }
 
   /* ─────────────── 요약 ─────────────── */
   function summaryOf(arr) {
@@ -1254,13 +1566,14 @@
   function hotelRoomTxt(price, p) {
     var n = roomsOf(p);
     if (!n) return '';
+    var H = hotelParamsOf(p && p.id);
     var per = price != null ? Math.round(price / n * 10) / 10 : null;
     var b = '';
     if (per != null) {
-      var gap = Math.round((per / HOTEL_M.benchPerKey - 1) * 1000) / 10;
-      b = ' · 객실당 ' + c1(per) + '억원(기준 ' + n1(HOTEL_M.benchPerKey) + '억 대비 ' + (gap > 0 ? '+' : '−') + n1(Math.abs(gap)) + '%)';
+      var gap = Math.round((per / H.benchPerKey - 1) * 1000) / 10;
+      b = ' · 객실당 ' + c1(per) + '억원(기준 ' + n1(H.benchPerKey) + '억 대비 ' + (gap > 0 ? '+' : '−') + n1(Math.abs(gap)) + '%)';
     }
-    return '약 ' + comma(n) + '실(객실 1실당 연면적 ' + HOTEL_M.roomPy + '평 · 포포인츠 남산 실측 기준)' + b;
+    return '약 ' + comma(n) + '실(객실 1실당 연면적 ' + H.roomPy + '평 · 포포인츠 남산 실측 기준)' + b;
   }
   function areaTxtOf(p) {
     if (p.area != null && Number(p.area) > 0) return '연면적 ' + comma(Number(p.area)) + '평';
@@ -1305,7 +1618,7 @@
       '<div class="exassumeb">' +
       '<p class="ananote"><b>Core/Core+</b> — 사내 요구수익률 프로필(VA_PROFILE · 코어 앤 코어플러스): 레버드 IRR ' + n1(prof.coreIrr) + '% · 평균 CoC ' + n1(prof.coreCoc) + '%. ' +
       '입력: 시장 임대료·공실·Exit Cap은 잣대 v2와 같음(오피스 RSquare 2026 Q3 권역×규모 명목임대료·공실 · BBD Cap 대용치 4.2% / 물류 CM DA1 2026 2Q · 3Q Cap), ' +
-      '임대면적 = props.area(연면적) × 100%(계약면적≈연면적 — 종로플레이스 13,835평 확인, 70% 환산은 참고 토글), 임대면적 100% · 관리비 별도 수령 가정(순 OPEX 오피스 5%·물류 10% — 실측 보정, 잣대 v2 가정 상수 참조), 임대료 상승 2%/년, 보유 3년, 매각 부대비용 0.5%, 취득 부대비용 6.4%(오피스)/4.6%(물류), ' +
+      '임대면적 = props.area(연면적) × 100%(계약면적≈연면적 — 종로플레이스 13,835평 확인, 70% 환산은 참고 토글), 임대면적 100% · 관리비 별도 수령 가정(순 OPEX 오피스 5%·물류 10% — 실측 보정, 잣대 v2 가정 상수 참조), 임대료 상승 2%/년, 보유 5년, 매각 부대비용 0.5%, 취득 부대비용 6.4%(오피스)/4.6%(물류), ' +
       'LTV·금리 = LTV 60% · 금리 5.7% 일괄 가정(전 물건 · 자본구조 기록 승계 안 함 — 기록 금리·LTV는 자본구조 카드의 기록으로만 남김). IRR 기준(레버드 IRR ' + n1(prof.coreIrr) + '%)과 CoC 기준(평균 CoC ' + n1(prof.coreCoc) + '%)을 각각 역산해 <b>작은 값(보수적)</b>을 씁니다.</p>' +
       '<p class="ananote"><b>Value-Add</b> — 밸류애드 IRR ' + n1(prof.vaIrr) + '% · 전략 가정은 valuation.js 밸류애드 전략(VA_STRAT) 기본값 그대로: ' +
       '① 증축 = 임대료 +12% · 공실 −1%p · CapEx 700만원/평 · Exit Cap −0.2%p · 성장 2.3% ' +
@@ -1438,7 +1751,7 @@
       '<div class="scorewrap"><table class="anat excft"><thead><tr><th>비교 항목</th><th>우리 산정 (렌트롤 실적 기준)</th><th>케펠 CF 모델 (외부 가정)</th></tr></thead><tbody>' +
       '<tr><th>임대료 · 공실</th><td>렌트롤 Effective ' + comma(mk && mk.rentWon ? mk.rentWon : 102975) + '원/평·월(임대면적 기준) · 현행 공실 ' + n2(mk ? mk.vacPct : 10.85) + '%(' + esc((mk && mk.vacBasis) || '4층 1개 층') + ')</td><td>오피스 신규 164,440원/평·월 · 관리비 58,350원/평 · 입주율 80.45%(공실 2,351.31평) · 연 3% 상승</td></tr>' +
       '<tr><th>매입가</th><td>매도인 매입원본 ' + comma(r0.basisTotal != null ? r0.basisTotal : 2375) + '억(2022.4Q 2,232억 + 부대 6.4% 가정)</td><td>' + comma(A.buy) + '억(+부대 ' + n1(A.acq) + ' = ' + comma(A.total) + '억) / ' + comma(Bc.buy) + '억(+부대 ' + n1(Bc.acq) + ' = ' + comma(Bc.total) + '억)</td></tr>' +
-      '<tr><th>보유 · Exit</th><td>보유 3년 · Exit Cap CBD 26.3Q 4.2% · 매각비용 0.5%</td><td>보유 5년(2026-12-31→2031-11-30) · Exit Cap 4.20%(보증금 제외)</td></tr>' +
+      '<tr><th>보유 · Exit</th><td>보유 5년 · Exit Cap CBD 26.3Q 4.2% · 매각비용 0.5%</td><td>보유 5년(2026-12-31→2031-11-30) · Exit Cap 4.20%(보증금 제외)</td></tr>' +
       '<tr><th>요구수익률 · 결과</th><td>Core/Core+ IRR 7.0% · CoC 5.5% 보수적 역산 → <b>' + (r0.core.price != null ? comma(r0.core.price) : '2,321') + '억</b>(호텔 컨버전 ' + (r0.va && r0.va.hotel && r0.va.hotel.price != null ? comma(r0.va.hotel.price) + '억' : '—') + '은 조건부·참고)</td><td>1종 IRR 10.93% / 3종 15.75% / 합계 14.03%(3,500) · Project IRR 8.74% → 매각가치 5,381.2억</td></tr>' +
       '</tbody></table></div>' +
       '<p class="ananote">공통 연결고리 — CF 모델의 Exit Cap 4.20%(보증금 제외)는 우리 CBD 26.3Q Exit Cap 4.2%와 같은 값입니다. CF의 매각가치 5,381.2억은 매입가(4,210.5억/4,000억)·임대료(164,440원)·TI 0 가정에서 나온 값이므로 우리 역산 매각가와 직접 비교하지 말고 가정 차이와 함께 읽으십시오.</p></div>';
