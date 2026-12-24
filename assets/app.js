@@ -2045,7 +2045,18 @@
       return '<li>' + esc(t) + '</li>';
     }).join('') + '</ul>' +
       '<p class="kv-note">출처 통합 물건 DB si 레코드(보유·임차 기술) · 기준 ' + esc((XM.asOf || '2026-12-15')) + '. 자산명·권역·면적은 건별 자산 DB와 대조되면 물건 상세에서 확인합니다.</p>';
-    h += '</div></div><div class="dcol">';
+    h += '</div>';
+    if (c.succ) {
+      var sc = c.succ;
+      h += '<div class="dsec"><h3>승계 국면 <span class="sub2">2·3세 경영권 승계</span></h3><dl class="kv">' +
+        '<dt>승계 주체</dt><dd>' + esc(sc.who || '확인 필요') + '</dd>' +
+        '<dt>시점·사건</dt><dd>' + esc(sc.when || '확인 필요') + '</dd>' +
+        '<dt>지분</dt><dd>' + esc(sc.stake || '확인 필요') + '</dd>' +
+        '<dt>국면</dt><dd>' + esc(sc.stage || '확인 필요') + '</dd>' +
+        '<dt>부동산·딜 관점</dt><dd>' + esc(sc.issue || '확인 필요') + '</dd></dl>' +
+        '<p class="kv-note">출처: ' + esc(sc.src || '확인 필요') + ' · 확인되지 않은 값은 <b>확인 필요</b>로 표시했습니다.</p></div>';
+    }
+    h += '</div><div class="dcol">';
 
     h += '<div class="dsec"><h3>③ 매수·매각·임차 움직임</h3>';
     if (c.note) h += '<p class="kv-val">' + esc(c.note) + '</p>';
