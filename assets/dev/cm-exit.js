@@ -1039,14 +1039,22 @@
       if (!adm) return '<td class="num exprice"><b>' + comma(c.price) + '억</b><span class="scoremut">호텔 entry cap 기준</span></td>';
       return '<td class="num exprice"><b>' + comma(c.price) + '억</b><span class="scoremut">호텔 entry cap ' + n2(c.entryCap) + '% → ' + n1(profile().coreIrr) + '% 기준</span><span class="scoremut">' + esc(c.src || '') + '</span></td>';
     }
-    if (!adm) return '<td class="num exprice"><b>' + comma(c.price) + '억</b><span class="scoremut">역산 매각가</span></td>';
+    if (!adm) return '<td class="num exprice"><b>' + comma(c.price) + '억</b><span class="scoremut">역산 매각가</span>' + (perPyTxt(c.price, r.p) ? '<span class="scoremut">' + perPyTxt(c.price, r.p) + '</span>' : '') + '</td>';
     var sub = 'IRR ' + n1(profile().coreIrr) + '% 기준 ' + comma(c.irr) + '억 · CoC ' + n1(profile().coreCoc) + '% 기준 ' + comma(c.coc) + '억';
-    return '<td class="num exprice"><b>' + comma(c.price) + '억</b><span class="scoremut">' + esc(sub) + '</span>' +
+    return '<td class="num exprice"><b>' + comma(c.price) + '억</b>' + (perPyTxt(c.price, r.p) ? '<span class="scoremut">' + perPyTxt(c.price, r.p) + '</span>' : '') + '<span class="scoremut">' + esc(sub) + '</span>' +
       '<span class="scoremut">보수적 = ' + (c.which === 'coc' ? 'CoC' : 'IRR') + ' 기준</span></td>';
   }
   function vaShort(o) {
     if (!o) return '—';
-    if (o.price != null) return o.label + ' ' + comma(o.price) + '억' + (o.cond ? '(조건부·참고)' : '');
+    if (o.price != null) {
+      var pp = o.id ? propById(o.id) : null;
+      if (o.k === 'hotel' || /호텔/.test(o.label)) {
+        var n = pp ? roomsOf(pp) : null;
+        return o.label + ' ' + comma(o.price) + '억' + (o.cond ? '(조건부·참고)' : '') +
+          (n ? ' — 약 ' + comma(n) + '실 · 객실당 ' + comma(Math.round(o.price / n * 10) / 10) + '억' : '');
+      }
+      return o.label + ' ' + comma(o.price) + '억' + (o.cond ? '(조건부·참고)' : '') + (pp && perPyTxt(o.price, pp) ? ' · ' + perPyTxt(o.price, pp) : '');
+    }
     return o.label + ' ' + statusWord(o.status);
   }
   function condBestOf(r) {
@@ -1067,11 +1075,11 @@
     var vzb = vzBadgeHTML(vzOf(r.id), true, r.id);
     if (!adm) {
       if (best == null) return '<td class="num"><span class="exmut">—</span>' + (cb ? '<span class="scoremut excondtxt">조건부·참고 ' + esc(cb.label) + ' ' + comma(cb.price) + '억</span>' : '') + vzb + '</td>';
-      return '<td class="num exprice"><b>' + comma(best) + '억</b><span class="scoremut">' + esc(r.va[bk].label) + '</span>' + (cb ? '<span class="scoremut excondtxt">조건부·참고 ' + esc(cb.label) + ' ' + comma(cb.price) + '억</span>' : '') + vzb + '</td>';
+      return '<td class="num exprice"><b>' + comma(best) + '억</b>' + (bk === 'hotel' ? (hotelRoomTxt(best, r.p) ? '<span class="scoremut">' + esc(hotelRoomTxt(best, r.p)) + '</span>' : '') : (perPyTxt(best, r.p) ? '<span class="scoremut">' + perPyTxt(best, r.p) + '</span>' : '')) + '<span class="scoremut">' + esc(r.va[bk].label) + '</span>' + (cb ? '<span class="scoremut excondtxt">조건부·참고 ' + esc(cb.label) + ' ' + comma(cb.price) + '억</span>' : '') + vzb + '</td>';
     }
     var sub = [vaShort(r.va.exp), vaShort(r.va.hotel), vaShort(r.va.dc)].join(' · ');
     if (best == null) return '<td class="num"><span class="exmut">—</span><span class="scoremut">' + esc(sub) + '</span>' + vzb + '</td>';
-    return '<td class="num exprice"><b>' + comma(best) + '억</b><span class="scoremut">' + esc(r.va[bk].label + ' IRR ' + n1(profile().vaIrr) + '% 기준') + '</span><span class="scoremut">' + esc(sub) + '</span>' + vzb + '</td>';
+    return '<td class="num exprice"><b>' + comma(best) + '억</b>' + (bk === 'hotel' ? (hotelRoomTxt(best, r.p) ? '<span class="scoremut">' + esc(hotelRoomTxt(best, r.p)) + '</span>' : '') : (perPyTxt(best, r.p) ? '<span class="scoremut">' + perPyTxt(best, r.p) + '</span>' : '')) + '<span class="scoremut">' + esc(r.va[bk].label + ' IRR ' + n1(profile().vaIrr) + '% 기준') + '</span><span class="scoremut">' + esc(sub) + '</span>' + vzb + '</td>';
   }
   function sellerCell(r) {
     if (r.seller) {
@@ -1102,6 +1110,24 @@
       '<th>적용 전략</th><th class="num">매도인 IRR<br>(매입원본 → 매각가)</th><th>상태</th></tr></thead>';
   }
   /* 2026-12-24 지시 — 물건명 아래에 면적(평) 표시 */
+  function pyOf(p) {
+    if (p.area != null && Number(p.area) > 0) return Number(p.area);
+    var m = String(p.size || '').match(/([\d,]+(?:\.\d+)?)\s*평/);
+    return m ? Number(m[1].replace(/,/g, '')) : null;
+  }
+  /* 2026-12-24 지시 — 금액 옆 평당 금액 병기 · 호텔 컨버전은 객실 수(추정)·객실당 금액 병기 */
+  function perPyTxt(price, p) {
+    var a = pyOf(p);
+    if (!a || price == null || !isFinite(price)) return '';
+    return '평당 ' + comma(Math.round(price * 10000 / a)) + '만원';
+  }
+  var ROOM_PY = 18;   /* 객실 1실당 연면적 가정(객실 전용 + 복도·공용부) — 추정 */
+  function roomsOf(p) { var a = pyOf(p); return a ? Math.round(a / ROOM_PY) : null; }
+  function hotelRoomTxt(price, p) {
+    var n = roomsOf(p);
+    if (!n) return '';
+    return '약 ' + comma(n) + '실(객실당 ' + ROOM_PY + '평 가정)' + (price != null ? ' · 객실당 ' + comma(Math.round(price / n * 10) / 10) + '억원' : '');
+  }
   function areaTxtOf(p) {
     if (p.area != null && Number(p.area) > 0) return '연면적 ' + comma(Number(p.area)) + '평';
     var m = String(p.size || '').match(/([\d,]+(?:\.\d+)?)\s*평/);
@@ -1117,7 +1143,7 @@
       '<td class="exname"><span class="scorename">' + nm + '</span><span class="scoremut">' + esc(p.sec + ' · ' + r.owner) + '</span>' +
       (areaTxtOf(p) ? '<span class="scoremut exarea">' + esc(areaTxtOf(p)) + '</span>' : '') + '</td>' +
       buyCell(r) + coreCell(r, adm) + vaCell(r, adm) +
-      '<td class="exstrategy">' + (r.appLabel ? '<b>' + esc(r.appLabel) + '</b><span class="scoremut">' + comma(r.appPrice) + '억</span>' : '<span class="exmut">—</span>') + '</td>' +
+      '<td class="exstrategy">' + (r.appLabel ? '<b>' + esc(r.appLabel) + '</b><span class="scoremut">' + comma(r.appPrice) + '억</span>' + (perPyTxt(r.appPrice, p) ? '<span class="scoremut">' + perPyTxt(r.appPrice, p) + '</span>' : '') : '<span class="exmut">—</span>') + '</td>' +
       sellerCell(r) + statusCell(r) + '</tr>';
   }
 
@@ -1152,7 +1178,8 @@
       '② 호텔 컨버전 = 임대료 +45% · 공실 0 · CapEx 500만원/평 · Exit Cap +0.8%p · 성장 4% ' +
       '③ 데이터센터 컨버전 = 임대료 +150% · 공실 0 · CapEx 600만원/평(물류 650) · Exit Cap +0.5%p · 성장 3.5%. ' +
       '보유 5년 · CapEx = 연면적 × 단가 · 적용 조건: 증축은 허용 용적률 여유(현황 ÷ 허용)가 5%p 이상이고, 호텔 컨버전은 용도지역이 관광숙박을 허용(서울 조례 §51②1호)하며, 데이터센터 컨버전은 전력(MW) 근거가 있을 때만 산출했습니다. ' +
-      '그 밖에는 <b>비적합</b>(여유 용적률 없음·용도지역 불허·이미 해당 용도) 또는 <b>검토 불가</b>(근거 미확인)로 사유를 그대로 보입니다.</p>' +
+      '그 밖에는 <b>비적합</b>(여유 용적률 없음·용도지역 불허·이미 해당 용도) 또는 <b>검토 불가</b>(근거 미확인)로 사유를 그대로 보입니다. ' +
+      '<b>평당 금액</b> = 역산 매각가 ÷ 연면적(props.area) · <b>호텔 컨버전 객실 수</b>는 공개 객실 수가 없어 연면적 ÷ ' + ROOM_PY + '평(객실 전용 33㎡급 + 복도·공용부) 가정으로 추정했고, <b>객실당 금액</b> = 호텔 컨버전 역산 매각가 ÷ 추정 객실 수입니다.</p>' +
       '<p class="ananote"><b>지구단위계획 고시 검증(2026-12-24)</b> — 상위 오피스 20건(VA_ZONING_VERIFIED)은 물건별 지구단위계획구역·고시번호, 용도지역, 숙박시설·데이터센터 허용 여부, 건축물대장 용적률(현황)과 허용·상한 용적률을 고시·공공자료로 확인한 값입니다. ' +
       '숙박이 허용이면 전략을 유지하고, <b>조건부·미확인은 가격을 조건부·참고로만 표시하고 적용 매각가·순위에서 제외</b>하며, 불허·용적률 포화(여유 5%p 미만 포함)는 해당 전략을 <b>비적합</b>으로 바꿉니다. 20건 밖은 추정하지 않고 토지이음 조사본(JKCM_FAR) 상태 그대로 — <b>고시 확인</b>·<b>고시 미확보 · 조례 적용</b>·<b>지구단위 미해당 · 조례 적용</b>·<b>지구단위 미조회</b> — 로 구분해 표시합니다. 지구단위계획구역 해당이 없는 물건은 고시 미확인이 아니라 <b>지구단위 미해당</b>입니다.</p>' +
       '<p class="ananote"><b>호텔(섹터)</b> — 임대·OPEX 모델이 없어 entry cap 지표가 확인되는 건(나인트리 호텔 동대문 7.0% · 신라스테이 천안 6.05%)만 entry cap → Core ' + n1(prof.coreIrr) + '% 기준으로 역산했습니다. ' +
@@ -1166,7 +1193,12 @@
   /* ─────────────── HTML — 물건 상세 카드 (하단 매입원본 고정 표시) ─────────────── */
   function vaRowHTML(o, adm) {
     var cls = o.status === 'ok' ? (o.cond ? 'excond' : 'exok') : (o.status === 'no' ? 'exno' : 'exna');
-    var val = o.price != null ? ('<b>' + comma(o.price) + '억</b>' + (o.cond ? ' <span class="excondtag">조건부·참고 · 적용 제외</span>' : '')) : ('<span class="exmut">' + esc(statusWord(o.status)) + '</span>');
+    var unit = '';
+    if (o.price != null && o.id) {
+      var pp = propById(o.id);
+      unit = /호텔/.test(o.label) ? hotelRoomTxt(o.price, pp) : perPyTxt(o.price, pp);
+    }
+    var val = o.price != null ? ('<b>' + comma(o.price) + '억</b>' + (o.cond ? ' <span class="excondtag">조건부·참고 · 적용 제외</span>' : '') + (unit ? '<span class="scoremut">' + esc(unit) + '</span>' : '')) : ('<span class="exmut">' + esc(statusWord(o.status)) + '</span>');
     var why = adm ? (o.status === 'ok' ? ((o.cond ? '⚠ ' + (o.condNote || '조건부') + ' — 적용 매각가·순위 제외 · ' : '') + (o.note || '')) : (o.reason || '')) : (o.status === 'ok' && !o.cond ? '' : (o.cond ? '조건부·참고 · 적용 매각가·순위 제외' : statusWord(o.status)));
     var badge = vzBadgeHTML(o.vz, true, o.id);
     return '<tr class="' + cls + '"><th>' + esc(o.label) + '</th><td class="num">' + val + '</td><td>' + esc(why) + ' ' + badge + '</td></tr>';
