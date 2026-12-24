@@ -1101,13 +1101,21 @@
       '<th class="num">Value-Add 역산 매각가' + (adm ? '<br>(IRR 12% · 최적 전략)' : '') + '</th>' +
       '<th>적용 전략</th><th class="num">매도인 IRR<br>(매입원본 → 매각가)</th><th>상태</th></tr></thead>';
   }
+  /* 2026-12-24 지시 — 물건명 아래에 면적(평) 표시 */
+  function areaTxtOf(p) {
+    if (p.area != null && Number(p.area) > 0) return '연면적 ' + comma(Number(p.area)) + '평';
+    var m = String(p.size || '').match(/([\d,]+(?:\.\d+)?)\s*평/);
+    if (m) return '연면적 ' + m[1] + '평';
+    return '';
+  }
   function rowHTML(r, rank, adm) {
     var p = r.p;
     var cls = 'exrow' + (r.gray.tone ? ' exgray exgray-' + r.gray.tone : '');
     var nm = '<button type="button" class="lnk" data-kind="asset" data-id="' + esc(p.id) + '">' + esc(p.name) + '</button>';
     return '<tr class="' + cls + '" data-exrow="' + esc(p.id) + '">' +
       '<td class="num exrank"><b>' + rank + '</b>' + (r.gray.tone ? '<span class="exmut">' + esc(r.gray.label) + '</span>' : '') + '</td>' +
-      '<td class="exname"><span class="scorename">' + nm + '</span><span class="scoremut">' + esc(p.sec + ' · ' + r.owner) + '</span></td>' +
+      '<td class="exname"><span class="scorename">' + nm + '</span><span class="scoremut">' + esc(p.sec + ' · ' + r.owner) + '</span>' +
+      (areaTxtOf(p) ? '<span class="scoremut exarea">' + esc(areaTxtOf(p)) + '</span>' : '') + '</td>' +
       buyCell(r) + coreCell(r, adm) + vaCell(r, adm) +
       '<td class="exstrategy">' + (r.appLabel ? '<b>' + esc(r.appLabel) + '</b><span class="scoremut">' + comma(r.appPrice) + '억</span>' : '<span class="exmut">—</span>') + '</td>' +
       sellerCell(r) + statusCell(r) + '</tr>';
