@@ -145,7 +145,16 @@
     if (ov.rent) return { v: Number(ov.rent), mgmt: (bk && bk.mgmt) || null, src: ov.rentSrc || '직접 입력(이 화면)', basis: ov.rentBasis || '미표기', grade: '직접 입력', asOf: ov.at || '' };
     /* 2026-12-24 — 렌트롤 실적(Effective Rent)이 확인되는 물건은 그 값을 먼저 씁니다(시세 가정보다 우선). */
     var mk0 = (window.JKCM_SCORE && window.JKCM_SCORE.marketOf) ? window.JKCM_SCORE.marketOf(p) : null;
-    if (mk0 && mk0.actual) return { v: mk0.rentWon, basis: '실효(Effective) · 임대면적 기준', src: '케펠자산운용 INNO88 렌트롤 260527', grade: '확정(렌트롤)', asOf: mk0.asOf || '2026-05-27', rr: mk0 };
+    if (mk0 && mk0.actual) {
+      /* 2026-12-25 — 렌트롤이 둘 이상(INNO88 오피스 · 김포 고촌 KMTC 물류)이 되어 출처·기준을 mk 에서 읽습니다.
+         INNO88 상세표(rr: faceWon·effGfaWon·전용률)는 그 렌트롤에 있는 물건만 붙입니다. */
+      var rrA = mk0.rr || null;
+      var offStyle = !!(rrA && rrA.faceWon != null && rrA.effGfaWon != null);
+      return { v: (mk0.effRentWon != null ? mk0.effRentWon : mk0.rentWon),
+        basis: mk0.rentBasisShort || '실효(Effective) · 임대면적 기준',
+        src: mk0.rentSrc || '케펠자산운용 INNO88 렌트롤 260527', grade: '확정(렌트롤)', asOf: mk0.asOf || '',
+        actual: true, rr: offStyle ? rrA : null };
+    }
     if (bk && bk.rent) return { v: bk.rent, mgmt: bk.mgmt, noc: bk.noc, deposit: bk.deposit, vac: bk.vacancy, src: bk.source || 'BSKit', basis: '명목(호가)', grade: '확정(BSKit 매칭)', asOf: bk.asOf || '2026-11-30', name: bk.name };
     return null;
   }
@@ -774,7 +783,7 @@
         h += '<div class="anafacts" id="anaProposal-' + esc(p.id) + '"><h5>제안서·IM 원문 E.NOC vs 렌트롤 실적 — 원문 기재 E.NOC 3종</h5>' +
           ((window.JKCM_EXIT && window.JKCM_EXIT.proposalBodyHTML) ? window.JKCM_EXIT.proposalBodyHTML(p.id) : '') + '</div>';
       }
-      h += '<p class="ananote">' + (ir.basis === '명목(호가)' ? 'BSKit 임대료는 호가 기준 <b>명목</b>(렌트프리 미반영)입니다. 실질 임대료는 렌트롤·임대차계약 원문이 있어야 확인됩니다 — 추정하지 않습니다.' : (ir.rr ? '렌트롤 원문의 Effective Rent(2026-05-27 스냅숏)입니다.' : '직접 입력값입니다 — 기준(실질/명목)을 함께 적은 대로 표기합니다.')) + '</p>';
+      h += '<p class="ananote">' + (ir.basis === '명목(호가)' ? 'BSKit 임대료는 호가 기준 <b>명목</b>(렌트프리 미반영)입니다. 실질 임대료는 렌트롤·임대차계약 원문이 있어야 확인됩니다 — 추정하지 않습니다.' : (ir.rr ? '렌트롤 원문의 Effective Rent(2026-05-27 스냅숏)입니다.' : (ir.actual ? '렌트롤 원문(' + esc(ir.src + (ir.asOf ? ' · ' + ir.asOf : '')) + ')의 실적값입니다 — ' + esc(ir.basis) + '. 시장가 가정이 아닙니다.' : '직접 입력값입니다 — 기준(실질/명목)을 함께 적은 대로 표기합니다.'))) + '</p>';
       if (ra && ra.kind !== 'hotel') {
         var sSrc = String(ra.src || '').split('·')[0].trim();
         h += '<p class="ananote">참고 — <b>' + esc(ra.label) + '</b> ' + esc(ra.text) + ' <span class="mut">(' + esc([ra.at || ra.asOf || '', ra.grade, sSrc].filter(Boolean).join(' · ')) + ')</span> — 개별값이 우선이며 평균은 참고값입니다.</p>';
@@ -1252,6 +1261,18 @@
       st.inp.rent_per_py_month = Number(mk0.rentWon);
       st.inp.vacancy_pct = Number(mk0.vacPct);
       st.inp.exit_cap_pct = Number(mk0.capPct);
+      /* 2026-12-25 — 렌트롤에 실측 항목(렌트프리·인상률·기타수입·OPEX·CapEx·보증금)이 있으면
+         시장 일괄 가정 대신 그 값으로 채웁니다(김포 고촌 KMTC — cm-score.js buildInp 과 같은 규칙). */
+      var rrB = mk0.rr || null;
+      if (rrB) {
+        if (rrB.rfMonths != null) st.inp.rf_months = Number(rrB.rfMonths);
+        if (rrB.growthPct != null) st.inp.rent_growth_pct = Number(rrB.growthPct);
+        if (rrB.opex != null) st.inp.opex = Number(rrB.opex);
+        if (rrB.opexGrowthPct != null) st.inp.opex_growth_pct = Number(rrB.opexGrowthPct);
+        if (rrB.otherIncome != null) st.inp.other_income = Number(rrB.otherIncome);
+        if (rrB.capexAnnual != null) st.inp.capex_annual = Number(rrB.capexAnnual);
+        if (rrB.depositEok != null) st.inp.deposit_eok = Number(rrB.depositEok);
+      }
     }
     var Bv = window.JKCM_BUY || null;
     st.inp.price_at = (p && p.buyAt) ? String(p.buyAt) : (Bv && Bv.whenOf ? (Bv.whenOf(p) || '') : '');

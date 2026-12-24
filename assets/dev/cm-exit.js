@@ -57,6 +57,12 @@
      '조건부·참고'로만 표시하고 적용 매각가·순위·매도인 IRR 산정에서 제외합니다(숙박 '허용'만 적용).
      INNO88(off-061)은 적용 전략이 렌트롤 실적 Effective 102,975원/평·월·현행 공실 10.85% 기반
      Core/Core+ 역산 매각가(2,321억)로 다시 잡히고, 호텔 컨버전은 조건부·참고로 남습니다.
+     · 2026-12-25 지시("렌트롤 기준으로 반영해야지") — 김포 고촌 KMTC물류센터(log-049 · 하나대체86호)는
+       하나대체86호 2026년 9월 월간보고서 3.2 Rent roll 실측치로 계산합니다(cm-score.js RENTROLL.log-049).
+       명목 47,000원/평·월 × 4,234.5평 · RF 연 2개월(실질 연 19.90억) · 임대율 100%(KMTC로지스틱스㈜
+       전층 통임차, 2026-08-01~2031-07-31) · 매년 8/1 1.58% 인상 · 보증금 35.97억 · P/L 연환산
+       기타수입 3.18억·OPEX 4.25억·CapEx 0.5억 → 1년차 NOI 18.8억. LTV 60%·금리 5.7%·보유 5년·
+       물류 수도권 Exit Cap 은 기존 공통 기준 그대로이고, 자산 고유 렌트롤만 실측치로 바꿉니다.
      · 2026-12-24 지시: 호텔 컨버전을 임대료 +45% 가정에서 ADR(객실 평균단가) 기반 4성급 호텔 모델로
        재설계 — 객실 1실당 연면적 17.6평(트윈시티 남산 포포인츠 4성급 실측 342실·호텔 연면적 19,899㎡) · ADR 220,000원 · OCC 85%(사용자 지정)
        · 4성급 매출 구조 객실 77% · GOP 35%(OPEX 65%) · 건물주 부담 5% → NOI 마진 30% · 성장 3%
@@ -2406,10 +2412,10 @@
       if (!adm) return '<td class="num exprice"><b>' + comma(c.price) + '억</b><span class="scoremut">호텔 entry cap 기준</span></td>';
       return '<td class="num exprice"><b>' + comma(c.price) + '억</b><span class="scoremut">호텔 entry cap ' + n2(c.entryCap) + '% → ' + n1(profile().coreIrr) + '% 기준</span><span class="scoremut">' + esc(c.src || '') + '</span></td>';
     }
-    if (!adm) return '<td class="num exprice"><b>' + comma(c.price) + '억</b><span class="scoremut">역산 매각가</span>' + (perPyTxt(c.price, r.p) ? '<span class="scoremut">' + perPyTxt(c.price, r.p) + '</span>' : '') + '</td>';
+    if (!adm) return '<td class="num exprice"><b>' + comma(c.price) + '억</b><span class="scoremut">역산 매각가' + (c.mk && c.mk.actual ? ' · 실측 렌트롤' : '') + '</span>' + (perPyTxt(c.price, r.p) ? '<span class="scoremut">' + perPyTxt(c.price, r.p) + '</span>' : '') + '</td>';
     var sub = 'IRR ' + n1(profile().coreIrr) + '% 기준 ' + comma(c.irr) + '억 · CoC ' + n1(profile().coreCoc) + '% 기준 ' + comma(c.coc) + '억';
     return '<td class="num exprice"><b>' + comma(c.price) + '억</b>' + (perPyTxt(c.price, r.p) ? '<span class="scoremut">' + perPyTxt(c.price, r.p) + '</span>' : '') + '<span class="scoremut">' + esc(sub) + '</span>' +
-      '<span class="scoremut">보수적 = ' + (c.which === 'coc' ? 'CoC' : 'IRR') + ' 기준</span></td>';
+      '<span class="scoremut">보수적 = ' + (c.which === 'coc' ? 'CoC' : 'IRR') + ' 기준' + (c.mk && c.mk.actual ? ' · 실측 렌트롤' : '') + '</span></td>';
   }
   function vaShort(o) {
     if (!o) return '—';
@@ -2799,11 +2805,13 @@
       '<b>거래 완료(회색톤)</b> 행은 상태 칸에 실제 거래가와 평당 금액(매각가 ÷ 연면적)을 함께 표시합니다 — 확인되지 않으면 미확인으로 둡니다. ' +
       '순위 아래 체크박스는 <b>수임 추진 · 보류</b> 판단(물건 리스트 행·상세의 판단과 같은 상태)입니다. ' +
       '매입시점이 없어 IRR 산출이 안 되는 물건은 뒤로(시점 미확인), 매입원본이 없는 물건은 맨 뒤(원본 미확인)로 보냈습니다. ' +
+      '<b>렌트롤 실측 반영</b> — 렌트롤·실적 자료가 확인된 물건은 시장 평균 임대료·공실 가정 대신 실측 렌트롤로 계산합니다. INNO88(off-061)은 케펠자산운용 렌트롤(Effective 102,975원/평·월 · 현행 공실 10.85%), <b>김포 고촌 KMTC(log-049)는 하나대체86호 2026년 9월 월간보고서 3.2 실측 렌트롤(명목 47,000원/평·월 · RF 연 2개월 · 인상 1.58%/년 · 임대율 100% · 보증금 35.97억 · P/L 연환산 기타수입 3.18억·OPEX 4.25억·CapEx 0.5억)</b> 기준입니다. ' +
       '<b>지구단위계획 고시 검증</b> — 우선순위 상위 오피스 20건(2026-12-24 검증 대상)은 2026-12-24 실제 지구단위계획·정비구역 고시, 숙박/데이터센터 허용 여부, 건축물대장 용적률(현황 vs 허용)을 확인해 반영(<b>🏛️ 고시 검증</b> 배지 · 상세 카드에 근거 표). 검증 결과 숙박 불허는 호텔 컨버전 비적합, <b>숙박 조건부·미확인은 조건부·참고(적용 매각가·순위 제외)</b>, 용적률 포화는 증축 비적합으로 반영했고, 20건 밖은 토지이음 조사본(JKCM_FAR) 상태에 따라 <b>고시 확인</b>·<b>고시 미확보 · 조례 적용</b>·<b>지구단위 미해당 · 조례 적용</b>·<b>지구단위 미조회</b>로 구분해 표시합니다. INNO88(off-061)의 케펠자산운용 CF 모델(2026-06-10)과 제안서·IM 원문 E.NOC 3종(312,147·303,106·319,762원)·렌트롤 실적, 제안서 vFFF(2025.10)·다온(idab) 2025.06 외부 가치추정은 상세 카드·밸류에이션 탭에 참고로 분리 병기했습니다.</p>' +
       (adm ? ('<details class="exassume"><summary>가정 · 산식 자세히 (공통 상수 · Value-Add 전략 가정 · 호텔 컨버전 ADR 모델)</summary>' +
       '<div class="exassumeb">' +
       '<p class="ananote"><b>Core/Core+</b> — 사내 요구수익률 프로필(VA_PROFILE · 코어 앤 코어플러스): 레버드 IRR ' + n1(prof.coreIrr) + '% · 평균 CoC ' + n1(prof.coreCoc) + '%. ' +
       '입력: 시장 임대료·공실·Exit Cap은 잣대 v2와 같음(오피스 RSquare 2026 Q3 권역×규모 명목임대료·공실 · BBD Cap 대용치 4.2% / 물류 CM DA1 2026 2Q · 3Q Cap), ' +
+      '렌트롤 실적이 확인된 물건(INNO88 off-061 · 김포 고촌 KMTC log-049)은 시장 평균 대신 그 렌트롤의 임대료(명목 또는 Effective)·공실·렌트프리·인상률과 P/L 항목(기타수입·OPEX·CapEx·보증금)을 그대로 씁니다(2026-12-25 — 김포 고촌 KMTC: 명목 47,000원/평·월 · RF 연 2개월 · 인상 1.58%/년 · 임대율 100% · 보증금 35.97억 → 1년차 NOI 18.8억). ' +
       '임대면적 = props.area(연면적) × 100%(계약면적≈연면적 — 종로플레이스 13,835평 확인, 70% 환산은 참고 토글), 임대면적 100% · 관리비 별도 수령 가정(순 OPEX 오피스 5%·물류 10% — 실측 보정, 잣대 v2 가정 상수 참조), 임대료 상승 2%/년, 보유 5년, 매각 부대비용 0.5%, 취득 부대비용 6.4%(오피스)/4.6%(물류), ' +
       'LTV·금리·보유기간 = LTV ' + n1(exitAdj().ltv) + '% · 금리 ' + n1(exitAdj().rate) + '% · 보유 ' + exitAdj().hold + '년' + (exadjCount() ? ' (✏️ 가정 수정 보정 ' + exadjCount() + '개 적용)' : ' 일괄 가정') + '(Core/Core+ 역산 매각가 산출에는 전 물건 일괄 가정 — 자본구조 기록 승계 안 함. 표의 매도인 에쿼티 IRR 은 자본구조 기록(A·B 등급)이 있는 물건은 그 대출금·금리를 우선 쓰고, 기록이 없을 때만 이 가정값을 씁니다). Exit Cap = 권역·섹터 기준 Cap(오피스 BBD 4.2% 등 · 물류 2026 3Q)에 ' + (exitAdj().capOffice != null ? '오피스 기준 ' + n1(exitAdj().capOffice) + '% · ' : '') + (exitAdj().capLog != null ? '물류 기준 ' + n1(exitAdj().capLog) + '% · ' : '') + '전체 보정 ' + (exitAdj().capAdj > 0 ? '+' : '') + n1(exitAdj().capAdj) + '%p 적용. IRR 기준(레버드 IRR ' + n1(prof.coreIrr) + '%)과 CoC 기준(평균 CoC ' + n1(prof.coreCoc) + '%)을 각각 역산해 <b>작은 값(보수적)</b>을 씁니다.</p>' +
       '<p class="ananote"><b>매도인 에쿼티 IRR (2026-12-25 · 레버드)</b> — ((적용 매각가 − 대출금) ÷ (매입원본 − 대출금))^(1/보유연수) − 1 · 초기 에쿼티 = 매입원본 − 대출금 · 운영수익(NOI)·이자 정산은 제외한 <b>매각차익 기준</b>입니다. ' +

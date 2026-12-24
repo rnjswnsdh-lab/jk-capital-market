@@ -216,7 +216,16 @@
        vacPct  : 현행 공실(확인된 현행 공실 ÷ 연면적). 렌트롤 스냅숏 공실률은 쓰지 않습니다.
      · off-061 INNO88 — 렌트롤 2026-05-27 스냅숏: 임대면적 5,857.27평 × Effective 102,975원/평·월
        (월 603,145,664원, 연 72.4억). 현행 공실은 4층 1개 층(임대 1,305평, 빌딩로그인 2026-12-01)만
-       반영하고, 5월 이후 추가 임대면적(샤넬코리아 등)은 같은 실적 임대료를 가정합니다. */
+       반영하고, 5월 이후 추가 임대면적(샤넬코리아 등)은 같은 실적 임대료를 가정합니다.
+     · log-049 김포 고촌 KMTC(하나대체86호) — 2026-12-25 지시("렌트롤 기준으로 반영해야지")로
+       하나대체86호 2026년 9월 월간보고서 3.2 Rent roll 실측치를 그대로 넣습니다.
+       명목 47,000원/평·월 × 4,234.5평(13,998.35㎡) · KMTC로지스틱스㈜ 전층 통임차(임대율 100%,
+       2026-08-01~2031-07-31) · RF 연 2개월(0.5개월×4회) · 매년 8/1 1.58% 인상 · 보증금 35.97억.
+       물류는 여기에 월간보고서 P/L 연환산(기타수입 3.18억 · OPEX 4.25억 · CapEx 0.5억)을 함께
+       반영해 1년차 NOI 18.8억(19.90 + 3.18 − 4.25)을 씁니다 — 시장 물류 평균(상온 3.45만·공실 19.3%
+       ·순 OPEX 10%) 대신 실측 렌트롤. Exit Cap 은 물류 공통 기준(수도권 3Q26) 그대로입니다.
+         rentWon(rfMonths 등과 함께 쓰면 명목) · effRentWon : RF 반영 실효(임대면적 기준)
+       rfMonths · growthPct · opex · opexGrowthPct · otherIncome · capexAnnual · depositEok — buildInp 에 적용 */
   var RENTROLL = {
     'off-061': {
       asOf: '2026-05-27', src: '케펠자산운용 INNO88 렌트롤 260527',
@@ -225,6 +234,15 @@
       vacPy: 1305, vacPct: 10.85,
       vacNote: '4층 1개 층(임대 1,305평) 즉시 입주 가능 · 빌딩로그인 2026-12-01',
       note: '임대료 = 렌트롤 Effective 102,975원/평·월(2026-05-27 스냅숏, 임대면적 5,857.27평 기준 연 72.4억) · 면적 = 렌트롤 연면적 12,029.72평 × (1−현행 공실 10.85%) · 5월 이후 추가 임대면적은 같은 실적 임대료를 가정(5월 스냅숏 공실 51.3% 미적용)'
+    },
+    'log-049': {
+      kind: 'logistics',
+      asOf: '2026-09-30', src: '하나대체86호 2026년 9월 월간보고서 3.2 Rent roll',
+      areaPy: 4234.5, leasedPy: 4234.5, rentWon: 47000, effRentWon: 39167,
+      vacPct: 0, rfMonths: 2.0, growthPct: 1.58,
+      opex: 4.25, opexGrowthPct: 2.0, otherIncome: 3.18, capexAnnual: 0.5, depositEok: 36,
+      vacNote: 'KMTC로지스틱스㈜(구 고려해운항공) 전층 통임차(2026-08-01~2031-07-31, 5년 재계약) · 공실 0%',
+      note: '실측 렌트롤(2026-09 월간보고서 3.2): 명목 47,000원/평·월(월 199,020,640원·연 23.88억) · RF 연 2개월(0.5개월×4회) 반영 실질 연 19.90억 · 매년 8/1 1.58% 인상 · 보증금 3,597,277,675원(35.97억) · 관리비 실비 정산 · P/L 연환산 기타수입 3.18억·OPEX 4.25억·CapEx 0.5억 → 1년차 NOI 18.8억'
     }
   };
   function rentrollOf(p) { return (p && RENTROLL[p.id]) ? RENTROLL[p.id] : null; }
@@ -241,8 +259,9 @@
         var rcp = officeCapOf(p, reg);
         if (rcp.cap == null) return null;
         return {
-          actual: true, areaPy: rro.areaPy, leasedPy: rro.leasedPy, asOf: rro.asOf,
+          actual: true, areaPy: rro.areaPy, leasedPy: rro.leasedPy, asOf: rro.asOf, rr: rro,
           rentWon: rro.rentWon, faceWon: rro.faceWon, effGfaWon: rro.effGfaWon,
+          rentSrc: rro.src, rentBasisShort: '실효(Effective) · 임대면적 기준',
           monthlyFace: rro.monthlyFace, monthlyEff: rro.monthlyEff,
           vacPct: rro.vacPct, capPct: rcp.cap,
           regionLabel: reg, sizeClass: sizeClassOf(rro.areaPy),
@@ -276,6 +295,21 @@
     }
     if (p.sec === '물류') {
       var lr = latestOf('logistics', 'rent', '상온'), lv = latestOf('logistics', 'vac', '상온'), lc = latestOf('logistics', 'cap', '수도권');
+      var lro = rentrollOf(p);
+      if (lro && lro.kind === 'logistics') {
+        if (lc == null) return null;
+        return {
+          actual: true, areaPy: lro.areaPy, leasedPy: lro.leasedPy, asOf: lro.asOf, rr: lro,
+          rentWon: lro.rentWon, effRentWon: lro.effRentWon,
+          rentSrc: lro.src, rentBasisShort: '명목 · RF 연 ' + lro.rfMonths + '개월 반영 실효',
+          vacPct: lro.vacPct, capPct: lc, regionLabel: '상온 · 수도권', sizeClass: '',
+          rentBasis: '실측 렌트롤(2026-09 월간보고서 3.2): 명목 ' + comma(lro.rentWon) + '원/평·월 · RF 연 ' + lro.rfMonths + '개월 · 인상 ' + lro.growthPct + '%/년 · 임대율 100%',
+          vacBasis: lro.vacNote,
+          capBasis: 'Exit Cap ' + n1(lc) + '% · 물류 수도권 26.3Q', capSrc: '2026 3Q 물류 수도권 Cap',
+          src: lro.src + ' · 2026 3Q 물류 수도권 Cap',
+          rrNote: lro.note
+        };
+      }
       if (lr == null || lv == null || lc == null) return null;
       return { rentWon: lr * 10000, vacPct: lv, capPct: lc, regionLabel: '상온 · 수도권', sizeClass: '',
         rentBasis: '시장 임대료 가정(실적 미확인) · CM DA1 · 물류 상온 26.2Q ' + manwon(lr * 10000), vacBasis: '공실 ' + n1(lv) + '%',
@@ -509,7 +543,7 @@
     var income1 = eff * (1 - mk.vacPct / 100);
     var opexRatio = sec === 'logistics' ? ASSUME.opexRatio.logistics : ASSUME.opexRatio.office;
     var opex = income1 * opexRatio;   /* 관리비 별도 수령 가정 — 순 OPEX만 차감(오피스 5%·물류 10%) */
-    return {
+    var inp = {
       name: p.name, sector: sec, area_py: area, hold_years: ASSUME.holdYears,
       anchor: 'price', price_eok: px, entry_cap: 0, acq_cost_pct: acq,
       exit_cost_pct: ASSUME.exitCostPct, exit_cap_pct: mk.capPct,
@@ -522,6 +556,20 @@
       m_rate1: 0, m_rate2: 0, m_rate3: 0,
       target_irr: 7, asset_id: p.id
     };
+    /* 2026-12-25 — 렌트롤 실측 항목(렌트프리·인상률·기타수입·OPEX·CapEx·보증금)이 있는 물건은
+       시장 일괄 가정(렌트프리 0 · 성장 2% · 순 OPEX 비율 · 기타수입 0) 대신 그 실측값을 씁니다.
+       off-061 INNO88 처럼 이 항목이 없는 렌트롤은 종전 그대로입니다. */
+    var rr = (mk && mk.rr) ? mk.rr : null;
+    if (rr) {
+      if (rr.rfMonths != null) inp.rf_months = Number(rr.rfMonths);
+      if (rr.growthPct != null) inp.rent_growth_pct = Number(rr.growthPct);
+      if (rr.opex != null) inp.opex = Number(rr.opex);
+      if (rr.opexGrowthPct != null) inp.opex_growth_pct = Number(rr.opexGrowthPct);
+      if (rr.otherIncome != null) inp.other_income = Number(rr.otherIncome);
+      if (rr.capexAnnual != null) inp.capex_annual = Number(rr.capexAnnual);
+      if (rr.depositEok != null) inp.deposit_eok = Number(rr.depositEok);
+    }
+    return inp;
   }
   function coreCalc(inp) {
     var C = window.NAI_VAL_CORE;
