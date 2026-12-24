@@ -17,9 +17,14 @@
        입력(자료에 있는 값 그대로): 대지면적(평) · 용도지역 · 현황 · 주소(강남구 → GBD).
        용도지역 → 법정 기준 용적률·건폐율(window.JKCM_ZONE_MASS · 개략 매스와 같은 표, 지구단위계획 미반영).
        연면적 = 대지면적 × 기준 용적률. 임대면적 100%(사이트 관행과 동일).
-       시장 임대료·공실 = RSquare 2026 Q3 GBD × 규모(연면적 평 기준) · Exit Cap = 2026 3Q 권역 기준 Cap
-                       (GBD 4.1% 등 cm-score.js marketOf 와 같은 값)
-                       (cm-score.js marketOf 와 같은 데이터를 그대로 씀).
+       시장 임대료·공실 = **신축 prime 기준** — RSquare 2026 Q3 GBD 대형·초대형 밴드(대형 명목 123,000·
+                       NOC 342,000·공실 1.4% / 초대형 명목 160,000·NOC 419,000·공실 0.6%)에서 고른 값.
+                       기본 대형(2026-12-24 사용자 선택: 대형 12.3만 기본 · 초대형/평균 전환 가능). 신축 prime을
+                       연면적 규모 클래스 중형·소형으로 잡은 오류 수정).
+                       관리자는 대형/초대형/평균 전환 가능. Exit Cap = 2026 3Q 권역 기준 Cap(GBD 4.1% —
+                       cm-score.js marketOf 와 같은 값). 실거래 시세(동별 중위 대지 평당·GBD 연면적 평당)는
+                       검증·비교 참고치로 병기(잔여법 미반영).
+       종전부동산의 개발(재건축) 잔여법은 기존 officeMarket(연면적 규모 클래스) 그대로 — 이 기준 미적용.
        개발비: 공사비 = 연면적 × 830만원/평 — 범CM 「건축물 유형별 공사비」 2026.02 업무시설 일반형
                상한 8,300천원/평(설계·감리 제외 · 간접비 포함) · 설계·감리 = 공사비 5%(가정).
                취득 부대비용 6.4%(오피스 가정) · 매각 부대비용 0.5% · 공사기간 3년(인허가·설계 1년 +
@@ -60,6 +65,118 @@
   var OPEN = {};             /* 펼친 상세 key ('gd|01', 'gov|gm-38') */
   var PENDING_ALL = false;   /* 목록(지도·종전부동산 탭)에서 넘어올 때 '전체' 탭으로 되돌리는 표시 */
   var CACHE = {}, CACHE_SIG = '';
+
+  /* ── 신축 prime 시장 임대료 기준 (2026-12-24 지시) ──────────────────────────
+     사용자 지시(원문): "시장 임대료가 여기가 지금 테헤란로인데 평당 8만 9천 원?" /
+     "지금 임대료도 NOC 기준으로 지금 뭐 35만 원이 넘어가는 분위기인데. 뭐 하는 거야, 이게 임대료가."
+     · 개발(신축) 잔여법의 시장 임대료는 신축 연면적을 RSquare 규모 클래스(중형 89,000 ·
+       소형 81,000 등)로 나눠 잡지 않고, 해당 권역 신축 prime 오피스 수준인 대형·초대형
+       명목임대료를 씁니다(RSquare 2026 Q3).
+         GBD 대형   : 명목 123,000원/평·월 · NOC 342,000원/전용평·월 · 공실 1.4%
+         GBD 초대형 : 명목 160,000원/평·월 · NOC 419,000원/전용평·월 · 공실 0.6%
+     · 기본값 = 대형(2026-12-24 사용자 선택 — 명목 123,000 · NOC 342,000 · 공실 1.4%).
+       관리자는 대형 / 초대형(160,000 · NOC 419,000 · 공실 0.6%) / 평균(141,500 · NOC 380,500 · 공실 1.0%)을
+       고를 수 있습니다(localStorage 'jkcm:devprime:v1' = 'D' | 'M' | 'A').
+     · 일반(비관리자) 화면도 이 기준값(기본 대형)으로 계산합니다.
+     · Core/Core+ 실물 역산(기존 물건)과 종전부동산의 개발(재건축) 잔여법은 이 기준을 쓰지
+       않습니다(govRows 는 기존 officeMarket 그대로). */
+  var PRIME_KEY = 'jkcm:devprime:v1';
+  var PRIME_DEFAULT = 'D';
+  function primeMode() {
+    try {
+      var v = window.localStorage ? window.localStorage.getItem(PRIME_KEY) : null;
+      if (v === 'D' || v === 'M' || v === 'A') return v;
+    } catch (e) { /* noop */ }
+    return PRIME_DEFAULT;
+  }
+  function primeModeSet(m) {
+    if (m !== 'D' && m !== 'M' && m !== 'A') return;
+    try { if (window.localStorage) window.localStorage.setItem(PRIME_KEY, m); } catch (e) { /* noop */ }
+    CACHE = {}; CACHE_SIG = '';
+  }
+  function primeModeLabel(m) { return m === 'D' ? '대형' : (m === 'A' ? '대형·초대형 평균' : '초대형'); }
+  function primeRentOf(reg) {
+    var R = window.JKCM_RENT_2026Q3, g = R && R.rsquare && R.rsquare[reg];
+    if (!g || !g['대형'] || !g['초대형']) return null;
+    var d = g['대형'], m = g['초대형'], mode = primeMode(), rent, noc, vac;
+    if (mode === 'D') { rent = Number(d.rent); noc = Number(d.noc); vac = Number(d.vac); }
+    else if (mode === 'A') {
+      rent = Math.round((Number(d.rent) + Number(m.rent)) / 2);
+      noc = Math.round((Number(d.noc) + Number(m.noc)) / 2);
+      vac = Math.round((Number(d.vac) + Number(m.vac)) * 5) / 10;
+    } else { rent = Number(m.rent); noc = Number(m.noc); vac = Number(m.vac); }
+    return { mode: mode, label: primeModeLabel(mode), rent: rent, noc: noc, vac: vac, d: d, m: m, reg: reg };
+  }
+  function devMarketOf(areaPy, where) {
+    var mk = officeMarket(areaPy, where);
+    if (!mk || mk.blocked) return mk;
+    var pr = primeRentOf(mk.regionLabel);
+    if (!pr) return mk;
+    var o = {};
+    for (var k in mk) if (Object.prototype.hasOwnProperty.call(mk, k)) o[k] = mk[k];
+    o.baseSizeClass = mk.sizeClass;
+    o.sizeClass = '신축 prime ' + pr.label;
+    o.primeMode = pr.mode; o.primeLabel = pr.label;
+    o.rentWon = pr.rent; o.vacPct = pr.vac; o.nocWon = pr.noc;
+    o.dClassRent = Number(pr.d.rent); o.mClassRent = Number(pr.m.rent);
+    o.dClassNoc = Number(pr.d.noc); o.mClassNoc = Number(pr.m.noc);
+    o.dClassVac = Number(pr.d.vac); o.mClassVac = Number(pr.m.vac);
+    o.rentBasis = '신축 prime 기준 · RSquare 2026 Q3 ' + mk.regionLabel + ' ' + pr.label +
+      ' 명목 ' + comma(pr.rent) + '원/평·월 · NOC ' + comma(pr.noc) + '원/전용평·월' +
+      ' (대형 ' + comma(pr.d.rent) + '/NOC ' + comma(pr.d.noc) + ' · 초대형 ' + comma(pr.m.rent) + '/NOC ' + comma(pr.m.noc) + ')';
+    o.vacBasis = '공실 ' + c1(pr.vac) + '% · RSquare 26.3Q ' + mk.regionLabel + ' ' + pr.label;
+    o.src = 'RSquare 2026 Q3 ' + mk.regionLabel + ' ' + pr.label + '(신축 prime) · ' + (mk.src || '');
+    return o;
+  }
+
+  /* ── 실거래 시세 참고 (2026-12-24 조사) ────────────────────────────────────
+     국토부 상업업무용 실거래 신고 · 캐마 거래사례(GBD 오피스 226건) · 동별 최근 12개월 중위
+     (라온부동산중개법인 2026-12-21 · 네티스페이스 2026-11-14 · 하이빌딩 · 월간빌딩).
+     "대지 평당" = 거래금액 ÷ 대지면적, "연면적 평당" = 거래금액 ÷ 연면적(지하 포함).
+     시세는 잔여법 결과를 꺾거나 대체하지 않고 검증·비교 참고치로만 병기합니다. */
+  var GD_DONG_MED = {
+    '대치동': { landMan: 16179, n: 19, gfaPpp: 5020, src: '국토부 실거래 최근 12개월 중위 · 라온부동산중개법인 2026-12-21 · 연면적 평당은 네티스페이스 2026-11-14' },
+    '삼성동': { landMan: 19855, n: 12, gfaPpp: null, src: '국토부 실거래 최근 12개월 중위 · 라온부동산중개법인 2026-12-21' }
+  };
+  var GD_GFA_BAND = { lo: 3833, med: 4324, hi: 4973, min: 3326, max: 5661, n: 20, n26: 5, med26: 4501,
+    src: '캐마 거래사례 GBD 오피스 2025~2026년 20건 연면적 평당(만원/평) · 사분위 3,833~4,973 · 중위 4,324 · 2026년 5건 중위 4,501' };
+  /* 사례 — landMan/gfaMan 은 원문 표기(만원/평), 없으면 금액÷면적으로 계산 */
+  var GD_COMPS = [
+    { date: '2025-04-15', name: 'SI타워', addr: '역삼동 테헤란로 203', kind: '테헤란로 본로', eok: 8971.3, landPy: 1085.1, gfaPy: 20026.2, landMan: 82676, gfaMan: 4480 },
+    { date: '2026-10-07', name: '브이플렉스', addr: '삼성동 테헤란로 501', kind: '테헤란로 본로', eok: 4230, landPy: 511.6, gfaPy: 8118.8, landMan: 82674, gfaMan: 5210 },
+    { date: '2026-07-16', name: '강남358타워', addr: '역삼동 강남대로 358', kind: '대로변', eok: 4450, landPy: 719.3, gfaPy: 9887.4, landMan: 61867, gfaMan: 4501 },
+    { date: '2026-10-20', name: '호텔페이토', addr: '삼성동 158-13 (158-14 옆)', kind: '대로 이면', eok: 1090, landPy: 159.3, gfaPy: null, landMan: 68439, gfaMan: null },
+    { date: '2026-03-18', name: '여삼빌딩', addr: '역삼동 648-23·24·25', kind: '이면', eok: 1850, landPy: 439.3, gfaPy: 4312.6, landMan: 42114, gfaMan: 4290 },
+    { date: '2026-09-11', name: '역삼동 테헤란로2길', addr: '역삼동 테헤란로2길', kind: '대로 이면', eok: 292.5, landPy: 64.7, gfaPy: 605, landMan: 45184, gfaMan: 4835 },
+    { date: '2026-10-29', name: '삼성동 158-25', addr: '삼성동 158-25 (테헤란로83길)', kind: '대로 이면', eok: 480, landPy: 206, gfaPy: null, landMan: 23345, gfaMan: null },
+    { date: '2026-10-29', name: '삼성동 119-2', addr: '삼성동 119-2', kind: '이면', eok: 240, landPy: 92.8, gfaPy: null, landMan: 25852, gfaMan: null },
+    { date: '2025-11-12', name: '삼성동 140-22·23', addr: '삼성동 140-22·23 (선릉로)', kind: '대로변', eok: 100, landPy: 43.08, gfaPy: null, landMan: 23210, gfaMan: null },
+    { date: '2026-08-05', name: '삼성동 140-24', addr: '삼성동 140-24 (이면)', kind: '이면', eok: 84, landPy: 56.33, gfaPy: 141.52, landMan: 14913, gfaMan: 5935 },
+    { date: '2026-10-09', name: '대치동 939-20', addr: '대치동 939-20', kind: '대로변', eok: 252, landPy: 108, gfaPy: null, landMan: 23401, gfaMan: null },
+    { date: '2026-03-22', name: '대치동 913-15', addr: '대치동 913-15', kind: '이면', eok: 100, landPy: 102, gfaPy: null, landMan: 9780, gfaMan: null },
+    { date: '2026-06-08', name: '역삼동 718-12', addr: '역삼동 718-12 (언주로87길)', kind: '이면', eok: 220, landPy: 103.8, gfaPy: null, landMan: 21190, gfaMan: null },
+    { date: '2026-11-09', name: '역삼동 논현로 (숙박)', addr: '역삼동 논현로', kind: '이면', eok: 280, landPy: null, gfaPy: null, landMan: 20469, gfaMan: null },
+    { date: '2026-11-06', name: '역삼동 일대 도지', addr: '역삼동 일대', kind: '이면', eok: 149.8, landPy: 101.2, gfaPy: null, landMan: 14796, gfaMan: null },
+    { date: '2026-10-28', name: '논현동 267-3', addr: '논현동 267-3', kind: '이면', eok: 550, landPy: null, gfaPy: null, landMan: 29767, gfaMan: null },
+    { date: '매물', name: '삼성동 143-3 (호가)', addr: '삼성동 143-3', kind: '대로 이면', eok: 380, landPy: 117.28, gfaPy: 574.91, landMan: 32401, gfaMan: 6610, quote: true }
+  ];
+  function gdDongOf(b) {
+    var a = String((b && b.address) || '');
+    if (/대치동/.test(a)) return '대치동';
+    if (/삼성동/.test(a)) return '삼성동';
+    return '';
+  }
+  function gdMktOf(b, gfa, dev, price, perPy) {
+    var dong = gdDongOf(b), dm = GD_DONG_MED[dong] || null;
+    var o = { dong: dong, medLandMan: dm ? dm.landMan : null, medSrc: dm ? dm.src : '', n: dm ? dm.n : null };
+    o.perPyVsMed = (dm && perPy != null) ? Math.round(perPy / dm.landMan * 100) : null;
+    o.gfaLo = gfa ? Math.round(gfa * GD_GFA_BAND.lo / 1e4) : null;
+    o.gfaMed = gfa ? Math.round(gfa * GD_GFA_BAND.med / 1e4) : null;
+    o.gfaHi = gfa ? Math.round(gfa * GD_GFA_BAND.hi / 1e4) : null;
+    o.exitVsMed = (o.gfaMed && dev && dev.value != null) ? Math.round(dev.value / o.gfaMed * 100) : null;
+    o.totalMaxVsMed = (o.gfaMed && dev && dev.totalMax != null) ? Math.round(dev.totalMax / o.gfaMed * 100) : null;
+    return o;
+  }
 
   /* ── 개발(신축·재건축) 가정 보정 — 물건별 저장 · ✏️ 가정 수정 (2026-12-24 지시) ──────────
      2026-12-24 지시(원문): "이건 개발로 봐야 되는데." — Project GD 는 개발(신축) 밸류애드
@@ -167,6 +284,7 @@
   function c1(v) { return (v == null || !isFinite(v)) ? '—' : (Math.round(v * 10) / 10).toFixed(1); }
   function c2(v) { return (v == null || !isFinite(v)) ? '—' : (Math.round(v * 100) / 100).toFixed(2); }
   function px(n) { return comma(n) + '만원'; }
+  function eokManTxt(man) { if (!(man > 0)) return '—'; var e = man / 10000; return (Math.round(e * 100) / 100).toFixed(2).replace(/\.?0+$/, '') + '억'; }
 
   function exMod() { return window.JKCM_EXIT || null; }
   function profNow() {
@@ -232,11 +350,13 @@
   }
 
   /* ── 개발(신축) 잔여법 — 토지 지불 가능가 (레버드 IRR = 목표 VA IRR) ─────
-     adjKey 가 있으면 물건별 가정 보정(devParamsOf)을 적용합니다. 기본값에서는 기존 계산과 같은 숫자입니다. */
-  function devResidual(gfaPy, where, label, adjKey) {
+     adjKey 가 있으면 물건별 가정 보정(devParamsOf)을 적용합니다. 기본값에서는 기존 계산과 같은 숫자입니다.
+     usePrime=true(Project GD 개발 신축)이면 시장 임대료·공실을 신축 prime 기준(devMarketOf)으로 잡습니다.
+     usePrime 이 없으면 기존 officeMarket(연면적 규모 클래스) 그대로 — 종전부동산 개발(재건축)·기존 호출 불변. */
+  function devResidual(gfaPy, where, label, adjKey, usePrime) {
     if (!(gfaPy > 0)) return { ok: false, reason: '연면적 미확인' };
     if (!/서울/.test(String(where || ''))) return { ok: false, reason: '서울 외 권역 — 시장 임대료·Exit Cap 근거 없음' };
-    var mk = officeMarket(gfaPy, where);
+    var mk = usePrime ? devMarketOf(gfaPy, where) : officeMarket(gfaPy, where);
     if (!mk) return { ok: false, reason: '시장 임대료·공실·Cap 근거 없음' };
     var ex = adjNow();
     var q = devParamsOf(adjKey);
@@ -269,6 +389,11 @@
       exitNoi: exitNoi, landL: landL, acqAmt: landL - (price > 0 ? price : 0),
       regionLabel: mk.regionLabel || '', sizeClass: mk.sizeClass || '',
       rentBasis: mk.rentBasis || '', vacBasis: mk.vacBasis || '', capBasis: mk.capBasis || '', src: mk.src || '',
+      nocWon: num(mk.nocWon), primeMode: mk.primeMode || '', primeLabel: mk.primeLabel || '',
+      dClassRent: mk.dClassRent || null, mClassRent: mk.mClassRent || null,
+      dClassNoc: mk.dClassNoc || null, mClassNoc: mk.mClassNoc || null,
+      dClassVac: mk.dClassVac != null ? mk.dClassVac : null, mClassVac: mk.mClassVac != null ? mk.mClassVac : null,
+      baseSizeClass: mk.baseSizeClass || '',
       ltv: ltv, rate: rate, tgt: tgt, T: T, w: w, gfa: gfaPy, label: label || '', q: q
     };
     if (!(price > 0)) o.reason = '산출 불가 — 총사업비 상한 ' + c1(totalMax) + '억 < 공사비·설계 ' + c1(C) + '억';
@@ -301,15 +426,16 @@
       var gfa = zm ? Math.round(py * zm.far / 100 * 10) / 10 : null;
       var adjKey = b.id || ('gd-' + b.no);
       var dev = null;
-      if (gfa) dev = devResidual(gfa, b.address, b.name, adjKey);
+      if (gfa) dev = devResidual(gfa, b.address, b.name, adjKey, true);
       else dev = { ok: false, reason: '용도지역 미확인 — 법정 기준 용적률 산출 불가' };
       var devPrice = dev.ok ? dev.price : null;
       var perPy = (devPrice != null && py > 0) ? devPrice * 10000 / py : null;
+      var mkt = gdMktOf(b, gfa, dev, devPrice, perPy);
       /* 2026-12-24 지시 — Project GD 는 개발(신축) 밸류애드로만 봅니다. Core/Core+ 계산·역산가 없음. */
       return {
         key: 'gd|' + b.no, adjKey: adjKey, kind: 'GD', b: b, py: py, zm: zm, gfa: gfa, dev: dev,
         appPrice: devPrice, appLabel: devPrice != null ? '개발(신축) 잔여법' : '',
-        perPy: perPy, sizeClass: gfa ? sizeClassOf(gfa) : '',
+        perPy: perPy, mkt: mkt, sizeClass: gfa ? sizeClassOf(gfa) : '',
         reg: regOf({ sec: '오피스', where: b.address, region: '', zone: '' })
       };
     });
@@ -374,12 +500,13 @@
   function sub(txt) { return '<span class="scoremut">' + esc(txt) + '</span>'; }
 
   function gdRowHTML(x, rank, noDetail) {
-    var b = x.b;
+    var b = x.b, mk = x.mkt || {};
     var vaCell2;
     if (x.dev.ok) {
       vaCell2 = '<td class="num exprice gdgov-va"><b>' + comma(x.dev.price) + '억</b>' +
         (x.perPy != null ? sub('대지 평당 ' + px(x.perPy)) : '') +
-        sub('개발(신축) 잔여법 · VA IRR ' + c1(x.dev.tgt) + '% · 연면적 ' + comma(x.gfa) + '평') + '</td>';
+        sub('개발(신축) 잔여법 · VA IRR ' + c1(x.dev.tgt) + '% · 연면적 ' + comma(x.gfa) + '평') +
+        (mk.perPyVsMed != null ? sub(mk.dong + ' 실거래 중위 ' + eokManTxt(mk.medLandMan) + '/평 대비 ' + mk.perPyVsMed + '%') : '') + '</td>';
     } else {
       vaCell2 = '<td class="num gdgov-va">' + mut('—') + sub(x.dev.reason || '산출 불가') + '</td>';
     }
@@ -394,7 +521,8 @@
       '<td class="num exshare">' + mut('미확인') + sub('셰어딜 가정 없음') + '</td>' +
       vaCell2 +
       '<td class="exstrategy gdgov-str">' + (x.appLabel ? '<b>' + esc(x.appLabel) + '</b>' + sub(comma(x.appPrice) + '억') : mut('—')) +
-      (x.gfa ? sub((x.zm ? '업무시설 신축 · 기준 용적률 ' + x.zm.far + '% · ' : '') + '연면적 ' + comma(x.gfa) + '평') : '') + '</td>' +
+      (x.gfa ? sub((x.zm ? '업무시설 신축 · 기준 용적률 ' + x.zm.far + '% · ' : '') + '연면적 ' + comma(x.gfa) + '평') : '') +
+      (mk.gfaMed ? sub('연면적 시세 참고 ' + comma(mk.gfaMed) + '억 (중위 ' + comma(GD_GFA_BAND.med) + '만원/평)') : '') + '</td>' +
       '<td class="num exirr">' + mut('원본 미확인') + sub('매입원본 없어 IRR 산출 불가') + '</td>' +
       '<td class="exst">' + sub(b.status || '미기재') + '</td></tr>';
     if (on && !noDetail) h += '<tr class="gdgov-drow" data-gdgov-detail="' + esc(x.key) + '"><td colspan="8">' + gdDetailHTML(x) + '</td></tr>';
@@ -446,7 +574,7 @@
     return '<div class="scorewrap"><table class="anat excft"><thead><tr><th>개발 잔여법 단계</th><th class="num">값</th><th>근거 · 가정</th></tr></thead><tbody>' +
       '<tr><th>연면적</th><td class="num">' + comma(gfaPy) + '평</td><td>임대면적 100% 가정(사이트 관행 동일)</td></tr>' +
       '<tr><th>시장 임대료</th><td class="num">' + comma(dev.rent) + '원/평·월</td><td>' + esc(dev.rentBasis) + '</td></tr>' +
-      '<tr><th>공실 · 순 OPEX</th><td class="num">' + c1(dev.vac) + '% · ' + A.opexPct + '%</td><td>RSquare 2026 Q3 ' + esc(dev.regionLabel) + ' ' + esc(dev.sizeClass) + ' 공실 · 순 OPEX 오피스 5%</td></tr>' +
+      '<tr><th>공실 · 순 OPEX</th><td class="num">' + c1(dev.vac) + '% · ' + A.opexPct + '%</td><td>' + esc(dev.vacBasis || ('RSquare 2026 Q3 ' + dev.regionLabel + ' ' + dev.sizeClass + ' 공실')) + ' · 순 OPEX 오피스 5%</td></tr>' +
       '<tr><th>안정화 NOI</th><td class="num">' + c1(dev.noi) + '억</td><td>연면적 × 임대료 × 12 × (1−공실) × (1−OPEX)</td></tr>' +
       '<tr><th>Exit Cap</th><td class="num">' + c2(dev.cap) + '%</td><td>' + esc(dev.capBasis || ('권역 기준 ' + c2(dev.capBase) + '%')) + (num(adjNow().capAdj) ? ' + 전체 보정 ' + c1(adjNow().capAdj) + '%p' : '') + '</td></tr>' +
       '<tr><th>개발 후 가치</th><td class="num">' + c1(dev.value) + '억</td><td>NOI ÷ Exit Cap · 매각 부대비용 ' + A.exitCostPct + '% 반영 매각대금 ' + c1(dev.exitNet) + '억</td></tr>' +
@@ -519,9 +647,10 @@
       h += dG('현황 연면적', comma(gfa) + '평', '현황과 동일 규모 재건축 가정');
     }
     h += dG('산출 연면적', comma(gfa) + '평', isGD ? '대지 × 기준 용적률 · 임대면적 100%' : '임대면적 100%');
-    h += dG('시장 임대료', comma(dev.rentMkt) + '원/평·월', esc(String(dev.regionLabel || '')) + ' ' + esc(String(dev.sizeClass || '')) + ' · 시장 가정');
+    h += dG(isGD ? '시장 임대료 (신축 prime)' : '시장 임대료', comma(dev.rentMkt) + '원/평·월', esc(String(dev.regionLabel || '')) + ' ' + esc(String(dev.sizeClass || '')) + (dev.nocWon ? ' · NOC ' + comma(dev.nocWon) + '원/전용평·월' : '') + ' · 시장 가정');
+    if (isGD && dev.dClassRent) h += dG('신축 prime 밴드', comma(dev.dClassRent) + '~' + comma(dev.mClassRent) + '원/평·월', esc(String(dev.regionLabel || '')) + ' 대형·초대형 · NOC ' + comma(dev.dClassNoc) + '~' + comma(dev.mClassNoc) + ' · 공실 ' + c1(dev.mClassVac) + '~' + c1(dev.dClassVac) + '%');
     h += dG('임대료 상향률', (q.uplift > 0 ? '+' : '') + c1(q.uplift) + '%' + mod('uplift'), '기본 0% (시장 임대료 그대로)');
-    h += dG('공실률 (시장)', c1(dev.vacMkt) + '%', 'RSquare 26.3Q ' + esc(String(dev.regionLabel || '')));
+    h += dG('공실률 (시장)', c1(dev.vacMkt) + '%', 'RSquare 26.3Q ' + esc(String(dev.regionLabel || '')) + (isGD && dev.sizeClass ? ' ' + esc(String(dev.sizeClass)) : ''));
     h += dG('공실 해소', (q.vacancy > 0 ? '−' : (q.vacancy < 0 ? '+' : '')) + c1(Math.abs(q.vacancy)) + '%p' + mod('vacancy'), '적용 공실 ' + c1(dev.vac) + '%');
     h += dG('순 OPEX', c1(q.opexPct) + '%' + mod('opexPct'), '오피스 순 OPEX (잣대 v2 동일)');
     h += dG('NOI 성장률', c1(q.growth) + '%/년' + mod('growth'), '공사기간 T' + dev.T + '년 반영 · 기본 0%');
@@ -629,6 +758,42 @@
     }
   }
 
+  function gdCompsHTML() {
+    var rows = GD_COMPS.slice().sort(function (a, b) { return String(b.date).localeCompare(String(a.date)); });
+    var h = '<div class="scorewrap"><table class="anat excft"><thead><tr><th>계약일</th><th>사례 · 위치</th><th>구분</th><th class="num">거래금액</th><th class="num">대지 평당</th><th class="num">연면적 평당</th></tr></thead><tbody>';
+    rows.forEach(function (c) {
+      var land = c.landMan != null ? c.landMan : (c.landPy ? Math.round(c.eok * 10000 / c.landPy) : null);
+      var gfa = c.gfaMan != null ? c.gfaMan : (c.gfaPy ? Math.round(c.eok * 10000 / c.gfaPy) : null);
+      var amt = (Math.round(c.eok * 10) / 10);
+      h += '<tr><td>' + esc(c.date) + '</td><th>' + esc(c.name) + '<br><span class="scoremut">' + esc(c.addr) + (c.quote ? ' · 호가(매물)' : '') + '</span></th><td>' + esc(c.kind) + '</td>' +
+        '<td class="num">' + comma(amt) + '억</td>' +
+        '<td class="num">' + (land != null ? '<b>' + comma(land) + '</b>만원' : '—') + '</td>' +
+        '<td class="num">' + (gfa != null ? comma(gfa) + '만원' : '—') + '</td></tr>';
+    });
+    h += '</tbody></table></div>';
+    return h;
+  }
+  function gdMarketHTML(x) {
+    var m = x.mkt, dev = x.dev;
+    if (!m || !m.medLandMan) return '';
+    var band = GD_GFA_BAND;
+    var h = '<div class="excfbox" style="margin-top:10px"><b>📊 실거래 시세 비교</b> <span class="exvz exvz-yes">참고 · 잔여법 미반영</span> <span class="scoremut">기준 2026-12-24 · 국토부 상업업무용 실거래 신고 · 캐마 거래사례</span>';
+    h += '<div class="exhsum">' +
+      dG('지불가능가 (대지 평당)', x.perPy != null ? px(Math.round(x.perPy)) : '—', '개발(신축) 잔여법 · VA IRR ' + c1(dev.tgt != null ? dev.tgt : 12) + '%') +
+      dG(m.dong + ' 실거래 대지 평당 중위', px(m.medLandMan), '최근 12개월 ' + (m.n || '') + '건 중위 · 국토부 실거래') +
+      dG('동 중위 대비', m.perPyVsMed != null ? m.perPyVsMed + '%' : '—', '지불가능가 ÷ ' + m.dong + ' 중위') +
+      dG('GBD 오피스 연면적 평당 (2025~26)', comma(band.lo) + '~' + comma(band.hi) + '만원', '사분위 · 중위 ' + comma(band.med) + '만원 · ' + band.n + '건') +
+      dG('연면적 시세 참고액', m.gfaLo != null ? comma(m.gfaLo) + '~' + comma(m.gfaHi) + '억' : '—', '연면적 ' + comma(x.gfa) + '평 × 연면적 평당 사분위') +
+      dG('개발 후 가치 ÷ 시세 참고(중위)', m.exitVsMed != null ? m.exitVsMed + '%' : '—', 'Exit 가치 ' + (dev.ok ? comma(dev.value) + '억' : '—') + ' ÷ ' + comma(m.gfaMed) + '억') +
+      dG('최대 총사업비 ÷ 시세 참고(중위)', m.totalMaxVsMed != null ? m.totalMaxVsMed + '%' : '—', '총사업비 상한 ' + (dev.ok ? comma(dev.totalMax) + '억' : '—') + ' ÷ ' + comma(m.gfaMed) + '억') +
+      '</div>';
+    h += '<p class="ananote"><b>읽는 법</b> — 테헤란로 본로 초고층 거래(대지 평당 6.19~8.27억원)는 용적률 1,375~1,846% 사례이고 연면적 평당으로는 4,480~5,210만원입니다. 용적률이 다른 블록에 대지 평당가를 그대로 대면 과대하므로, 연면적 평당 실거래와 동별 대지 평당 중위를 나란히 두고 비교합니다. 시세 참고액은 준공 자산의 거래가(토지+건물)이므로 잔여법의 토지 지불가능가가 아니라 <b>개발 후 가치(Exit)·최대 총사업비</b>와 대응시켜 봅니다. 지불가능가는 목표 VA IRR을 맞추는 매수자 지불 상한이며, 실거래 시세는 이를 대체하지 않고 검증용으로만 병기합니다. 동별 최근 12개월 중위: 대치동 ' + comma(GD_DONG_MED['대치동'].landMan) + '만원/평(' + GD_DONG_MED['대치동'].n + '건) · 삼성동 ' + comma(GD_DONG_MED['삼성동'].landMan) + '만원/평(' + GD_DONG_MED['삼성동'].n + '건).</p>';
+    h += gdCompsHTML();
+    h += '<p class="kv-note">출처: ' + esc(band.src) + ' · 동별 중위 ' + esc(GD_DONG_MED['대치동'].src) + ' / ' + esc(GD_DONG_MED['삼성동'].src) + ' · 개별 사례 국토부 실거래 신고(2026-12-10 · 2026-12-21 조회) 및 캐마 거래사례 집계.</p>';
+    h += '</div>';
+    return h;
+  }
+
   function gdDetailHTML(x) {
     var b = x.b, dev = x.dev;
     var h = '<div class="gdgov-det exvzbox"><b>🏗️ ' + esc(b.no + '. ' + b.name) + ' — 개발(신축) 검토</b> ' +
@@ -644,6 +809,7 @@
        (Core/Core+ 행·역산가 없음). 관리자에게는 호텔 패널과 같은 형식의 「📐 개발(신축) 계산 과정 + ✏️ 가정 수정」. */
     if (isAdm()) h += devPanelHTML(x, true);
     else h += devStepsHTML(x, dev, x.gfa);
+    h += gdMarketHTML(x);
     h += '<p class="kv-note">가정: ' + esc(A.constrSrc) + ' · 설계·감리 ' + A.designPct + '% · 취득 부대비 ' + A.acqPct + '% · 매각 부대비 ' + A.exitCostPct + '% · 공사기간 ' + A.devYears + '년 · LTV ' + c1(adjNow().ltv) + '% · 금리 ' + c1(adjNow().rate) + '% · 목표 밸류애드 IRR ' + c1(profNow().vaIrr) + '% (역산 매각가 표와 같은 값 · ✏️ 가정 수정이 관리자에게 적용되면 이 값도 함께 바뀝니다).</p>';
     h += '</div>';
     return h;
@@ -706,15 +872,21 @@
       h += '<div class="exsum">' + tile(rows.length, '대상 블록') + tile(comma(totPy), '대지면적 합계(평)') +
         tile(nDev, '개발(신축) 역산 산출') +
         tile(rows.length, '매입원본 미확인(원본 없음)') + tile(rows.length - nDev, '산출 불가(사유 표시)') + '</div>';
-      h += '<div class="exctl"><span class="exlegend">Project GD 18블록(강남 대치동·삼성동 · 44필지 · 대지 8,538.7평)은 임대 중인 자산이 아니라 <b>개발(신축) 과정</b> 기준으로 토지 지불 가능가(역산 매각가)를 산출했습니다. 개발 건이므로 <b>개발(신축) 밸류애드 기준만</b> 보여 줍니다(Core/Core+ 기준·순위 없음). 블록 이름을 누르면 산출 단계가 펼쳐집니다.</span></div>';
+      var pm = primeMode();
+      var pmOpts = [['M', '초대형 160,000 · NOC 419,000 · 공실 0.6%'], ['D', '대형 123,000 · NOC 342,000 · 공실 1.4%'], ['A', '평균 141,500 · NOC 380,500 · 공실 1.0%']].map(function (o) {
+        return '<option value="' + o[0] + '"' + (pm === o[0] ? ' selected' : '') + '>' + esc(o[1]) + '</option>';
+      }).join('');
+      h += '<div class="exctl"><span class="exlegend">Project GD 18블록(강남 대치동·삼성동 · 44필지 · 대지 8,538.7평)은 임대 중인 자산이 아니라 <b>개발(신축) 과정</b> 기준으로 토지 지불 가능가(역산 매각가)를 산출했습니다. 개발 건이므로 <b>개발(신축) 밸류애드 기준만</b> 보여 줍니다(Core/Core+ 기준·순위 없음). <b>신축 prime 임대료 기준</b>: GBD ' + esc(primeModeLabel(pm)) + ' — ' + (pm === 'D' ? '명목 123,000원/평·월 · NOC 342,000 · 공실 1.4%' : (pm === 'A' ? '명목 141,500원/평·월 · NOC 380,500 · 공실 1.0%' : '명목 160,000원/평·월 · NOC 419,000 · 공실 0.6%')) + '. 블록 이름을 누르면 산출 단계와 실거래 시세 비교가 펼쳐집니다.</span>' +
+        (adm ? '<label class="exlegend" style="margin-left:10px">임대료 기준 <select data-gdprime="1" aria-label="신축 prime 임대료 기준">' + pmOpts + '</select></label>' : '') + '</div>';
       h += '<div class="scorewrap exitwrap"><table class="anat scoret exitt"><thead><tr>' +
         '<th>순위<br><span class="exthsub">평당 지불가능가 순</span></th><th>물건</th><th class="num">매도인 매입원본<br>(부대비용 포함)</th>' +
         '<th class="num">쉐어딜 기준 역산 매각가<br>(대출 승계 · 고정금리 · 만기)</th>' +
         '<th class="num">Value-Add 역산 매각가<br>(개발(신축) 잔여법 · IRR ' + c1(prof.vaIrr) + '% 기준)</th>' +
         '<th>적용 전략</th><th class="num">매도인 IRR<br>(매입원본 → 매각가)</th><th>상태 · 실거래</th></tr></thead><tbody>' +
         rows.map(function (x, i) { return gdRowHTML(x, i + 1); }).join('') + '</tbody></table></div>';
-      h += '<p class="ananote"><b>읽는 법</b> — Project GD 는 <b>개발(신축) 잔여법</b> 기준입니다. 연면적 = 대지면적 × 용도지역 법정 기준 용적률(지구단위계획·일조·사선 미반영), 시장 임대료·공실 = RSquare 2026 Q3 GBD×규모, Exit Cap = 2026 3Q 권역 기준 Cap(GBD 4.1% · cm-score.js marketOf 와 같은 값), 공사비 = 업무시설 일반형 상한 ' + comma(A.constrPerPy) + '만원/평(범CM 2026.02) + 설계·감리 ' + A.designPct + '%, LTV ' + c1(adj.ltv) + '% · 금리 ' + c1(adj.rate) + '% · 공사기간 ' + A.devYears + '년 · 목표 VA IRR ' + c1(prof.vaIrr) + '%. ' +
+      h += '<p class="ananote"><b>읽는 법</b> — Project GD 는 <b>개발(신축) 잔여법</b> 기준입니다. 연면적 = 대지면적 × 용도지역 법정 기준 용적률(지구단위계획·일조·사선 미반영), 시장 임대료·공실 = <b>신축 prime 기준</b> — RSquare 2026 Q3 GBD 대형·초대형 밴드(대형 명목 123,000·NOC 342,000·공실 1.4% / 초대형 명목 160,000·NOC 419,000·공실 0.6%)에서 고른 값(현재 <b>' + esc(primeModeLabel(primeMode())) + '</b>: ' + (primeMode() === 'D' ? '명목 123,000원/평·월 · NOC 342,000원/전용평·월 · 공실 1.4%' : (primeMode() === 'A' ? '명목 141,500원/평·월 · NOC 380,500원/전용평·월 · 공실 1.0%' : '명목 160,000원/평·월 · NOC 419,000원/전용평·월 · 공실 0.6%')) + '). 신축 오피스는 연면적이 작다는 이유로 중형(89,000 · NOC 229,000)·소형(81,000 · NOC 188,000) 규모 클래스를 쓰지 않습니다. Exit Cap = 2026 3Q 권역 기준 Cap(GBD 4.1% · cm-score.js marketOf 와 같은 값), 공사비 = 업무시설 일반형 상한 ' + comma(A.constrPerPy) + '만원/평(범CM 2026.02) + 설계·감리 ' + A.designPct + '%, LTV ' + c1(adj.ltv) + '% · 금리 ' + c1(adj.rate) + '% · 공사기간 ' + A.devYears + '년 · 목표 VA IRR ' + c1(prof.vaIrr) + '%. ' +
         '<b>역산 매각가(토지 지불 가능가)</b> = 매각대금 ÷ [(1−LTV)(1+VA IRR)^' + A.devYears + ' + LTV(1+금리)^' + A.devYears + '] − 공사비·설계 − 취득 부대비용 ' + A.acqPct + '%(토지가 기준). ' +
+        '실거래 시세는 동별 최근 12개월 중위 대지 평당(대치동 1억6,179만원·삼성동 1억9,855만원 · 국토부)과 GBD 오피스 연면적 평당(2025~26년 20건 사분위 3,833~4,973만원 · 중위 4,324만원)을 블록별로 병기해 비교합니다(잔여법 미반영). ' +
         '매도인 매입원본·매입시점은 자료에 없어 <b>원본 미확인</b>(매도인 IRR 산출 불가)으로 두었습니다. ' +
         '개발 건이므로 Core/Core+ 기준 역산가·순위는 표시하지 않습니다. 블록을 펼치면 「📐 개발(신축) 계산 과정」에서 ⓪ 초기 가정 → ①~⑧ 단계를 보고, 관리자는 ✏️ 가정 수정으로 물건별 보정할 수 있습니다. ' +
         '값은 가정에 기반한 내부 역산 참고치이며 실제 매각·분양가·공사비 견적으로 대체하십시오.</p>';
@@ -840,7 +1012,15 @@
     });
     document.addEventListener('change', function (e) {
       var t = e && e.target;
-      if (!t || !t.hasAttribute || !t.hasAttribute('data-dadj')) return;
+      if (!t || !t.hasAttribute) return;
+      /* 신축 prime 임대료 기준 전환 (관리자) — 대형/초대형/평균 */
+      if (t.hasAttribute('data-gdprime')) {
+        if (!isAdm()) return;
+        primeModeSet(String(t.value || 'M'));
+        rerenderBlock();
+        return;
+      }
+      if (!t.hasAttribute('data-dadj')) return;
       if (!isAdm()) return;
       var v = String(t.getAttribute('data-dadj')).split('|');
       var sk = v[0], f = v[1];
