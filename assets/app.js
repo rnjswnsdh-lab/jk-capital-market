@@ -2049,7 +2049,7 @@
   function coDetailHTML(c) {
     var r = siRe(c), axes = { asset: '부동산 보유 많은 기업', growth: '성장 산업', succ: '승계 국면', hotel: '호텔업 하는 기업', dc: '데이터센터 하는 기업', logi: '물류 기업' };
     var h = '<div class="dsum">' +
-      '<div><b>' + (c.ast != null ? nf.format(c.ast) : '미확보') + '</b>자산(2025, 억원)</div>' +
+      '<div><b>' + (c.ast != null ? nf.format(c.ast) : '미확보') + '</b>자산(' + esc(c.revy || '-') + ', 억원)</div>' +
       '<div><b>' + (c.rev != null ? nf.format(c.rev) : '미확보') + '</b>매출(' + esc(c.revy || '-') + ')</div>' +
       '<div><b>' + esc(c.own || '미기재') + '</b>자가·임차</div>' +
       '<div><b>' + lang(caseList(c).length) + '</b>확인된 보유 부동산</div>' +
@@ -2089,7 +2089,7 @@
     else h += '<p class="kv-note">움직임 기록 미기재.</p>';
     h += '<p class="kv-note">출처 통합 물건 DB si 레코드 · 기준 ' + esc((XM.asOf || '2026-12-15')) + '. 진행/완료 구분은 원문에 적힌 경우만 표시합니다.</p></div>';
 
-    h += '<div class="dsec"><h3>④ 재무 <span class="sub2">' + esc((c.fin && c.fin.asof) || '미확인') + '</span></h3>' + finTable(c.fin) + '<h4 class="sub2" style="margin:12px 0 4px;font-weight:700">부동산 관련 계정 — DART 공시</h4>' + dartTable(c) + '</div>';
+    h += '<div class="dsec"><h3>④ 재무 <span class="sub2">' + esc((c.fin && c.fin.asof) || '미확인') + '</span></h3>' + finTable(c.fin, c.finNote) + '<h4 class="sub2" style="margin:12px 0 4px;font-weight:700">부동산 관련 계정 — DART 공시</h4>' + dartTable(c) + '</div>';
     h += '<div class="dsec"><h3>⑤ 컨택 포인트</h3>';
     var cts = [];
     var pick = (ST.sict || {})[c.id];
@@ -2189,7 +2189,7 @@
     }
 
     h += '<div class="lst">' + siRowHTML(rows) + '</div>';
-    h += '<p class="footnote">' + (st.axis === 'hotel' ? '표는 기업명 순입니다. 출처: 외감법인 호텔업체 리스트(2026년 갱신·준오 님 제공). ' : '표는 자산 규모(2025 총자산) 순입니다. ') + '값이 없는 칸은 ‘미확보’입니다. 행을 누르면 기업 상세가 열립니다.</p>';
+    h += '<p class="footnote">' + (st.axis === 'hotel' ? '표는 기업명 순입니다. 출처: 외감법인 호텔업체 리스트(2026년 갱신·준오 님 제공). ' : '표는 자산 규모(최근 결산연도 총자산) 순입니다. ') + '값이 없는 칸은 ‘미확보’입니다. 행을 누르면 기업 상세가 열립니다.</p>';
 
     /* 전체 목록 */
     var fl = SFL;
@@ -2232,8 +2232,8 @@
   }
 
   /* ── 기업 상세 ── */
-  function finTable(f) {
-    if (!f) return '<p class="kv-note">재무 미확보 — 씨오파트너에서 아직 확인하지 않은 기업입니다.</p>';
+  function finTable(f, note) {
+    if (!f) return '<p class="kv-note">' + (note ? esc(note) : '재무 미확보 — 씨오파트너에서 아직 확인하지 않은 기업입니다.') + '</p>';
     var Y = f.years || [];
     var R = ['매출액', '영업이익', '당기순이익', '자산', '부채', '자본'];
     var K = ['rev', 'op', 'np', 'ast', 'dbt', 'eq'];
@@ -2243,7 +2243,7 @@
         return '<td class="num">' + (v == null ? '미확보' : nf.format(v)) + '</td>';
       }).join('') + '</tr>';
     });
-    return h + '</tbody></table></div><p class="kv-note">출처 ' + esc(f.src) + ' · 기준 ' + esc(f.asof) + ' · 단위 억원(원문 천원 환산)</p>';
+    return h + '</tbody></table></div><p class="kv-note">출처 ' + esc(f.src) + ' · 기준 ' + esc(f.asof) + ' · 단위 억원(원문 천원 환산)' + (note ? ' · ' + esc(note) : '') + '</p>';
   }
   function eok(v) { return v == null ? '미확보' : nf.format(Math.round(v)); }
   function dartTable(c) {
