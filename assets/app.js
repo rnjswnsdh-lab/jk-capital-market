@@ -1670,14 +1670,15 @@
 
 
 
+  /* 2026-12-24 준오 님 지시 — '담당자 전체' 탭 없앰(통화 "이 탭은 필요 없는 탭"). 옛 링크(#/customers/contacts)는 고객 탭 첫 화면으로 돌립니다. */
   function custHead(cur) {
-    return subTabs([['#/customers/amc', 'AMC·담당자', amcCount()], ['#/customers/contacts', '담당자 전체', allContacts().length],
+    return subTabs([['#/customers/amc', 'AMC·투자사', amcCount()],
       ['#/customers/si', 'SI 고객', SI.length]], cur);
   }
   function customersView(tab) {
     if (tab === 'si') { document.title = 'SI 고객 · JK 캐피탈마켓'; siView(custHead('SI 고객')); }
-    else if (tab === 'contacts') { document.title = '담당자 전체 · JK 캐피탈마켓'; contactsView(custHead('담당자 전체')); }
-    else { document.title = 'AMC·담당자 · JK 캐피탈마켓'; ownersView(custHead('AMC·담당자')); }
+    else if (tab === 'contacts') { location.replace('#/customers'); return; }
+    else { document.title = 'AMC·투자사 · JK 캐피탈마켓'; ownersView(custHead('AMC·투자사')); }
   }
 
   /* ══ 연락처 상태 줄 — 파일을 고르는 자리가 아니라, 서버 연결 상태만 한 줄로 알립니다 ══ */
@@ -1686,7 +1687,7 @@
       '<div class="rb-l"><b>담당자 연락처</b> ' + esc(ctStatusText()) + '</div></div>';
   }
 
-  /* ══ 담당자 전체 — 운용사 담당자를 한 줄로 모아 팀(투자·운영)으로 가름 ══ */
+  /* ══ 담당자 전체(2026-12-24 탭 제거 — 함수는 보존, 화면에서는 쓰지 않음) — 운용사 담당자를 한 줄로 모아 팀(투자·운영)으로 가름 ══ */
   var CTQ = { q: '' };
   function allContacts() {
     var out = [];
@@ -1793,7 +1794,7 @@
       return '<div class="logrow"><span class="lm"><b>' + esc(c.n) + '</b> ' + esc(c.t || '') + '</span></div>';
     }).join('') + '</div>';
   }
-  /* ── 고객①: AMC·담당자 (운용사 → 컨택트 → 탭핑 물건) ── */
+  /* ── 고객①: AMC·투자사 (운용사·투자사 → 컨택트 → 탭핑 물건) ── */
   function normOwn(s) {
     return String(s || '').split(/[(\（]/)[0].replace(/㈜/g, '').replace(/\s*개발$/, '').trim();
   }
@@ -1863,11 +1864,14 @@
   var SO = { q: '', only: 'ALL', grp: 'ALL', limit: 250 };
   /* 아티클에서 연 운용사 카드 — 목록 상한·필터에 가리지 않도록 맨 앞으로 끌어올립니다. */
   var OWN_FOCUS = '';
-  var OWN_GRPS = ['AMC·해외', '증권·PB·WM', '개발·시공', 'LP·SI·법인', '자문사·매매', '자문사·LM·TR', '기타'];
+  /* 2026-12-24 준오 님 지시 — 그룹 분리(AMC/해외 투자사 · 증권/PB·WM · SI/LP) · 기타 그룹 없앰 · LP는 맨 아래 */
+  var OWN_GRPS = ['AMC', '해외 투자사', '증권', 'PB·WM', '개발·시공', 'SI', '자문사·매매', '자문사·LM·TR', 'LP'];
   function ownGrp(o) {
     var g = String(o.grp || '');
-    if (!g) return '기타';
     if (g === '자문사·매입매각') return '자문사·매매';
+    if (g === 'AMC·해외') return 'AMC';
+    if (g === '증권·PB·WM') return '증권';
+    if (g === 'LP·SI·법인') return 'SI';
     return g;
   }
   function ownFilter(o, only) {
@@ -1960,7 +1964,7 @@
     }
     var withMail = rows.filter(function (o) { return o.mailn; }).length;
 
-    var h = '<div class="phead"><div><h1>AMC·담당자</h1>' +
+    var h = '<div class="phead"><div><h1>AMC·투자사</h1>' +
       '<p class="lead">회사가 곧 고객입니다. 회사 이름을 검색해 짧은 카드에서 고르면, 그 자리에서 담당자·기록·보유 물건이 펼쳐집니다. 담당자를 누르면 메일 쓰기가 열립니다(주소는 화면에 표시하지 않음).</p></div>' +
       '<span class="sp"></span><div class="asof">기준 ' + esc(XM.asOf || META.asof || '2026-12-15') + '</div></div>';
     if (head) h = head + h;
@@ -5409,7 +5413,7 @@
     else if (cur === 'gov') { assetsSubView('gov', ''); return; }                   /* 옛 링크 호환 — 물건 탭 안 종전부동산 */
     else if (cur === 'hotel') { document.title = '호텔 · JK 캐피탈마켓'; hotelView(); }
     else if (cur === 'market') { document.title = '시장분석 · JK 캐피탈마켓'; marketView(); }
-    else if (cur === 'owners') { document.title = 'AMC·담당자 · JK 캐피탈마켓'; ownersView(); }
+    else if (cur === 'owners') { document.title = 'AMC·투자사 · JK 캐피탈마켓'; ownersView(); }
     else if (cur === 'si') { document.title = 'SI 고객 · JK 캐피탈마켓'; siView(); }
     else if (cur === 'co') { document.title = '기업 상세 · JK 캐피탈마켓'; companyView(parts[1]); }
     else if (cur === 'dc') { document.title = '물건 · JK 캐피탈마켓'; assetsView('데이터센터'); }
@@ -5550,7 +5554,7 @@
         var cv = String(cr.getAttribute('data-ctrow')).split('|');
         openMail(cv[0], cv[1]); return;
       }
-      /* 팀 필터 — 회사 상세·담당자 전체에 같이 걸립니다 */
+      /* 팀 필터 — 회사 상세에 걸립니다 */
       var tf = e.target.closest('[data-ctf]');
       if (tf) {
         e.preventDefault(); e.stopPropagation();
