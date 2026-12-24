@@ -742,6 +742,9 @@
     /* 시장지표 — 원본 사이트 홈 "섹터별 3Q 지표" 타일 양식(카드 전환·점·누르면 섹터 리포트) */
     h += mktStripHTML();
 
+    /* 🏗️ 섹터별 공사비 · LH 표준건축비 — 딜브릿지 공개 자료 위젯 이식 (2026-12-24 지시) */
+    if (window.ConstructionCost && window.ConstructionCost.sectionHTML) h += window.ConstructionCost.sectionHTML();
+
     /* 아티클 — 시장지표 바로 아래 */
     if (ART.length) {
       h += '<div class="block"><h2>시장·딜 아티클 <span style="font-weight:400;color:var(--muted);font-size:13px">' + ART.length + '건</span></h2>' +
@@ -774,6 +777,7 @@
     view.innerHTML = h;
     document.querySelectorAll('[data-adv]').forEach(function (r) { r.addEventListener('click', function () { location.hash = '#/advisors/' + r.getAttribute('data-adv'); }); });
     bindMktStrip();
+    if (window.ConstructionCost && window.ConstructionCost.afterRender) { try { window.ConstructionCost.afterRender(); } catch (e3) { } }
   }
   function secRow(href, nm, ct, sub) {
     var digits = (String(ct).match(/[\d,]+/) || ['0'])[0];
