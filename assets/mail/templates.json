@@ -1,0 +1,232 @@
+{
+  "name": "NAI Korea 메일 레이아웃 템플릿",
+  "version": "2026-12-24",
+  "created": "2026-12-24",
+  "owner": "NAI Korea · 권준오 상무 (jk@naikorea.com)",
+  "summary": "딜 소개·딜리스트 메일용 NAI Korea 레이아웃 4종. HTML은 table + 인라인 CSS(이메일 클라이언트 호환)이며, { {KEY} } 플레이스홀더를 데이터로 치환해 사용한다.",
+  "render": {
+    "script": "render.py",
+    "browser_script": "render.js",
+    "cli": "python3 render.py <template_id> --data <data.json> --out <out.html>",
+    "syntax": {
+      "var": "{{KEY}} — HTML 이스케이프 후 치환",
+      "loop": "{{#LIST}}...{{/LIST}} — 배열이면 항목마다 반복",
+      "inverted": "{{^KEY}}...{{/KEY}} — 값이 없을 때만"
+    }
+  },
+  "brand": {
+    "navy": "#00377B",
+    "navy_dark": "#00254F",
+    "red": "#AF2D37",
+    "ink": "#1F2328",
+    "gray": "#6B7280",
+    "line": "#D9DEE7",
+    "bg": "#EEF1F5",
+    "font_stack": "'Malgun Gothic','맑은 고딕','Apple SD Gothic Neo','Noto Sans KR','NanumGothic',sans-serif",
+    "logo_white": "assets/logo_white.png",
+    "logo_dark": "assets/logo_head.png",
+    "logo_note": "로고는 전달 메일에서 공개 URL로 호스팅한 뒤 {{LOGO_WHITE}}(네이비 바용)·{{LOGO_DARK}}(흰 배경용, assets/logo_head.png)에 절대 URL을 넣는다. data:uri는 Gmail 등에서 차단된다."
+  },
+  "common_placeholders": {
+    "SUBJECT": "메일 제목 (HTML <title>)",
+    "PREHEADER": "미리보기 텍스트(본문에 안 보이는 첫 줄)",
+    "DATE": "기준일 표기. 예: 2026. 12. 24",
+    "RECIPIENT": "수신자 호칭. 예: 대표님 / 김○○ 본부장님 (본문에 '안녕하세요, {{RECIPIENT}},' 로 들어감)",
+    "LOGO_WHITE": "네이비 배경용 NAI Korea 로고 URL",
+    "LOGO_DARK": "흰 배경용 NAI Korea 로고 URL",
+    "SENDER_NAME": "서명 이름 (권준오 JK Kwon)",
+    "SENDER_TITLE": "서명 직함 (상무, Managing Director)",
+    "SENDER_EMAIL": "jk@naikorea.com",
+    "SENDER_MOBILE": "+82 10 7731 4316",
+    "SENDER_OFFICE": "+82 2 508 1180",
+    "SENDER_FAX": "+82 2 508 1184",
+    "OFFICE_ADDRESS_EN": "10F Jung-Hun Bldg., 516 Teheran-ro, Gangnam-gu, Seoul, Korea",
+    "OFFICE_ADDRESS_KR": "서울시 강남구 테헤란로 516 정헌빌딩 10층",
+    "WEBSITE": "www.naikorea.com",
+    "NAI_GLOBAL_DISCLAIMER": "서명 하단 NAI Global 영문 소개(회사 표준 블록)",
+    "CONFIDENTIALITY": "하단 비밀 유지 문구",
+    "DISCLAIMER": "하단 면책 문구",
+    "COPYRIGHT": "© 2026 NAI Korea. All rights reserved."
+  },
+  "templates": [
+    {
+      "id": "classic_brief",
+      "order": 1,
+      "code": "A",
+      "name": "A안 · 클래식 브리핑",
+      "label": "A. 클래식 브리핑",
+      "description": "흰 바탕·네이비 딜 헤더·핵심 지표 표 중심의 가장 격식 있는 단일 딜 소개. 상단 NAI Korea 워드마크 바 → 인사 → 딜 헤더(지역·규모·가격) → 자산 개요 표 → 투자 포인트 → 다음 단계 → 서명 → 면책.",
+      "use_when": "단일 딜을 투자자·기관에 처음 소개하거나, 지표 표를 정식으로 전달할 때 (티저·IM 송부 커버 메일).",
+      "layout": "single_deal",
+      "width_px": 680,
+      "html": "A_classic_brief.html",
+      "preview": "A_classic_brief_preview.png",
+      "sample_html": "samples/A_classic_brief_sample.html",
+      "sample_data": "samples/A_classic_brief.data.json",
+      "sample_summary": "종로플레이스 매각 — 서울 CBD, 연면적 45,735㎡(13,835평), 임대율 100%·WALE 4.01년, 2027년 3월 10일 입찰.",
+      "placeholders": [
+        "SUBJECT",
+        "PREHEADER",
+        "RECIPIENT",
+        "KICKER",
+        "DEAL_NAME",
+        "HEADLINE",
+        "HERO_LOC",
+        "HERO_SIZE",
+        "HERO_PRICE",
+        "INTRO",
+        "FACTS_NOTE",
+        "CTA_TITLE",
+        "CTA"
+      ],
+      "blocks": {
+        "FACTS": [
+          "label",
+          "value"
+        ],
+        "HIGHLIGHTS": [
+          "text"
+        ]
+      }
+    },
+    {
+      "id": "deal_cards",
+      "order": 2,
+      "code": "B",
+      "name": "B안 · 딜 카드",
+      "label": "B. 딜 카드",
+      "description": "물건마다 카드 블록(번호·딜명·태그·입지·규모·임차·가격 강조 바). 여러 딜을 한 메일에 묶어 각 건을 독립 카드로 보여준다. 딜 수만큼 DEALS 배열을 늘리면 된다.",
+      "use_when": "신규 매각 건 2~5건을 한 번에 묶어 소개할 때 (주요 건 요약 메일).",
+      "layout": "multi_card",
+      "width_px": 680,
+      "html": "B_deal_cards.html",
+      "preview": "B_deal_cards_preview.png",
+      "sample_html": "samples/B_deal_cards_sample.html",
+      "sample_data": "samples/B_deal_cards.data.json",
+      "sample_summary": "딜 카드 3건 — 종로플레이스 매각 / 부산 와이즈파크 광복점 / 김포 고촌 KMTC물류센터.",
+      "placeholders": [
+        "SUBJECT",
+        "PREHEADER",
+        "DATE",
+        "RECIPIENT",
+        "INTRO",
+        "SECTION_TITLE",
+        "CTA_TITLE",
+        "CTA"
+      ],
+      "blocks": {
+        "DEALS": [
+          "no",
+          "name",
+          "tag",
+          "loc",
+          "size",
+          "tenancy",
+          "price",
+          "note"
+        ]
+      }
+    },
+    {
+      "id": "deal_list",
+      "order": 3,
+      "code": "C",
+      "name": "C안 · 리스트형 (테이블)",
+      "label": "C. 리스트형 테이블",
+      "description": "여러 건을 표 한 장으로 정리(No·딜명·지역/규모·금액·일정·진행). 2027 딜리스트·파이프라인 요약에 쓴다. 행은 ROWS 배열로 늘어나며 bg 색으로 줄무늬를 준다.",
+      "use_when": "2027 딜리스트, 분기 파이프라인 공유, 여러 건을 한눈에 비교해 보낼 때.",
+      "layout": "table_list",
+      "width_px": 680,
+      "html": "C_deal_list.html",
+      "preview": "C_deal_list_preview.png",
+      "sample_html": "samples/C_deal_list_sample.html",
+      "sample_data": "samples/C_deal_list.data.json",
+      "sample_summary": "2027년 파이프라인 5건 — 종로플레이스·부산 와이즈파크·김포 고촌 KMTC·양산공장(DC)·용산 포르쉐타워.",
+      "placeholders": [
+        "SUBJECT",
+        "PREHEADER",
+        "RECIPIENT",
+        "EYEBROW",
+        "LIST_TITLE",
+        "LIST_SUBTITLE",
+        "INTRO",
+        "TABLE_NOTE",
+        "CTA_TITLE",
+        "CTA"
+      ],
+      "blocks": {
+        "ROWS": [
+          "no",
+          "bg",
+          "name",
+          "area",
+          "size",
+          "size2",
+          "price",
+          "schedule",
+          "status"
+        ]
+      }
+    },
+    {
+      "id": "radar_alert",
+      "order": 4,
+      "code": "D",
+      "name": "D안 · 레이더 알림 (짧은 노트)",
+      "label": "D. 레이더 알림",
+      "description": "3~5줄 짧은 딜 하이라이트 + '자세히 문의' 박스. 600px 폭의 짧은 노트형으로, 한 건의 핵심 사실만 빠르게 알린다.",
+      "use_when": "신규 딜이 나왔을 때 짧게 알리는 알림 메일, 한 건의 핵심 소식(신규 부지·DC 후보지 등).",
+      "layout": "short_note",
+      "width_px": 600,
+      "html": "D_radar_alert.html",
+      "preview": "D_radar_alert_preview.png",
+      "sample_html": "samples/D_radar_alert_sample.html",
+      "sample_data": "samples/D_radar_alert.data.json",
+      "sample_summary": "양산 북정동 공장 — AI 데이터센터 전환 후보지(대지 6,778.8평, 희망가 169억 원).",
+      "placeholders": [
+        "SUBJECT",
+        "PREHEADER",
+        "RECIPIENT",
+        "EYEBROW",
+        "KICKER",
+        "TITLE",
+        "SUBTITLE",
+        "CTA_TITLE",
+        "CTA",
+        "CONTACT_LINE"
+      ],
+      "blocks": {
+        "POINTS": [
+          "text"
+        ]
+      }
+    }
+  ],
+  "sample_data_policy": {
+    "source": "캐마(PROPS·PL_DEALS) 및 공개 자료에서 확인된 값만 사용. 내부 수수료·수익인식·파트너 배분 금액은 넣지 않음(배포용).",
+    "checked": "2026-12-24",
+    "notes": [
+      "종로플레이스: 연면적 45,735㎡(13,835평)·B7~14F·주차 202대·2010-11 준공·대상그룹 5년 재계약(64.4%, 2031-12 만기)·임대율 100%·WALE 4.01년·명목 99,788원/평·월·실효 76,864원/평·월·2027년 NOI 160.4억 원·3/10 입찰(2026-10-31 렌트롤 기준).",
+      "부산 와이즈파크 광복점: 부산 중구 광복로39번길 6(창선동1가 12-1)·대지 1,917.4㎡(580.01평)·연면적 16,057.43㎡(4,857.37평)·B4~8F·호텔 81실→2~8층 213실 전환 계획·매각가 미공개(매수자 가격 제안 방식).",
+      "김포 고촌 KMTC물류센터: 경기 김포시 고촌읍 전호리 704·B1~6F·연면적 13,998.35㎡(4,234.50평)·2016-07 준공·KMTC로지스틱스㈜ 전층 통임차(만기 2031-07)·월 199,020,640원.",
+      "양산공장(삼양패키징 북정동 872-1): 대지 6,778.8평·연면적 3,285.3평·1995년 준공·일반공업지역(건폐율 30%·용적률 300%)·양산IC 인접·매각 희망가 169억 원·매수 시 임대계약 중도해지 가능·154kV 권역(AIDC 특별법 2027-03-10 시행, 비수도권 50MW 이하 전력계통영향평가 면제).",
+      "용산 포르쉐타워(이촌동 212-1): 대지 530.9평·연면적 10,559.42㎡(3,194.24평)·B4~6F·2017-07 준공."
+    ]
+  },
+  "integration_jkcm": {
+    "where": "캐마 assets/app.js mailComposer() (#mm-body textarea → mailto:)",
+    "note": "mailto:는 HTML 본문을 보낼 수 없다. 템플릿을 쓰려면 ① 렌더된 HTML을 서식 있는 텍스트로 클립보드 복사(ClipboardItem text/html) 후 네이버웍스 본문에 붙여넣기, 또는 ② 서버 발송에서 HTML 본문으로 전송한다.",
+    "option_shape": {
+      "id": "classic_brief",
+      "label": "A. 클래식 브리핑",
+      "hint": "단일 딜 · 지표 표 중심"
+    },
+    "field_map_example": {
+      "DEAL_NAME": "prop.name",
+      "HERO_SIZE": "prop.size",
+      "FACTS[].value": "prop.where / prop.size / sale.sched 등",
+      "ROWS[].name": "PL_DEALS[].deal",
+      "ROWS[].price": "sale.want 또는 '협의'"
+    }
+  }
+}

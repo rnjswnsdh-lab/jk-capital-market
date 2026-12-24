@@ -1869,7 +1869,8 @@
   /* ══ 연락처 상태 줄 — 파일을 고르는 자리가 아니라, 서버 연결 상태만 한 줄로 알립니다 ══ */
   function rollBarHTML() {
     return '<div class="rollbar' + (ctInternal() ? ' on' : '') + '">' +
-      '<div class="rb-l"><b>담당자 연락처</b> ' + esc(ctStatusText()) + '</div></div>';
+      '<div class="rb-l"><b>담당자 연락처</b> ' + esc(ctStatusText()) + '</div>' +
+      (isTeam() ? '' : '<div class="rb-r"><button class="btn sm" type="button" id="mailLaunchBtn" title="캐마 투자자 메일 발송기 — 레이아웃 4종·테마·그룹 개별 발송·발송 로그">✉ 메일 발송기 · 그룹</button></div>') + '</div>';
   }
 
   /* ══ 담당자 전체(2026-12-24 탭 제거 — 함수는 보존, 화면에서는 쓰지 않음) — 운용사 담당자를 한 줄로 모아 팀(투자·운영)으로 가름 ══ */
@@ -4711,8 +4712,12 @@
 
   /* ══ 메일 작성 창 — 보내기 전에 반드시 편집·확인. 자동 발송하지 않습니다. ══ */
   function openMail(owner, who) {
+    /* 2026-12-24 — 메일 발송기(템플릿·테마·그룹·로그)는 관리자 전용. 팀 열람 모드에서는 열지 않습니다. */
+    if (isTeam()) {
+      openModal('✉ 메일 쓰기', '<p class="kv-note">팀 열람 모드에서는 메일 쓰기 창을 열 수 없습니다. 메일 발송기(발송·로그·이메일 주소)는 관리자 전용입니다.</p>');
+      return;
+    }
     var ct = (XCT[owner] || []).filter(function (x) { return x.n === who; })[0] || { n: who, t: '' };
-    var subj = '[' + owner + '] 보유 자산 관련 인사';
     var cmail = ct.mail || '';                    /* 서버에서 받은 주소는 메모리에만 둡니다 */
     if (!cmail && ctLookupable()) {
       openModal('✉ ' + who + ' 님께 메일 쓰기', '<p class="kv-note">서버에서 주소를 확인하는 중…</p>', { wide: true });
@@ -4723,6 +4728,12 @@
   }
   /* 메일 쓰기 창 — 주소는 이 창 안에서만 보이고, 실제 발송은 메일 앱에서 직접 합니다. 전화번호는 표시하지 않습니다. */
   function mailComposer(owner, who, ct, to) {
+    /* 2026-12-24 — 캐마 투자자 메일 발송기(cm-mail.js)가 있으면 새 작성창(템플릿 4종·테마·서명 토글·로그)으로 엽니다. */
+    if (window.JKCM_MAIL && window.JKCM_MAIL.openRecipient) {
+      closeModal();
+      window.JKCM_MAIL.openRecipient({ owner: owner || '', who: who || '', n: ct.n || who || '', t: ct.t || '', dept: ct.dept || '', email: to || ct.mail || '' });
+      return;
+    }
     var body = (ct.n ? ct.n + ' ' + (ct.t || '') + '님,\n\n' : '') +
       owner + '에서 보유·운용 중인 자산과 관련해 연락드립니다.\n' +
       '만기·매각 일정과 관련해 저희가 도울 수 있는 부분이 있어 인사드립니다.\n\n' +
@@ -4762,6 +4773,44 @@
       cp.textContent = '복사됨';
     });
   }
+
+  /* ── 캐마 투자자 메일 발송기(cm-mail.js)에 넘기는 담당자 조회 창구 ──
+     이메일은 사내 세션에서 서버로 받아 메모리(XCT)에만 둔 값을 그대로 넘기고,
+     cm-mail 은 그 값을 localStorage 에 저장하지 않습니다(직접 입력한 주소만 저장). */
+  window.JKCM_MAIL_HOOKS = {
+    contacts: function () {
+      var out = [];
+      Object.keys(XCT).forEach(function (own) {
+        var kind = (XO[own] || {}).kind || '';
+        (XCT[own] || []).forEach(function (c) {
+          if (isPrevCt(c, own) || !ctShow(c)) return;
+          out.push({ own: own, n: c.n, t: c.t || '', dept: c.dept || '', team: c.team || teamOf(c),
+            hasMail: !!(c.mail || c.hasMail), mail: c.mail || '', kind: kind });
+        });
+      });
+      var EXO = (window.JKCM_OWNER_CTS || {}).owners || {};
+      Object.keys(EXO).forEach(function (own) {
+        if (XCT[own]) return;
+        var kind = (XO[own] || {}).kind || '';
+        (EXO[own].cts || []).forEach(function (c) {
+          if (isPrevCt(c, own)) return;
+          out.push({ own: own, n: c.n, t: c.t || '', dept: c.dept || '', team: c.team || teamOf(c),
+            hasMail: !!(c.mail || c.hasMail), mail: c.mail || '', kind: kind });
+        });
+      });
+      return out;
+    },
+    mailOf: function (own, n) {
+      var c = (XCT[own] || []).filter(function (x) { return x.n === n; })[0];
+      if (c && c.mail) return c.mail;
+      var g = ((window.JKCM_OWNER_CTS || {}).owners || {})[own];
+      var e = g && (g.cts || []).filter(function (x) { return x.n === n; })[0];
+      return (e && e.mail) || '';
+    },
+    lookupMail: function (own, n) { return ctServerMail(own, n); },
+    isTeam: function () { return isTeam(); },
+    isAdmin: function () { return isAdminMode(); }
+  };
 
   /* 접촉 단계 — 쌓인 기록에서 자동으로 올라갑니다(미접촉 → 연락 → 미팅 → RFP → 종결). */
   function contactStage(kind, id) {
@@ -6115,6 +6164,7 @@
     try { document.body.classList.remove('asdist-on'); } catch (eP1) { }
     if (!_isGdRoute && window.JKCM_BLOCKS3D) { try { window.JKCM_BLOCKS3D.destroy(); } catch (eG3) { /* noop */ } }
     $('#nav').innerHTML = navHTML(cur);
+    var mbt = $('#mailBtn'); if (mbt) mbt.style.display = isTeam() ? 'none' : '';
     /* 지도 화면(지도·Project GD)은 딜브릿지처럼 전체 폭·화면 높이를 그대로 채웁니다 (2026-12-23). 다른 화면은 기존 폭 그대로입니다. */
     if (view) view.className = 'wrap' + ((cur === 'map' || cur === 'assets' || cur === 'gn18' || cur === 'gov') ? ' mapwide' : '');
     syncHdrH();
@@ -6205,6 +6255,11 @@
     if (rb) rb.addEventListener('click', refreshData);
     var lb = $('#logoutBtn');
     if (lb) lb.addEventListener('click', logout);
+    var mbtn = $('#mailBtn');
+    if (mbtn) {
+      if (isTeam()) mbtn.style.display = 'none';
+      mbtn.addEventListener('click', function () { if (isTeam()) return; if (window.JKCM_MAIL) window.JKCM_MAIL.open(); });
+    }
     var rs = $('#rsync');
     if (rs) { try { var ls = localStorage.getItem('jkcm:lastSync'); if (ls) rs.textContent = '마지막 동기화 ' + ls; } catch (e) {} }
     var fa = $('#footAsof');
@@ -6287,6 +6342,11 @@
         });
         writeAct(dv[0], dv[1], dd);
         var yy2 = window.scrollY; route(); window.scrollTo(0, yy2); return;
+      }
+      var mlb = e.target.closest('#mailLaunchBtn');
+      if (mlb) {
+        e.preventDefault(); e.stopPropagation();
+        if (window.JKCM_MAIL) window.JKCM_MAIL.open(); return;
       }
       var ml = e.target.closest('[data-mail]');
       if (ml) {

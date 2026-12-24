@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns="http://www.w3.org/1999/xhtml">
+<head>
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="x-apple-disable-message-reformatting">
+<title>{{SUBJECT}}</title>
+</head>
+<body style="margin:0;padding:0;background-color:#EEF1F5;-webkit-text-size-adjust:100%;">
+<div style="display:none;font-size:1px;line-height:1px;max-height:0;max-width:0;opacity:0;overflow:hidden;color:#EEF1F5;">{{PREHEADER}}</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;background-color:#EEF1F5;border-collapse:collapse;">
+<tr><td align="center" style="padding:28px 10px;">
+
+<table role="presentation" width="680" cellpadding="0" cellspacing="0" border="0" style="width:680px;background-color:#FFFFFF;border:1px solid #D9DEE7;border-collapse:collapse;">
+
+  <!-- HEADER -->
+  <tr><td height="4" style="height:4px;line-height:4px;font-size:0;background-color:#AF2D37;">&nbsp;</td></tr>
+  <tr>
+    <td style="padding:20px 34px;background-color:#FFFFFF;border-bottom:1px solid #E3E7EE;">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;">
+        <tr>
+          <td width="55%" align="left" valign="middle">
+            <img src="{{LOGO_DARK}}" width="130" height="41" alt="NAI Korea" style="display:block;width:130px;height:41px;border:0;outline:none;">
+          </td>
+          <td width="45%" align="right" valign="middle" style="font-family:'Malgun Gothic','맑은 고딕','Apple SD Gothic Neo','Noto Sans KR','NanumGothic',sans-serif;font-size:10px;letter-spacing:1.6px;color:#7A8290;font-weight:bold;line-height:1.4;">
+            DEAL HIGHLIGHTS&nbsp;&nbsp;|&nbsp;&nbsp;{{DATE}}
+          </td>
+        </tr>
+      </table>
+    </td>
+  </tr>
+
+  <!-- BODY -->
+  <tr>
+    <td style="padding:28px 36px 0 36px;font-family:'Malgun Gothic','맑은 고딕','Apple SD Gothic Neo','Noto Sans KR','NanumGothic',sans-serif;font-size:14px;line-height:1.75;color:#1F2328;word-break:keep-all;">
+      <p style="margin:0 0 2px 0;">안녕하세요, {{RECIPIENT}},</p>
+      <p style="margin:0 0 14px 0;">NAI Korea 권준오 상무입니다.</p>
+      <p style="margin:0 0 4px 0;">{{INTRO}}</p>
+
+      <p style="margin:24px 0 10px 0;font-size:11px;letter-spacing:1.8px;color:#AF2D37;font-weight:bold;">{{SECTION_TITLE}}</p>
+
+      {{#DEALS}}
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;margin:0 0 16px 0;border-collapse:collapse;background-color:#FFFFFF;border:1px solid #D9DEE7;border-top:3px solid #00377B;">
+        <tr>
+          <td style="padding:16px 20px 10px 20px;">
+            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;">
+              <tr>
+                <td align="left" valign="middle">
+                  <span style="font-family:'Malgun Gothic','맑은 고딕','Apple SD Gothic Neo','Noto Sans KR','NanumGothic',sans-serif;font-size:20px;font-weight:bold;color:#AF2D37;line-height:1.2;">{{no}}</span>
+                  <span style="font-family:'Malgun Gothic','맑은 고딕','Apple SD Gothic Neo','Noto Sans KR','NanumGothic',sans-serif;font-size:17px;font-weight:bold;color:#00377B;line-height:1.3;">&nbsp;{{name}}</span>
+                </td>
+                <td align="right" valign="middle">
+                  <span style="display:inline-block;padding:4px 10px;background-color:#EAF0F8;color:#00377B;font-family:'Malgun Gothic','맑은 고딕','Apple SD Gothic Neo','Noto Sans KR','NanumGothic',sans-serif;font-size:11px;font-weight:bold;white-space:nowrap;">{{tag}}</span>
+                </td>
+              </tr>
+            </table>
+          </td>
+        </tr>
+        <tr>
+          <td style="padding:0 20px;">
+            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:collapse;border-top:1px solid #E3E7EE;">
+              <tr>
+                <td width="48" valign="top" style="width:48px;padding:7px 0;font-size:12px;line-height:1.6;color:#6B7280;font-weight:bold;">입지</td>
+                <td valign="top" style="padding:7px 0;font-size:13px;line-height:1.6;color:#1F2328;">{{loc}}</td>
+              </tr>
+              <tr>
+                <td width="48" valign="top" style="width:48px;padding:7px 0;border-top:1px solid #EEF0F4;font-size:12px;line-height:1.6;color:#6B7280;font-weight:bold;">규모</td>
+                <td valign="top" style="padding:7px 0;border-top:1px solid #EEF0F4;font-size:13px;line-height:1.6;color:#1F2328;">{{size}}</td>
+              </tr>
+              <tr>
+                <td width="48" valign="top" style="width:48px;padding:7px 0;border-top:1px solid #EEF0F4;font-size:12px;line-height:1.6;color:#6B7280;font-weight:bold;">임차</td>
+                <td valign="top" style="padding:7px 0;border-top:1px solid #EEF0F4;font-size:13px;line-height:1.6;color:#1F2328;">{{tenancy}}</td>
+              </tr>
+            </table>
+          </td>
+        </tr>
+        <tr>
+          <td style="padding:10px 20px 0 20px;">
+            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;background-color:#00377B;border-collapse:collapse;">
+              <tr>
+                <td align="left" style="padding:9px 14px;font-family:'Malgun Gothic','맑은 고딕','Apple SD Gothic Neo','Noto Sans KR','NanumGothic',sans-serif;font-size:11px;color:#A9BDD8;letter-spacing:0.5px;">가격</td>
+                <td align="right" style="padding:9px 14px;font-family:'Malgun Gothic','맑은 고딕','Apple SD Gothic Neo','Noto Sans KR','NanumGothic',sans-serif;font-size:13px;color:#FFFFFF;font-weight:bold;">{{price}}</td>
+              </tr>
+            </table>
+          </td>
+        </tr>
+        <tr>
+          <td style="padding:8px 20px 14px 20px;font-size:11.5px;line-height:1.55;color:#6B7280;">{{note}}</td>
+        </tr>
+      </table>
+      {{/DEALS}}
+
+      <!-- NEXT STEP -->
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;margin-top:8px;border-collapse:collapse;background-color:#F4F6F9;border-left:3px solid #AF2D37;">
+        <tr>
+          <td style="padding:14px 18px;">
+            <p style="margin:0 0 4px 0;font-size:12px;font-weight:bold;color:#00377B;letter-spacing:0.5px;">{{CTA_TITLE}}</p>
+            <p style="margin:0;font-size:13.5px;line-height:1.65;color:#1F2328;">{{CTA}}</p>
+          </td>
+        </tr>
+      </table>
+
+      <!-- CLOSING -->
+      <p style="margin:24px 0 0 0;">필요하시거나 궁금한 점 있으시면 언제든지 편히 연락 주시기 바랍니다.</p>
+      <p style="margin:14px 0 0 0;">감사합니다.</p>
+      <p style="margin:8px 0 0 0;">권준오 드림</p>
+    </td>
+  </tr>
+
+  <!-- SIGNATURE -->
+  <tr>
+    <td style="padding:22px 36px 26px 36px;border-top:1px solid #E3E7EE;">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:collapse;">
+        <tr><td style="padding:0 0 10px 0;"><img src="{{LOGO_DARK}}" width="118" height="37" alt="NAI Korea" style="display:block;width:118px;height:37px;border:0;outline:none;"></td></tr>
+        <tr>
+          <td style="font-family:'Malgun Gothic','맑은 고딕','Apple SD Gothic Neo','Noto Sans KR','NanumGothic',sans-serif;font-size:12px;line-height:1.65;color:#1F2328;word-break:keep-all;">
+            <span style="font-size:14px;font-weight:bold;color:#AF2D37;">{{SENDER_NAME}}</span><br>
+            {{SENDER_TITLE}}<br><br>
+            Capital Markets I Private Deals<br>
+            <a href="mailto:{{SENDER_EMAIL}}" style="color:#00377B;text-decoration:none;">{{SENDER_EMAIL}}</a><br><br>
+            <span style="font-weight:bold;color:#AF2D37;">NAI Korea</span><br>
+            {{OFFICE_ADDRESS_EN}}<br>
+            {{OFFICE_ADDRESS_KR}}<br>
+            <a href="https://{{WEBSITE}}" style="color:#00377B;text-decoration:none;">{{WEBSITE}}</a><br><br>
+            Mobile {{SENDER_MOBILE}}&nbsp;&nbsp;·&nbsp;&nbsp;Office {{SENDER_OFFICE}}&nbsp;&nbsp;·&nbsp;&nbsp;Fax {{SENDER_FAX}}
+          </td>
+        </tr>
+        <tr>
+          <td style="padding:14px 0 0 0;font-family:'Malgun Gothic','맑은 고딕','Apple SD Gothic Neo','Noto Sans KR','NanumGothic',sans-serif;font-size:10.5px;line-height:1.55;color:#8A8F98;">{{NAI_GLOBAL_DISCLAIMER}}</td>
+        </tr>
+      </table>
+    </td>
+  </tr>
+
+  <!-- FOOTER -->
+  <tr>
+    <td style="padding:18px 36px 20px 36px;background-color:#F5F7FA;border-top:1px solid #E3E7EE;font-family:'Malgun Gothic','맑은 고딕','Apple SD Gothic Neo','Noto Sans KR','NanumGothic',sans-serif;font-size:11px;line-height:1.65;color:#7A8290;word-break:keep-all;">
+      {{CONFIDENTIALITY}}<br>
+      {{DISCLAIMER}}<br>
+      <span style="color:#9AA1AB;">{{COPYRIGHT}}</span>
+    </td>
+  </tr>
+
+</table>
+
+</td></tr>
+</table>
+</body>
+</html>

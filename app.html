@@ -24,14 +24,15 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
 <title>JK 캐피탈마켓</title>
-<link rel="stylesheet" href="assets/style.css?v=20261226c">
-<link rel="stylesheet" href="assets/market/market-analytics.css?v=20261226c">
-  <link rel="stylesheet" href="assets/dev/mass_study.css?v=20261226c">
-  <link rel="stylesheet" href="assets/dev/devcase.css?v=20261226c">
-  <link rel="stylesheet" href="assets/dev/valuation.css?v=20261226c">
-  <link rel="stylesheet" href="assets/dev/cm-analysis.css?v=20261226c">
-  <link rel="stylesheet" href="assets/dev/construction_cost.css?v=20261226c">
-  <link rel="stylesheet" href="assets/dev/cm-share.css?v=20261226c">
+<link rel="stylesheet" href="assets/style.css?v=20261226d">
+<link rel="stylesheet" href="assets/market/market-analytics.css?v=20261226d">
+  <link rel="stylesheet" href="assets/dev/mass_study.css?v=20261226d">
+  <link rel="stylesheet" href="assets/dev/devcase.css?v=20261226d">
+  <link rel="stylesheet" href="assets/dev/valuation.css?v=20261226d">
+  <link rel="stylesheet" href="assets/dev/cm-analysis.css?v=20261226d">
+  <link rel="stylesheet" href="assets/dev/construction_cost.css?v=20261226d">
+  <link rel="stylesheet" href="assets/dev/cm-share.css?v=20261226d">
+  <link rel="stylesheet" href="assets/dev/cm-mail.css?v=20261226d">
 </head>
 <body>
 <header class="hdr">
@@ -39,6 +40,7 @@
     <a class="brand" href="#/">JK <b>캐피탈마켓</b></a>
     <nav class="nav" id="nav"></nav>
     <div class="who" id="who"></div>
+    <button class="btn sm" id="mailBtn" type="button" title="캐마 투자자 메일 발송기 — 레이아웃 4종·테마·그룹 개별 발송·발송 로그 (관리자 전용)">✉ 메일 발송</button>
     <button class="btn sm refresh" id="refreshBtn" type="button" title="업데이트된 물건·아티클을 다시 받아옵니다">새로 고침</button>
     <button class="btn sm line" id="logoutBtn" type="button" title="접속 인증을 해제하고 로그인 화면으로 돌아갑니다">로그아웃</button>
     <span class="rsync" id="rsync"></span>
@@ -55,40 +57,43 @@
   <div class="dhead"><h2 id="drawerTitle"></h2><button class="x" type="button" data-close>닫기</button></div>
   <div class="dbody" id="drawerBody"></div>
 </aside>
-<script src="assets/data.js?v=20261226c"></script>
-<script src="assets/coords.js?v=20261226c"></script>
-<script src="assets/gn18.js?v=20261226c"></script>
-<script src="assets/owner-contacts.js?v=20261226c"></script>
-<script src="assets/cm-data.js?v=20261226c"></script>
-<script src="assets/cm-projects.js?v=20261226c"></script>
-<script src="assets/jongno-place-data.js?v=20261226c"></script>
-<script src="assets/kmtc-gimpo-data.js?v=20261226c"></script>
-<script src="assets/market/market_dash_2026q3.js?v=20261226c"></script>
-<script src="assets/market/market-analytics.js?v=20261226c"></script>
-<script src="assets/market/rtms.js?v=20261226c"></script>
-<script src="assets/market/market_report_2026q3.js?v=20261226c"></script>
-<script src="assets/dev/bskit-rent.js?v=20261226c"></script>
-<script src="assets/dev/cm-far.js?v=20261226c"></script>
-<script src="assets/dev/cm-buy.js?v=20261226c"></script>
-<script src="assets/dev/cm-analysis.js?v=20261226c"></script>
-<script src="assets/dev/mass_study.js?v=20261226c"></script>
-<script src="assets/dev/devcase.js?v=20261226c"></script>
-<script src="assets/dev/valsec.js?v=20261226c"></script>
-<script src="assets/dev/doc-spec.js?v=20261226c"></script>
-  <script src="assets/dev/cm-docs.js?v=20261226c"></script>
-  <script src="assets/dev/valuation.js?v=20261226c"></script>
-<script src="assets/dev/rent-2026q3.js?v=20261226c"></script>
-<script src="assets/dev/cm-score.js?v=20261226c"></script>
-<script src="assets/dev/cm-exit.js?v=20261226c"></script>
-<script src="assets/dev/construction_cost.js?v=20261226c"></script>
-<script src="assets/report.js?v=20261226c"></script>
-<script src="assets/gov_move_data.js?v=20261226c"></script>
-<script src="assets/public_recent_data.js?v=20261226c"></script>
-<script src="assets/dev/map3d.js?v=20261226c"></script>
-<script src="assets/map.js?v=20261226c"></script>
-<script src="assets/share_data.js?v=20261226c"></script>
-<script src="assets/dev/cm-share.js?v=20261226c"></script>
-<script src="assets/dev/cm-gdgov.js?v=20261226c"></script>
-<script src="assets/app.js?v=20261226c"></script>
+<script src="assets/data.js?v=20261226d"></script>
+<script src="assets/coords.js?v=20261226d"></script>
+<script src="assets/gn18.js?v=20261226d"></script>
+<script src="assets/owner-contacts.js?v=20261226d"></script>
+<script src="assets/cm-data.js?v=20261226d"></script>
+<script src="assets/cm-projects.js?v=20261226d"></script>
+<script src="assets/jongno-place-data.js?v=20261226d"></script>
+<script src="assets/kmtc-gimpo-data.js?v=20261226d"></script>
+<script src="assets/market/market_dash_2026q3.js?v=20261226d"></script>
+<script src="assets/market/market-analytics.js?v=20261226d"></script>
+<script src="assets/market/rtms.js?v=20261226d"></script>
+<script src="assets/market/market_report_2026q3.js?v=20261226d"></script>
+<script src="assets/dev/bskit-rent.js?v=20261226d"></script>
+<script src="assets/dev/cm-far.js?v=20261226d"></script>
+<script src="assets/dev/cm-buy.js?v=20261226d"></script>
+<script src="assets/dev/cm-analysis.js?v=20261226d"></script>
+<script src="assets/dev/mass_study.js?v=20261226d"></script>
+<script src="assets/dev/devcase.js?v=20261226d"></script>
+<script src="assets/dev/valsec.js?v=20261226d"></script>
+<script src="assets/dev/doc-spec.js?v=20261226d"></script>
+  <script src="assets/dev/cm-docs.js?v=20261226d"></script>
+  <script src="assets/dev/valuation.js?v=20261226d"></script>
+<script src="assets/dev/rent-2026q3.js?v=20261226d"></script>
+<script src="assets/dev/cm-score.js?v=20261226d"></script>
+<script src="assets/dev/cm-exit.js?v=20261226d"></script>
+<script src="assets/dev/construction_cost.js?v=20261226d"></script>
+<script src="assets/report.js?v=20261226d"></script>
+<script src="assets/gov_move_data.js?v=20261226d"></script>
+<script src="assets/public_recent_data.js?v=20261226d"></script>
+<script src="assets/dev/map3d.js?v=20261226d"></script>
+<script src="assets/map.js?v=20261226d"></script>
+<script src="assets/share_data.js?v=20261226d"></script>
+<script src="assets/dev/cm-share.js?v=20261226d"></script>
+<script src="assets/dev/cm-gdgov.js?v=20261226d"></script>
+<script src="assets/mail/templates-data.js?v=20261226d"></script>
+<script src="assets/mail/render.js?v=20261226d"></script>
+<script src="assets/dev/cm-mail.js?v=20261226d"></script>
+<script src="assets/app.js?v=20261226d"></script>
 </body>
 </html>
