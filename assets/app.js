@@ -18,8 +18,9 @@
      화면에 보이는 이름은 Project GD 로 통일합니다(해시 #/gn18·변수 gn18 은 링크 호환용으로 유지).
      외부 공개용이므로 매도인 실명·가격·권리관계 상세는 넣지 않습니다. */
   var GN = window.JKCM_GN18 || { blocks: [] }, GNB = GN.blocks || [], GNM = GN.meta || {};
-  /* 종전부동산 100건 — 딜브릿지(gov_move_data.js 2026-12-20)에서 온 목록. 물건 DB와 섞지 않고 별도 탭에서 봅니다.
+  /* 종전부동산 — 딜브릿지(gov_move_data.js 2026-12-20, 100건)에서 온 목록. 물건 DB와 섞지 않고 별도 탭에서 봅니다.
      2026-12-23 보강판: 누락 좌표 지오코딩(99/100) + 기관별 하위 보유·개발 부동산(sub_assets, 16개 기관 53건 — 최근 인수·개발 매칭 8건 병합 포함).
+     2026-12-24 보강③: 2026-12-23 「제2차 공공기관 지방이전 계획」 확정 174개 기관(gm-101~gm-274) + 부산 배치 세종→부산 2개 기관(gm-275~gm-276) 추가 → 모두 276건.
      최근 인수·개발 48건(신규 7개 기관)은 public_recent_data.js(JKCM_GOVMOVE_RECENT) 별도 섹션·지도 핀. */
   var GM = window.JKCM_GOVMOVE || [], GMO = window.JKCM_GOVMOVE_OVERVIEW || {};
   var GMM = (window.NAI_GOVMOVE_DATA_ENRICHED && window.NAI_GOVMOVE_DATA_ENRICHED.meta) || {};
@@ -4468,7 +4469,7 @@
       }).join('') + '<span class="gmv-lg"' + (GOVL.on ? '' : ' style="display:none"') + '><i></i>🏛️ 종전부동산 ' + nf.format(GM.filter(govHasCoord).length) + ' · 🏢 최근 인수·개발 ' + nf.format(GMRITEMS.filter(govHasCoord).length) + '</span>' +
       '</div><span class="kmap-cap"></span><span class="kbtns"><button class="btn sm kz" type="button" id="mapZoomOut" aria-label="지도 축소" title="지도 축소">−</button><button class="btn sm kz" type="button" id="mapZoomIn" aria-label="지도 확대" title="지도 확대">+</button><button class="btn sm" type="button" id="mapType">' +
       ((window.JKMap && JKMap.type && JKMap.type() === 'HYBRID') ? '일반지도' : '위성지도') + '</button><button class="btn sm map-rv-btn" type="button" id="mapRoadview" aria-pressed="false" title="지도 클릭 위치 · 선택한 물건 · 지도 중심의 카카오 로드뷰를 열고 로드뷰 도로(파란 선)를 표시합니다">📷 로드뷰</button>' +
-      '<button class="btn sm govlayer-btn' + (GOVL.on ? ' on' : '') + '" type="button" id="mapGov" aria-pressed="' + (GOVL.on ? 'true' : 'false') + '" title="지방이전 종전부동산 100건·하위 보유 부동산과 공제회·공공기관 최근 인수·개발 48건을 지도에 표시">🏛️ 종전부동산 / 공공기관</button>' +
+      '<button class="btn sm govlayer-btn' + (GOVL.on ? ' on' : '') + '" type="button" id="mapGov" aria-pressed="' + (GOVL.on ? 'true' : 'false') + '" title="지방이전 종전부동산 ' + GM.length + '건·하위 보유 부동산과 공제회·공공기관 최근 인수·개발 48건을 지도에 표시">🏛️ 종전부동산 / 공공기관</button>' +
       '<button class="btn sm" type="button" id="map3d" title="딜브릿지와 같은 3D 지도(입체 건물·섹터 색 핀)로 봅니다">🧊 3D</button><button class="btn sm" type="button" id="mapFit">전체 보기</button></span></div>' +
       '<p class="kv-note">마커는 자산 DB에 등록된 좌표에 찍습니다. 좌표 등급은 ' + Object.keys(grade).sort(function (a, b) { return grade[b] - grade[a]; }).map(function (k) { return esc(k) + ' ' + grade[k]; }).join(' · ') +
       '입니다. 같은 자리에 여러 건이 있으면 숫자로 묶어 보여 줍니다. 좌표 미확보 ' + nf.format(missing.length) + '건은 목록 아래쪽에 회색으로 두었습니다.</p>' +
@@ -4817,7 +4818,7 @@
     var insts = (GMR.meta && GMR.meta.institutions) || [];
     var h = '<section class="gmv-sec gmv-recent" id="gmRecent" aria-label="최근 인수·개발 자산">' +
       '<div class="gmv-sec-h"><h2>🏢 최근 인수·개발 (2023~2026) — 공제회·공공기관 <span>' + GMRITEMS.length + '건 · 신규 ' + insts.length + '개 기관</span></h2>' +
-      '<p class="kv-note">종전부동산 100건과 <b>별도 목록</b>입니다. 과학기술인공제회(SEMA)·한국교직원공제회·대한지방행정공제회(POBA)·군인공제회·경찰공제회·한국전력공사·한국자산관리공사(캠코)의 2023~2026년 인수·개발·신축·리모델링·매각 추진 자산을 공개 기사·공시·입찰공고로 정리했습니다. 좌표가 확인되지 않은 ' +
+      '<p class="kv-note">종전부동산 ' + GM.length + '건과 <b>별도 목록</b>입니다. 과학기술인공제회(SEMA)·한국교직원공제회·대한지방행정공제회(POBA)·군인공제회·경찰공제회·한국전력공사·한국자산관리공사(캠코)의 2023~2026년 인수·개발·신축·리모델링·매각 추진 자산을 공개 기사·공시·입찰공고로 정리했습니다. 좌표가 확인되지 않은 ' +
       GMRITEMS.filter(function (r) { return !govHasCoord(r); }).length + '건은 지도 핀 없이 <b>좌표 미확인</b>으로 표시하고, 취소·중단 건은 별도 배지로 구분합니다.</p></div>';
     h += '<div class="tools"><div class="chips wrap">' +
       '<button type="button" class="chip' + (!rf.badge ? ' on' : '') + '" data-grf="badge|">전체 ' + GMRITEMS.length + '</button>' +
@@ -4858,7 +4859,7 @@
     return h;
   }
 
-  /* ── 종전부동산 100건 (딜브릿지 반영분) ── */
+  /* ── 종전부동산 276건 (딜브릿지 반영분 100 + 2차 지방이전 확정 174 + 세종→부산 2) ── */
   function govView() {
     if (!GM.length) { view.innerHTML = '<div class="phead"><div><h1>종전부동산</h1></div></div><div class="empty">종전부동산 목록을 불러오지 못했습니다. 새로 고침해 주세요.</div>'; return; }
     ST.govF = ST.govF || {};
@@ -4880,7 +4881,7 @@
       return true;
     });
     var h = '<div class="phead"><div><h1>종전부동산 ' + lang(GM.length) + '건</h1>' +
-      '<p class="lead">지방이전·청사 신축으로 비워질 가능성이 있는 공공 청사·부지 목록입니다. 딜브릿지 보강판(2026-12-23) 100건을 그대로 옮겼고, 물건 DB와 섞지 않고 이 탭에서만 봅니다. 16개 기관 53건은 하위 보유·개발 부동산을 함께 보여 주고(공제회·공공기관 최근 인수·개발 8건 병합 포함), 나머지 기관은 ‘공개자료 미확인’으로 둡니다. 아래에 공제회·공공기관 최근(2023~2026) 인수·개발 자산 48건을 별도 섹션으로 함께 두었습니다. 공개 자료 기준 · 미확인은 ‘미확인’.</p></div>' +
+      '<p class="lead">지방이전·청사 신축으로 비워질 가능성이 있는 공공 청사·부지 목록입니다. 딜브릿지 보강판(2026-12-23) 100건에 2026-12-23 「제2차 공공기관 지방이전 계획」 확정 174개 기관과 부산 배치 세종→부산 2개 기관을 더해 모두 ' + lang(GM.length) + '건입니다. 물건 DB와 섞지 않고 이 탭에서만 봅니다. 16개 기관 53건은 하위 보유·개발 부동산을 함께 보여 주고(공제회·공공기관 최근 인수·개발 8건 병합 포함), 나머지 기관은 ‘공개자료 미확인’으로 둡니다. 「2차 공공기관 지방이전 확정(174개 기관)」 행의 지역은 이전(배치) 지역이고, 청사·주소·좌표는 공개자료로 확인된 기관(기존 행과 같은 19개 기관)만 기재했습니다. 아래에 공제회·공공기관 최근(2023~2026) 인수·개발 자산 48건을 별도 섹션으로 함께 두었습니다. 공개 자료 기준 · 미확인은 ‘미확인’.</p></div>' +
       '<span class="sp"></span><div class="asof">기준 ' + esc(GMM.asof || GMO.asof || '2026-12-20') + '<br>' + lang(GM.length) + '건 · 좌표 ' + nf.format(GM.filter(govHasCoord).length) + '건 · 하위 부동산 ' + nf.format(GM.reduce(function (n, r) { return n + ((r.sub_assets || []).length); }, 0)) + '건 · 최근 인수·개발 ' + nf.format(GMRITEMS.length) + '건</div></div>';
     h += '<div class="tools"><div class="chips">' +
       [{ v: '', label: '전체' }].concat(regs.map(function (x) { return { v: x, label: x }; })).map(function (c) {
@@ -4925,7 +4926,7 @@
     if (!list.length) h += '<tr><td colspan="9" class="empty">조건에 맞는 종전부동산이 없습니다.</td></tr>';
     h += '</tbody></table></div>';
     h += govRecentSectionHTML();
-    h += '<p class="footnote">원본: 딜브릿지 gov_move_data.js 보강판 (2026-12-23) — 공개 자료(정부 보도자료·지자체·기관 누리집·언론)만 인용, 확인 못한 값은 ‘미확인’. 하위 보유·개발 부동산은 공개 자료로 확인된 16개 기관 53건(좌표 48건, 최근 인수·개발 매칭 8건 병합 포함)이고, 나머지 기관은 공개자료 미확인입니다. 최근 인수·개발 48건은 public_recent_data.js(2026-12-23 조사) — 추정 없이 원문에 적힌 값만 기재했습니다.</p>';
+    h += '<p class="footnote">원본: 딜브릿지 gov_move_data.js 보강판 (2026-12-24) — 공개 자료(정부 보도자료·지자체·기관 누리집·언론)만 인용, 확인 못한 값은 ‘미확인’. 2026-12-24 보강: 2026-12-23 「제2차 공공기관 지방이전 계획」 확정 174개 기관(gm-101~gm-274)·부산 배치 세종→부산 2개 기관(gm-275~gm-276)을 국토교통부 보도자료 PDF 원문과 뉴시스·연합뉴스 표로 대조해 추가(기존 100건은 그대로). 하위 보유·개발 부동산은 공개 자료로 확인된 16개 기관 53건(좌표 48건, 최근 인수·개발 매칭 8건 병합 포함)이고, 나머지 기관은 공개자료 미확인입니다. 최근 인수·개발 48건은 public_recent_data.js(2026-12-23 조사) — 추정 없이 원문에 적힌 값만 기재했습니다.</p>';
     view.innerHTML = h;
     document.querySelectorAll('[data-gmf]').forEach(function (b) {
       b.addEventListener('click', function () {

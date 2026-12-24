@@ -182,7 +182,7 @@
       govBtn.setAttribute('aria-pressed', String(!!govOn));
       govBtn.style.background = govOn ? '#b45309' : '#14263a';
       govBtn.style.borderColor = govOn ? '#b45309' : '#2b4159';
-      govBtn.title = govOn ? '종전부동산·공공기관 레이어 끄기' : '종전부동산·공공기관 레이어 켜기 — 지방이전 종전부동산 100건·하위 보유 부동산과 공제회·공공기관 최근 인수·개발 48건을 표시';
+      govBtn.title = govOn ? '종전부동산·공공기관 레이어 끄기' : '종전부동산·공공기관 레이어 켜기 — 지방이전 종전부동산 ' + ((window.JKCM_GOVMOVE || []).length) + '건·하위 보유 부동산과 공제회·공공기관 최근 인수·개발 48건을 표시';
     }
     paintGovBtn();
     if (govBtn) govBtn.addEventListener('click', function () {
@@ -243,7 +243,7 @@
         }, paint: { 'text-color': '#0f1b2a', 'text-halo-color': '#ffffff', 'text-halo-width': 1.6 } });
 
         /* ── 🏛️ 종전부동산 / 공공기관 레이어 (2026-12-23) ──────────────────────────
-           · 상단 [🏛️ 종전부동산 / 공공기관] 토글이 켜지면 좌표 있는 종전부동산 99건과 최근 인수·개발 38건을 핀·라벨로 얹습니다(2026-12-23 보강②).
+           · 상단 [🏛️ 종전부동산 / 공공기관] 토글이 켜지면 좌표 있는 종전부동산과 최근 인수·개발 38건을 핀·라벨로 얹습니다(2026-12-23 보강②, 2026-12-24 보강③ 276건).
              라벨은 OpenFreeMap 글리프에 있는 'Noto Sans Bold' 만 씁니다.
            · 핀을 누르면 지도 위 플로팅 카드(#p3card)에 상세내역 + 하위 보유·개발 부동산 목록.
            · 하위 부동산을 누르면 그 좌표로 날아가 하위 카드를 띄웁니다. [← 기관 상세로]로 복귀. */
