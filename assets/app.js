@@ -2085,7 +2085,7 @@
     else h += '<p class="kv-note">움직임 기록 미기재.</p>';
     h += '<p class="kv-note">출처 통합 물건 DB si 레코드 · 기준 ' + esc((XM.asOf || '2026-12-15')) + '. 진행/완료 구분은 원문에 적힌 경우만 표시합니다.</p></div>';
 
-    h += '<div class="dsec"><h3>④ 재무 <span class="sub2">' + esc((c.fin && c.fin.asof) || '미확인') + '</span></h3>' + finTable(c.fin) + '</div>';
+    h += '<div class="dsec"><h3>④ 재무 <span class="sub2">' + esc((c.fin && c.fin.asof) || '미확인') + '</span></h3>' + finTable(c.fin) + '<h4 class="sub2" style="margin:12px 0 4px;font-weight:700">부동산 관련 계정 — DART 공시</h4>' + dartTable(c) + '</div>';
     h += '<div class="dsec"><h3>⑤ 컨택 포인트</h3>';
     var cts = [];
     var pick = (ST.sict || {})[c.id];
