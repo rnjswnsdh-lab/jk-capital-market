@@ -226,7 +226,7 @@
       fields: {
         SUBJECT: '[NAI Korea] 성탄절 인사 드립니다',
         PREHEADER: '메리 크리스마스 — NAI Korea 권준오 상무',
-        EYEBROW: 'SEASON’S GREETINGS',
+        EYEBROW: 'WITH BEST WISHES',
         KICKER: 'SEASON’S GREETINGS  |  2026',
         TITLE: '성탄절 인사를 드립니다',
         SUBTITLE: '한 해 동안 보여 주신 관심과 신뢰에 감사드립니다',
@@ -450,7 +450,7 @@
     h += '<div class="mm-opts">' +
       '<div class="mm-optrow"><span class="k">레이아웃</span>' + TPL_ORDER.map(function (id) {
         var t = TPL[id];
-        return '<button type="button" class="mm-tpl' + (S.tpl === id ? ' on' : '') + '" data-mmtpl="' + esc(id) + '" title="' + esc(t.description || '') + '"><b>' + esc(t.code) + '</b><span>' + esc(t.name) + '</span></button>';
+        return '<button type="button" class="mm-tpl' + (S.tpl === id ? ' on' : '') + '" data-mmtpl="' + esc(id) + '" title="' + esc(t.description || '') + '"><b>' + esc(t.code) + '</b><span>' + esc(String(t.name || '').replace(/^[A-D]안\s*·\s*/, '')) + '</span></button>';
       }).join('') + '<span class="mm-auto">' + esc((TPL[S.tpl] || {}).use_when || '') + '</span></div>' +
       '<div class="mm-optrow"><span class="k">계절 테마</span>' + SEASON_KEYS.map(function (k) {
         return '<button type="button" class="mm-chip' + (eff === k ? ' on' : '') + '" data-mmseason="' + k + '" title="' + esc(THEMES[k].sub) + '">' + esc(THEMES[k].short) + '</button>';
