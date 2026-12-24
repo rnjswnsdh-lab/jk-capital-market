@@ -2,7 +2,7 @@
    JK 캐피탈마켓 — 정보 공유 탭 (cm-share.js · 2026-12-24)
    -----------------------------------------------------------------------------
    사용자 지시(2026-12-24 통화):
-     "딜브릿지에서 PR·매입·팀장회의 내용을 가져와서, 캐마에 '정보 공유' 탭을 하나 만들고
+     "딜브릿지에서 TR·매입·팀장회의 내용을 가져와서, 캐마에 '정보 공유' 탭을 하나 만들고
       물건 탭과 같은 구조로 정리해 넣어라. 팀원들에게 공유하려고 하는 것이니까 게이트
       로그인한 팀원 모두가 일반 모드에서 볼 수 있게 열어라. 개인 연락처·이메일·전화는 계속 빼라."
 
@@ -67,7 +67,7 @@
   function cardList(tab) {
     var d = D(), out = [];
     if (tab === '' || tab === 'pr') (d.pr || []).forEach(function (x) {
-      out.push({ key: 'pr:' + x.id, kind: 'PR', date: x.date || '', at: x.at || x.date || '', o: x });
+      out.push({ key: 'pr:' + x.id, kind: 'TR', date: x.date || '', at: x.at || x.date || '', o: x });
     });
     if (tab === '' || tab === 'buy') (d.buy || []).forEach(function (x) {
       out.push({ key: 'buy:' + x.id, kind: 'BUY', date: x.date || '', at: x.at || x.date || '', o: x });
@@ -80,7 +80,7 @@
     out.sort(function (a, b) {
       var da = String(a.at || a.date), db = String(b.at || b.date);
       if (da !== db) return (S.sort === 'old') ? (da < db ? -1 : 1) : (da > db ? -1 : 1);
-      var ord = { HQ: 0, PR: 1, BUY: 2 };
+      var ord = { HQ: 0, TR: 1, BUY: 2 };
       return (ord[a.kind] || 0) - (ord[b.kind] || 0);
     });
     return out;
@@ -103,12 +103,12 @@
 
   /* ─────────────── 카드 HTML ─────────────── */
   function tagHTML(c) {
-    if (c.kind === 'PR') return '<span class="shq-tag pr">PR</span>';
+    if (c.kind === 'TR') return '<span class="shq-tag pr">TR</span>';
     if (c.kind === 'BUY') return '<span class="shq-tag buy">매입</span>';
     return '<span class="shq-tag hq">팀장회의</span>';
   }
   function moneyLine(x) {
-    if (x.kind === 'PR') return [x.rent, x.price].filter(Boolean).join(' · ');
+    if (x.kind === 'TR') return [x.rent, x.price].filter(Boolean).join(' · ');
     return [x.price, x.rent].filter(Boolean).join(' · ');
   }
   function cardHTML(c) {
@@ -150,20 +150,20 @@
     '</div>';
   }
 
-  /* ─────────────── 상세 HTML: PR·매입 ─────────────── */
+  /* ─────────────── 상세 HTML: TR·매입 ─────────────── */
   function kvRow(k, v) {
     return '<dt>' + esc(k) + '</dt><dd>' + v + '</dd>';
   }
   function reqDetailHTML(x) {
     var left = [];
-    left.push(kvRow('유형', esc(x.typeLabel || (x.kind === 'PR' ? 'PR · 임차의뢰' : '매입 · 투자 의향'))));
+    left.push(kvRow('유형', esc(x.typeLabel || (x.kind === 'TR' ? 'TR · 임차의뢰' : '매입 · 투자 의향'))));
     left.push(kvRow('요청 주체', val(x.client, '비공개 수요처')));
     left.push(kvRow('거래 구분', val(x.dealType)));
     left.push(kvRow('섹터', val(x.sector)));
     left.push(kvRow('권역', val(x.region)));
     left.push(kvRow('규모', val(x.area)));
     if (x.price) left.push(kvRow('예산 · 금액', esc(x.price)));
-    if (x.rent) left.push(kvRow(x.kind === 'PR' ? '희망 임대료' : '임대료 · 조건', esc(x.rent)));
+    if (x.rent) left.push(kvRow(x.kind === 'TR' ? '희망 임대료' : '임대료 · 조건', esc(x.rent)));
     left.push(kvRow('시기', val(x.timeline)));
     left.push(kvRow('상태', esc(x.status || '접수')));
     if (x.lat != null && x.lng != null) left.push(kvRow('좌표', esc(String(x.lat) + ', ' + String(x.lng))));
@@ -175,7 +175,7 @@
 
     return '<div class="dsum">' +
         '<div><b>' + esc(x.date || '-') + '</b>접수일</div>' +
-        '<div><b>' + esc(x.typeLabel || (x.kind === 'PR' ? 'PR' : '매입')) + '</b>유형</div>' +
+        '<div><b>' + esc(x.typeLabel || (x.kind === 'TR' ? 'TR' : '매입')) + '</b>유형</div>' +
         '<div><b>' + esc(x.status || '접수') + '</b>상태</div>' +
       '</div>' +
       '<div class="dcols">' +
@@ -251,7 +251,7 @@
     return '';
   }
   function tabLabelOf(key) {
-    return { '': '전체', pr: 'PR · 임차의뢰', buy: '매입 · 투자 의향', hq: '팀장회의' }[key] || '전체';
+    return { '': '전체', pr: 'TR · 임차의뢰', buy: '매입 · 투자 의향', hq: '팀장회의' }[key] || '전체';
   }
 
   function render(arg, arg2) {
@@ -271,18 +271,18 @@
     var total = prN + buyN + hqN;
 
     var h = '<div class="phead"><div><h1>정보 공유</h1>' +
-      '<p class="lead">딜브릿지에 접수된 <b>PR(임차의뢰)</b>·<b>매입(투자 의향)</b>과 <b>팀장회의록</b>을 물건 카드와 같은 목록·상세 구조로 모았습니다. 게이트로 들어온 팀원이면 누구나 일반 모드에서 봅니다. 개인 연락처·이메일·전화는 싣지 않았습니다.</p></div>' +
+      '<p class="lead">딜브릿지에 접수된 <b>TR(임차의뢰)</b>·<b>매입(투자 의향)</b>과 <b>팀장회의록</b>을 물건 카드와 같은 목록·상세 구조로 모았습니다. 게이트로 들어온 팀원이면 누구나 일반 모드에서 봅니다. 개인 연락처·이메일·전화는 싣지 않았습니다.</p></div>' +
       '<span class="sp"></span><div class="asof">기준 ' + esc(m.asOf || '2026-12-24') + '<br>딜브릿지 라이브 스냅샷' + (m.builtAt ? ' · ' + esc(m.builtAt) : '') + '</div></div>';
 
     h += subTabs([
       ['#/share', '전체', total],
-      ['#/share/pr', 'PR · 임차의뢰', prN],
+      ['#/share/pr', 'TR · 임차의뢰', prN],
       ['#/share/buy', '매입 · 투자 의향', buyN],
       ['#/share/hq', '팀장회의', hqN]
     ], tabLabelOf(key));
 
     h += '<div class="sumline">' +
-      '<div><b>' + nf(prN) + '</b>PR · 임차의뢰</div>' +
+      '<div><b>' + nf(prN) + '</b>TR · 임차의뢰</div>' +
       '<div><b>' + nf(buyN) + '</b>매입 · 투자 의향</div>' +
       '<div><b>' + nf(hqN) + '</b>팀장회의</div>' +
       '<div><b>' + nf(hqItems) + '</b>회의 세부 항목</div>' +
