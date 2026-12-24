@@ -16,8 +16,9 @@
                      = IRR 7.0% · CoC 5.5% (2026-12-23 통합 — 코어·코어플러스 7% · CoC 5.5%)
                      · IRR 기준 역산(레버드 IRR 7.0%)과 CoC 기준 역산(평균 CoC 5.5%)을 각각 풀고
                        보수적(작은 값)을 Core/Core+ 역산 매각가로 씁니다.
-       Value-Add   : 밸류애드 IRR 12.0% (같은 프로필) · 전략 가정은 valuation.js VA_STRAT
-                     (증축 · 오피스→호텔 · 오피스→데이터센터 · 물류→데이터센터) 기본값을 그대로 씁니다.
+       Value-Add   : 밸류애드 IRR 12.0% (같은 프로필) · 증축 · 데이터센터 컨버전은 valuation.js VA_STRAT
+                     기본값을 그대로 씁니다. 호텔 컨버전은 2026-12-24 지시로 ADR 기반 4성급 호텔 모델
+                     (HOTEL_M · 호텔 전용 현금흐름 · 같은 IRR 12%)로 별도 산출합니다.
    · 매도인 IRR = (적용 매각가 ÷ 매도인 매입원본)^(1/보유연수) − 1
        매입원본(부대비용 포함) = 매입가 × (1 + 취득 부대비율) — 부대비율은 사이트 밸류에이션
        관행(오피스 6.4% · 물류 4.6% 가정)이며 그 외 섹터는 가정이 없어 미반영(0%).
@@ -38,7 +39,12 @@
      지구단위계획 고시 검증에서 숙박이 '조건부·미확인'인 검증 대상 오피스는 호텔 컨버전 가격을
      '조건부·참고'로만 표시하고 적용 매각가·순위·매도인 IRR 산정에서 제외합니다(숙박 '허용'만 적용).
      INNO88(off-061)은 적용 전략이 렌트롤 실적 Effective 102,975원/평·월·현행 공실 10.85% 기반
-     Core/Core+ 역산 매각가(2,321억)로 다시 잡히고, 호텔 컨버전(3,062억)은 조건부·참고로 남습니다.
+     Core/Core+ 역산 매각가(2,321억)로 다시 잡히고, 호텔 컨버전은 조건부·참고로 남습니다.
+     · 2026-12-24 지시: 호텔 컨버전을 임대료 +45% 가정에서 ADR(객실 평균단가) 기반 4성급 호텔 모델로
+       재설계 — 객실 1실당 연면적 17.6평(트윈시티 남산 포포인츠 4성급 실측 342실·호텔 연면적 19,899㎡) · ADR 220,000원 · OCC 85%(사용자 지정)
+       · 4성급 매출 구조 객실 77% · GOP 35%(OPEX 65%) · 건물주 부담 5% → NOI 마진 30% · 성장 3%
+       · CapEx 650만원/평(FF&E 포함) · Exit Cap 5.0% · 레버드 IRR 12% 역산 · 객실당 금액 검증 기준
+       6.5억원(사용자 지정, 시장 참고 6.9억원 — 쿠시먼).
      케펠자산운용 자체 CF 모델(2026-06-10, 평당 3,500·3,300)은 외부 모델 가정으로 병기합니다.
      서울숲 GC스퀘어(off-051) 호텔 전환은 적용 제외·검토 시나리오로만 표시합니다.
    ========================================================================== */
@@ -803,6 +809,125 @@
       '%p · CapEx ' + comma(st.capPerPy) + '만원/평 · Exit Cap ' + (mk.capPct + st.exitCap).toFixed(2) + '% · 성장 ' + (2.0 + st.growth).toFixed(1) + '% · 5년';
   }
   function statusWord(st) { return st === 'ok' ? '산출' : (st === 'no' ? '비적합' : (st === 'cond' ? '조건부·참고' : '검토 불가')); }
+  function c1(v) {
+    if (v == null || !isFinite(v)) return '—';
+    var neg = v < 0, a = Math.abs(v);
+    var r = Math.round(a * 10) / 10;
+    var ip = Math.floor(r), fp = Math.round((r - ip) * 10);
+    return (neg ? '-' : '') + comma(ip) + (fp ? '.' + fp : '');
+  }
+
+  /* ─────────────── 호텔 컨버전 — ADR 기반 4성급 호텔 모델 (2026-12-24 지시) ───────────────
+     기존 '임대료 +45%' 방식(VA_STRAT '오피스→호텔')을 대체합니다. 임대료가 없는 호텔 전환은
+     ADR(객실 평균단가)·OCC(객실가동률)로 객실 매출을 잡고, 4성급 매출 구조(객실 77%·식음 17%·기타 6%)로
+     총매출, GOP 마진·건물주 부담으로 NOI를 구한 뒤, NAI_VAL_CORE.calc 로 레버드 IRR 12%를 맞추는
+     최대 매수 가능 가격(역산 매각가)을 이분법으로 풉니다(보유 5년 · LTV 60%·금리 5.7% 기존 가정).
+       · 객실 수 = 연면적 ÷ 객실 1실당 연면적 17.6평(트윈시티 남산 포포인츠 4성급 실측 342실 · 호텔 연면적 19,899㎡)
+         — 객실 전용면적은 공개 자료 없음(추정)
+       · ADR 220,000원 — 서울 4성급 2024년 197,027원(쿠시먼앤드웨이크필드 '2026 서울 호텔 마켓 리포트')
+                         · 서울 3~5성 2025년 평균 262,000원(야놀자리서치 2026-11) 대비 보수적 가정
+       · OCC 85% — 사용자 지정 OCC 85% 가정 · 서울 2025 실적 79.2%(쿠시먼·야놀자리서치) 대비 상향
+       · GOP 35% 가정(OPEX 총매출의 65%) — 서울 4성급 30~35% 범위 상단, 사용자 협의
+       · NOI 마진 = 35% − 건물주 부담 5%(재산세·보험 1.5% · FF&E 예비비 2.0% · 자산관리수수료 1.5%)
+         → NOI = 총매출 × 30% — 계산 편의상 총매출의 70%(OPEX 65% + 건물주 부담 5%)를 한 번에 차감합니다
+       · NOI 성장 3%/년 · CapEx 650만원/평(FF&E 포함 · 숙박시설 도급 801만원/평의 약 80%) · Exit Cap 5.0% — 가정
+       · 검증 기준 객실당 6.5억원(사용자 지정) · 시장 참고 2025년 서울 4성급 객실당 평균 거래가 6.9억원(쿠시먼,
+         3성급 2.6억 · 5성급 12.6억) — 임의로 결과를 거꾸로 맞추지 않고 가정 그대로 산출합니다. */
+  var HOTEL_M = {
+    star: '4성급',
+    roomPy: 17.6,      /* 객실 1실당 연면적 = 호텔 연면적 19,899㎡ ÷ 342실 = 58.2㎡ ≈ 17.6평 — 실측 기준(트윈시티 남산 포포인츠 바이 쉐라톤 서울 남산 · 4성급 · 342실 · 호텔 연면적 19,899㎡(약 6,019평) · 2015 개장 · 공개 보도 2015-04-29 뉴시스·연합뉴스·한국일보). 객실 전용면적은 공개 자료 없음(추정) */
+    adr: 220000,       /* 서울 4성급 2024년 197,027원(쿠시먼) · 서울 3~5성 2025년 평균 262,000원(야놀자리서치) 대비 보수적 가정 */
+    occ: 85,           /* 사용자 지정 OCC 85% 가정 · 서울 2025 실적 79.2%(쿠시먼·야놀자리서치) 대비 상향 */
+    roomShare: 77,     /* 객실 매출 비중 77% — 4성급 매출 구조 객실 77% · 식음 17% · 기타 6%(쿠시먼) */
+    gopMargin: 35,     /* GOP 35% 가정(OPEX 65%) — 서울 4성급 30~35% 범위 상단, 사용자 협의 */
+    ownerCost: 5,      /* 건물주 부담 5%(재산세·보험 1.5% · FF&E 예비비 2.0% · 자산관리수수료 1.5%) — 가정 */
+    exitCap: 5.0,      /* 호텔 Exit Cap 5.0% — 가정 */
+    growth: 3.0,       /* ADR·NOI 성장 3%/년 — 가정 */
+    capPerPy: 650,     /* CapEx 650만원/평(FF&E 포함) — 숙박시설 도급 801만원/평(2024+ 계약 중앙값)의 약 80% */
+    hold: 5,           /* 보유 5년 — 기존 밸류애드와 동일 */
+    exitCost: 0.5,     /* 매각 부대비용 0.5% — 기존 가정 */
+    acqPct: 6.4,       /* 취득 부대비용 6.4% — 오피스 기존 가정 */
+    ltv: 60,           /* LTV 60% — 기존 일괄 가정 */
+    rate: 5.7,         /* 금리 5.7% — 기존 일괄 가정 */
+    benchPerKey: 6.5,  /* 사용자 지정 검증 기준 객실당 6.5억원 */
+    benchPerKeyMkt: 6.9 /* 시장 참고 2025년 서울 4성급 객실당 평균 거래가 6.9억원(쿠시먼 · 3성 2.6억 · 5성 12.6억) */
+  };
+  function hotelNoiMargin() { return HOTEL_M.gopMargin - HOTEL_M.ownerCost; }   /* 30% */
+  function hotelRoomsOf(p) { var a = pyOf(p); return (a && a > 0) ? Math.max(1, Math.round(a / HOTEL_M.roomPy)) : null; }
+  function hotelInp(p, px) {
+    var H = HOTEL_M;
+    var area = Number(p.area) || 0;
+    var rooms = Math.max(1, Math.round(area / H.roomPy));
+    var roomRev = rooms * H.adr * (H.occ / 100) * 365 / 1e8;        /* 억 */
+    var totalRev = roomRev / (H.roomShare / 100);                     /* 억 */
+    var opex = totalRev * (100 - H.gopMargin + H.ownerCost) / 100;    /* OPEX 65% + 건물주 부담 5% = 총매출의 70% */
+    var capex = area * H.capPerPy / 1e4;                              /* 만원/평 × 평 ÷ 1e4 = 억 */
+    return {
+      name: p.name, sector: 'hotel', area_py: area, hold_years: H.hold,
+      anchor: 'price', price_eok: px, entry_cap: 0, acq_cost_pct: H.acqPct,
+      exit_cost_pct: H.exitCost, exit_cap_pct: H.exitCap,
+      rent_mode: 'annual', rent_annual: totalRev, rent_per_py_month: 0, rf_months: 0,
+      other_income: 0, vacancy_pct: 0, rent_growth_pct: H.growth,
+      opex: opex, opex_growth_pct: H.growth, other_cost: 0,
+      capex_initial: Math.round(capex * 10) / 10, capex_annual: 0, exit_capex: 0,
+      add_noi: 0, add_noi_start: 2,
+      ltv_senior: H.ltv, ltv_mezz: 0, deposit_eok: 0,
+      s_rate1: H.rate, s_rate2: H.rate, s_rate3: H.rate,
+      m_rate1: 0, m_rate2: 0, m_rate3: 0,
+      target_irr: 12, asset_id: p.id
+    };
+  }
+  function hotelCalcAt(p, px) {
+    var V = VC();
+    if (!V || !V.calc) return null;
+    try { return V.calc(hotelInp(p, px)); } catch (e) { return null; }
+  }
+  /* 레버드 IRR 이 단조 감소 — 목표 IRR 을 맞추는 최대 가격을 이분법으로 풉니다(solveX 와 같은 방식).
+     고가에서는 NCF 가 모두 음수가 되어 calc 의 irr() 이 NaN 을 돌려주므로(NaN = 목표보다 높은 가격대),
+     상단은 '유한값이 target 이하' 또는 'NaN' 중 먼저 나오는 곳에서 잡고 그 구간을 이분법으로 좁힙니다. */
+  function solveHotel(p, target, seed) {
+    var V = VC();
+    if (!V || !V.calc) return null;
+    var f = function (x) { var r = hotelCalcAt(p, x); return (r && isFinite(r.levIrr)) ? r.levIrr * 100 : NaN; };
+    var lo = 1, vlo = f(lo);
+    if (!isFinite(vlo) || vlo < target) return null;
+    var hi = Math.max(10, (seed > 0 ? seed : 1000)), vh = f(hi), guard = 0;
+    while (isFinite(vh) && vh > target && guard++ < 80) {
+      lo = hi; vlo = vh;
+      hi *= 1.5;
+      if (hi > 5e6) return null;
+      vh = f(hi);
+    }
+    for (var i = 0; i < 110; i++) {
+      var mid = (lo + hi) / 2, vm = f(mid);
+      if (isFinite(vm) && vm > target) lo = mid; else hi = mid;
+    }
+    return (lo + hi) / 2;
+  }
+  function hotelModel(p, prof) {
+    var H = HOTEL_M;
+    var area = Number(p.area) || 0;
+    var rooms = Math.max(1, Math.round(area / H.roomPy));
+    var roomRev = rooms * H.adr * (H.occ / 100) * 365 / 1e8;
+    var totalRev = roomRev / (H.roomShare / 100);
+    var gop = totalRev * H.gopMargin / 100;
+    var ownerCost = totalRev * H.ownerCost / 100;
+    var noi1 = totalRev - totalRev * (100 - H.gopMargin) / 100 - ownerCost;
+    var capex = area * H.capPerPy / 1e4;
+    var out = { rooms: rooms, roomRev: roomRev, totalRev: totalRev, gop: gop, ownerCost: ownerCost, noi1: noi1, capex: capex, price: null };
+    var price = solveHotel(p, prof.vaIrr, p.value != null ? Number(p.value) : 1000);
+    if (price == null) return out;
+    var rr = hotelCalcAt(p, price);
+    out.price = price;
+    out.entryCap = price > 0 ? noi1 / price * 100 : null;
+    out.levIrr = rr && isFinite(rr.levIrr) ? rr.levIrr * 100 : null;
+    out.exitValue = rr && isFinite(rr.exitValue) ? rr.exitValue : null;
+    out.noiN1 = rr && isFinite(rr.exitNoi) ? rr.exitNoi : null;
+    out.perKey = rooms > 0 ? price / rooms : null;
+    out.exitPerKey = (out.exitValue != null && rooms > 0) ? out.exitValue / rooms : null;
+    out.perPy = area > 0 ? price * 1e4 / area : null;   /* 만원/평 */
+    return out;
+  }
 
   function vaExp(p, prof) {
     var o = { k: 'exp', label: '증축', status: '', price: null, reason: '', note: '' };
@@ -848,15 +973,18 @@
       o.status = 'na'; o.reason = '검토 불가 — ' + (hn || '관광숙박 완화 조항 확인 필요'); return o;
     }
     if (fc.cur != null && fc.cur >= allowed) { o.status = 'no'; o.reason = '비적합 — 호텔 허용 용적률(' + n1(allowed) + '%) 대비 현황 초과(' + n1(fc.cur) + '%)'; return o; }
-    var sc = SC(), mk = sc && sc.marketOf ? sc.marketOf(p) : null;
-    if (!mk || mk.blocked || !(Number(p.area) > 0)) { o.status = 'na'; o.reason = '검토 불가 — 시장 임대료·면적 근거 없음'; return o; }
-    var st = vaStrat('오피스→호텔');
-    if (!st) { o.status = 'na'; o.reason = '검토 불가 — 밸류애드 전략 가정(VA_STRAT) 없음'; return o; }
-    var cp = capParams(p);
-    var res = vaCompute(p, st, mk, cp, prof);
-    o.note = '호텔 허용 ' + n1(allowed) + '%' + (it && it.hotelMax ? '(한시 ' + n1(it.hotelMax) + '%)' : '') + ' · CapEx ' + comma(res.capex) + '억 · ' + stratNote(st, mk);
+    /* 2026-12-24 ADR 모델 — 호텔은 임대료 기반이 아니므로 오피스 시장 임대료·Cap 은 필요 없고 연면적만 있으면 산출합니다. */
+    if (!(Number(p.area) > 0)) { o.status = 'na'; o.reason = '검토 불가 — 면적 미기재'; return o; }
+    var res = hotelModel(p, prof);
+    o.rooms = res.rooms; o.roomRev = res.roomRev; o.totalRev = res.totalRev; o.gop = res.gop; o.ownerCost = res.ownerCost; o.noi1 = res.noi1; o.capex = res.capex;
+    o.note = '호텔 허용 ' + n1(allowed) + '%' + (it && it.hotelMax ? '(한시 ' + n1(it.hotelMax) + '%)' : '') +
+      ' · 4성급 ADR ' + comma(HOTEL_M.adr) + '원 · OCC ' + n1(HOTEL_M.occ) + '% · 약 ' + comma(res.rooms) + '실(객실 1실당 ' + HOTEL_M.roomPy + '평 · 포포인츠 남산 실측 기준) · ' +
+      '객실매출 ' + c1(res.roomRev) + '억 → 총매출 ' + c1(res.totalRev) + '억(객실 비중 ' + HOTEL_M.roomShare + '%) · GOP ' + c1(res.gop) + '억(' + n1(HOTEL_M.gopMargin) + '%) − 건물주 부담 ' + c1(res.ownerCost) + '억(' + n1(HOTEL_M.ownerCost) + '%) = NOI ' + c1(res.noi1) + '억(NOI 마진 ' + n1(hotelNoiMargin()) + '%) · ' +
+      'CapEx ' + comma(res.capex) + '억(' + comma(HOTEL_M.capPerPy) + '만원/평·FF&E 포함) · Exit Cap ' + n2(HOTEL_M.exitCap) + '% · 성장 ' + n1(HOTEL_M.growth) + '% · ' + HOTEL_M.hold + '년';
     if (res.price == null) { o.status = 'na'; o.reason = '산출 불가 — ' + prof.vaIrr.toFixed(1) + '% IRR 조건 성립 안 함'; return o; }
     o.status = 'ok'; o.price = res.price; o.capex = res.capex;
+    o.entryCap = res.entryCap; o.exitValue = res.exitValue; o.perKey = res.perKey; o.exitPerKey = res.exitPerKey; o.levIrr = res.levIrr;
+    o.note += ' · 역산 매각가 ' + c1(res.price) + '억(Entry Cap ' + n2(res.entryCap) + '%) · 객실당 ' + c1(res.perKey) + '억 · Exit 매각가치 ' + c1(res.exitValue) + '억(객실당 ' + c1(res.exitPerKey) + '억)';
     /* 2026-12-24 — 지구단위계획 검증 대상(vz)에서 숙박이 '허용'이 아니면(조건부·미확인)
        호텔 컨버전 가격은 '조건부·참고'로만 표시하고 적용 매각가·순위에서 제외합니다. */
     var vls = (vz0 && vz0.lodging) ? String(vz0.lodging.s || '') : '';
@@ -1121,12 +1249,18 @@
     if (!a || price == null || !isFinite(price)) return '';
     return '평당 ' + comma(Math.round(price * 10000 / a)) + '만원';
   }
-  var ROOM_PY = 18;   /* 객실 1실당 연면적 가정(객실 전용 + 복도·공용부) — 추정 */
-  function roomsOf(p) { var a = pyOf(p); return a ? Math.round(a / ROOM_PY) : null; }
+  /* 2026-12-24 ADR 모델 — 객실 1실당 연면적 17.6평(트윈시티 남산 포포인츠 4성급 실측: 342실 · 호텔 연면적 19,899㎡) */
+  function roomsOf(p) { return hotelRoomsOf(p); }
   function hotelRoomTxt(price, p) {
     var n = roomsOf(p);
     if (!n) return '';
-    return '약 ' + comma(n) + '실(객실당 ' + ROOM_PY + '평 가정)' + (price != null ? ' · 객실당 ' + comma(Math.round(price / n * 10) / 10) + '억원' : '');
+    var per = price != null ? Math.round(price / n * 10) / 10 : null;
+    var b = '';
+    if (per != null) {
+      var gap = Math.round((per / HOTEL_M.benchPerKey - 1) * 1000) / 10;
+      b = ' · 객실당 ' + c1(per) + '억원(기준 ' + n1(HOTEL_M.benchPerKey) + '억 대비 ' + (gap > 0 ? '+' : '−') + n1(Math.abs(gap)) + '%)';
+    }
+    return '약 ' + comma(n) + '실(객실 1실당 연면적 ' + HOTEL_M.roomPy + '평 · 포포인츠 남산 실측 기준)' + b;
   }
   function areaTxtOf(p) {
     if (p.area != null && Number(p.area) > 0) return '연면적 ' + comma(Number(p.area)) + '평';
@@ -1167,7 +1301,7 @@
       '<b>지분 일부 매각(예: 카카오 판교아지트 — 지분 49.9% 매각 4,800억)</b>은 건물 전체 거래가 아니므로 전체 환산값(추산)으로 계산하고 ⚠ 경고를 붙였습니다. ' +
       '매입시점이 없어 IRR 산출이 안 되는 물건은 뒤로(시점 미확인), 매입원본이 없는 물건은 맨 뒤(원본 미확인)로 보냈습니다. ' +
       '<b>지구단위계획 고시 검증</b> — 매도인 IRR 상위 오피스 20건은 2026-12-24 실제 지구단위계획·정비구역 고시, 숙박/데이터센터 허용 여부, 건축물대장 용적률(현황 vs 허용)을 확인해 반영(<b>🏛️ 고시 검증</b> 배지 · 상세 카드에 근거 표). 검증 결과 숙박 불허는 호텔 컨버전 비적합, <b>숙박 조건부·미확인은 조건부·참고(적용 매각가·순위 제외)</b>, 용적률 포화는 증축 비적합으로 반영했고, 20건 밖은 토지이음 조사본(JKCM_FAR) 상태에 따라 <b>고시 확인</b>·<b>고시 미확보 · 조례 적용</b>·<b>지구단위 미해당 · 조례 적용</b>·<b>지구단위 미조회</b>로 구분해 표시합니다. INNO88(off-061)의 케펠자산운용 CF 모델(2026-06-10)과 제안서·IM 원문 E.NOC 3종(312,147·303,106·319,762원)·렌트롤 실적, 제안서 vFFF(2025.10)·다온(idab) 2025.06 외부 가치추정은 상세 카드·밸류에이션 탭에 참고로 분리 병기했습니다.</p>' +
-      (adm ? ('<details class="exassume"><summary>가정 · 산식 자세히 (공통 상수 · Value-Add 전략 가정)</summary>' +
+      (adm ? ('<details class="exassume"><summary>가정 · 산식 자세히 (공통 상수 · Value-Add 전략 가정 · 호텔 컨버전 ADR 모델)</summary>' +
       '<div class="exassumeb">' +
       '<p class="ananote"><b>Core/Core+</b> — 사내 요구수익률 프로필(VA_PROFILE · 코어 앤 코어플러스): 레버드 IRR ' + n1(prof.coreIrr) + '% · 평균 CoC ' + n1(prof.coreCoc) + '%. ' +
       '입력: 시장 임대료·공실·Exit Cap은 잣대 v2와 같음(오피스 RSquare 2026 Q3 권역×규모 명목임대료·공실 · BBD Cap 대용치 4.2% / 물류 CM DA1 2026 2Q · 3Q Cap), ' +
@@ -1175,11 +1309,22 @@
       'LTV·금리 = LTV 60% · 금리 5.7% 일괄 가정(전 물건 · 자본구조 기록 승계 안 함 — 기록 금리·LTV는 자본구조 카드의 기록으로만 남김). IRR 기준(레버드 IRR ' + n1(prof.coreIrr) + '%)과 CoC 기준(평균 CoC ' + n1(prof.coreCoc) + '%)을 각각 역산해 <b>작은 값(보수적)</b>을 씁니다.</p>' +
       '<p class="ananote"><b>Value-Add</b> — 밸류애드 IRR ' + n1(prof.vaIrr) + '% · 전략 가정은 valuation.js 밸류애드 전략(VA_STRAT) 기본값 그대로: ' +
       '① 증축 = 임대료 +12% · 공실 −1%p · CapEx 700만원/평 · Exit Cap −0.2%p · 성장 2.3% ' +
-      '② 호텔 컨버전 = 임대료 +45% · 공실 0 · CapEx 500만원/평 · Exit Cap +0.8%p · 성장 4% ' +
-      '③ 데이터센터 컨버전 = 임대료 +150% · 공실 0 · CapEx 600만원/평(물류 650) · Exit Cap +0.5%p · 성장 3.5%. ' +
-      '보유 5년 · CapEx = 연면적 × 단가 · 적용 조건: 증축은 허용 용적률 여유(현황 ÷ 허용)가 5%p 이상이고, 호텔 컨버전은 용도지역이 관광숙박을 허용(서울 조례 §51②1호)하며, 데이터센터 컨버전은 전력(MW) 근거가 있을 때만 산출했습니다. ' +
+      '② 데이터센터 컨버전 = 임대료 +150% · 공실 0 · CapEx 600만원/평(물류 650) · Exit Cap +0.5%p · 성장 3.5%. ' +
+      '보유 5년 · CapEx = 연면적 × 단가 · 적용 조건: 증축은 허용 용적률 여유(현황 ÷ 허용)가 5%p 이상이고, 데이터센터 컨버전은 전력(MW) 근거가 있을 때만 산출했습니다. ' +
+      '③ 호텔 컨버전은 임대료 기반이 아니라 <b>ADR(객실 평균단가) 기반 4성급 호텔 전환 모델</b>로 별도 산출합니다(아래 호텔 컨버전 가정) — 용도지역이 관광숙박을 허용(서울 조례 §51②1호)할 때만 산출합니다. ' +
       '그 밖에는 <b>비적합</b>(여유 용적률 없음·용도지역 불허·이미 해당 용도) 또는 <b>검토 불가</b>(근거 미확인)로 사유를 그대로 보입니다. ' +
-      '<b>평당 금액</b> = 역산 매각가 ÷ 연면적(props.area) · <b>호텔 컨버전 객실 수</b>는 공개 객실 수가 없어 연면적 ÷ ' + ROOM_PY + '평(객실 전용 33㎡급 + 복도·공용부) 가정으로 추정했고, <b>객실당 금액</b> = 호텔 컨버전 역산 매각가 ÷ 추정 객실 수입니다.</p>' +
+      '<b>평당 금액</b> = 역산 매각가 ÷ 연면적(props.area).</p>' +
+      '<p class="ananote"><b>호텔 컨버전 가정(4성급 · ADR 모델 · 2026-12-24 지시)</b> — ' +
+      '<b>① 객실 수</b> = 연면적 ÷ ' + HOTEL_M.roomPy + '평 — 4성급 실측 기준 트윈시티 남산 포포인츠 바이 쉐라톤 서울 남산(342실 · 호텔 연면적 19,899㎡ 약 6,019평 · 2015 개장 · 1실당 약 17.6평, 공개 보도 2015-04-29 뉴시스·연합뉴스·한국일보) · 객실 전용면적은 공개 자료가 없어 미기재(추정) · 물건별 공개 객실 수가 없을 때의 추정치 · ' +
+      '<b>② ADR</b> ' + comma(HOTEL_M.adr) + '원 — 서울 4성급 2024년 197,027원(쿠시먼앤드웨이크필드 2026 서울 호텔 마켓 리포트, 2023년 대비 92% 상승) · 서울 3~5성 2025년 평균 262,000원(야놀자리서치 2026-11 보고서) 대비 보수적 가정 · ' +
+      '<b>③ OCC</b> ' + n1(HOTEL_M.occ) + '% — 사용자 지정 OCC 85% 가정 · 서울 2025 실적 79.2%(쿠시먼·야놀자리서치) 대비 상향 · ' +
+      '<b>④ 객실 매출</b> = 객실 수 × ADR × OCC × 365 · <b>총매출</b> = 객실 매출 ÷ ' + HOTEL_M.roomShare + '% (4성급 매출 구조 객실 77% · 식음 17% · 기타 6% — 쿠시먼) · ' +
+      '<b>⑤ OPEX</b> 총매출의 ' + (100 - HOTEL_M.gopMargin) + '% → <b>GOP 마진 ' + HOTEL_M.gopMargin + '% 가정(서울 4성급 30~35% 범위 상단, 사용자 협의)</b> · ' +
+      '<b>⑥ 건물주 부담 별도 차감</b> — GOP 는 호텔 운영 단계 영업이익(부문비·미배분 운영비 차감 후 · 위탁운영·자산관리 인센티브 수수료 미포함)이므로, 여기서 <b>건물주 부담 ' + n1(HOTEL_M.ownerCost) + '%(총매출 대비: 재산세·보험 1.5% · FF&E 예비비 2.0% · 자산관리수수료(기본) 1.5% — 가정)</b>를 별도 차감 → <b>NOI = 총매출 × ' + hotelNoiMargin() + '%</b>(GOP ' + HOTEL_M.gopMargin + '% − 건물주 부담 ' + HOTEL_M.ownerCost + '%) · ' +
+      '<b>⑦ NOI 성장</b> ' + n1(HOTEL_M.growth) + '%/년(ADR 성장 가정) · <b>보유 ' + HOTEL_M.hold + '년</b> · <b>CapEx ' + comma(HOTEL_M.capPerPy) + '만원/평(FF&E 포함)</b> — 숙박시설 도급 801만원/평(2024+ 계약 중앙값)의 약 80% 수준 · ' +
+      '<b>⑧ Exit Cap ' + n2(HOTEL_M.exitCap) + '%(가정)</b> · 취득 부대비용 ' + HOTEL_M.acqPct + '% · 매각 부대비용 ' + n2(HOTEL_M.exitCost) + '% · LTV ' + HOTEL_M.ltv + '% · 금리 ' + n1(HOTEL_M.rate) + '%(Core와 동일 일괄 가정) · ' +
+      '<b>⑨ 역산 매각가</b> = 레버드 IRR ' + n1(prof.vaIrr) + '%를 맞추는 최대 매수 가능 가격(호텔 전용 현금흐름: NOI 성장 − 이자, Exit = NOI × (1+성장) ÷ Exit Cap − 매각 부대비용) · ' +
+      '<b>⑩ 객실당 금액</b> = 호텔 컨버전 역산 매각가 ÷ 추정 객실 수 — <b>검증 기준 객실당 ' + n1(HOTEL_M.benchPerKey) + '억원(사용자 지정 기준)</b> · 시장 참고: 2025년 서울 4성급 객실당 평균 거래가 6.9억원(쿠시먼 — 3성급 2.6억 · 5성급 12.6억) · 결과를 거꾸로 맞추지 않고 위 가정 그대로 산출합니다.</p>' +
       '<p class="ananote"><b>지구단위계획 고시 검증(2026-12-24)</b> — 상위 오피스 20건(VA_ZONING_VERIFIED)은 물건별 지구단위계획구역·고시번호, 용도지역, 숙박시설·데이터센터 허용 여부, 건축물대장 용적률(현황)과 허용·상한 용적률을 고시·공공자료로 확인한 값입니다. ' +
       '숙박이 허용이면 전략을 유지하고, <b>조건부·미확인은 가격을 조건부·참고로만 표시하고 적용 매각가·순위에서 제외</b>하며, 불허·용적률 포화(여유 5%p 미만 포함)는 해당 전략을 <b>비적합</b>으로 바꿉니다. 20건 밖은 추정하지 않고 토지이음 조사본(JKCM_FAR) 상태 그대로 — <b>고시 확인</b>·<b>고시 미확보 · 조례 적용</b>·<b>지구단위 미해당 · 조례 적용</b>·<b>지구단위 미조회</b> — 로 구분해 표시합니다. 지구단위계획구역 해당이 없는 물건은 고시 미확인이 아니라 <b>지구단위 미해당</b>입니다.</p>' +
       '<p class="ananote"><b>호텔(섹터)</b> — 임대·OPEX 모델이 없어 entry cap 지표가 확인되는 건(나인트리 호텔 동대문 7.0% · 신라스테이 천안 6.05%)만 entry cap → Core ' + n1(prof.coreIrr) + '% 기준으로 역산했습니다. ' +
@@ -1294,7 +1439,7 @@
       '<tr><th>임대료 · 공실</th><td>렌트롤 Effective ' + comma(mk && mk.rentWon ? mk.rentWon : 102975) + '원/평·월(임대면적 기준) · 현행 공실 ' + n2(mk ? mk.vacPct : 10.85) + '%(' + esc((mk && mk.vacBasis) || '4층 1개 층') + ')</td><td>오피스 신규 164,440원/평·월 · 관리비 58,350원/평 · 입주율 80.45%(공실 2,351.31평) · 연 3% 상승</td></tr>' +
       '<tr><th>매입가</th><td>매도인 매입원본 ' + comma(r0.basisTotal != null ? r0.basisTotal : 2375) + '억(2022.4Q 2,232억 + 부대 6.4% 가정)</td><td>' + comma(A.buy) + '억(+부대 ' + n1(A.acq) + ' = ' + comma(A.total) + '억) / ' + comma(Bc.buy) + '억(+부대 ' + n1(Bc.acq) + ' = ' + comma(Bc.total) + '억)</td></tr>' +
       '<tr><th>보유 · Exit</th><td>보유 3년 · Exit Cap CBD 26.3Q 4.2% · 매각비용 0.5%</td><td>보유 5년(2026-12-31→2031-11-30) · Exit Cap 4.20%(보증금 제외)</td></tr>' +
-      '<tr><th>요구수익률 · 결과</th><td>Core/Core+ IRR 7.0% · CoC 5.5% 보수적 역산 → <b>' + (r0.core.price != null ? comma(r0.core.price) : '2,321') + '억</b>(호텔 컨버전 3,062억은 조건부·참고)</td><td>1종 IRR 10.93% / 3종 15.75% / 합계 14.03%(3,500) · Project IRR 8.74% → 매각가치 5,381.2억</td></tr>' +
+      '<tr><th>요구수익률 · 결과</th><td>Core/Core+ IRR 7.0% · CoC 5.5% 보수적 역산 → <b>' + (r0.core.price != null ? comma(r0.core.price) : '2,321') + '억</b>(호텔 컨버전 ' + (r0.va && r0.va.hotel && r0.va.hotel.price != null ? comma(r0.va.hotel.price) + '억' : '—') + '은 조건부·참고)</td><td>1종 IRR 10.93% / 3종 15.75% / 합계 14.03%(3,500) · Project IRR 8.74% → 매각가치 5,381.2억</td></tr>' +
       '</tbody></table></div>' +
       '<p class="ananote">공통 연결고리 — CF 모델의 Exit Cap 4.20%(보증금 제외)는 우리 CBD 26.3Q Exit Cap 4.2%와 같은 값입니다. CF의 매각가치 5,381.2억은 매입가(4,210.5억/4,000억)·임대료(164,440원)·TI 0 가정에서 나온 값이므로 우리 역산 매각가와 직접 비교하지 말고 가정 차이와 함께 읽으십시오.</p></div>';
     return h;

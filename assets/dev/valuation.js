@@ -678,7 +678,7 @@
     '리모델링': { group: 'office', uplift: 8, vacancy: 3, capPerPy: 120, exitCap: -0.25, growth: 0.5, desc: '기존 용도 유지 · 마감·설비·공용부 개선 (오피스 인테리어 70~150만원/평)' },
     '오피스→오피스(등급↑)': { group: 'office', uplift: 18, vacancy: 4, capPerPy: 180, exitCap: -0.5, growth: 1, desc: '같은 오피스지만 등급·용도 프리미엄을 올리는 재포지셔닝 (임대료 상향·캡레이트 압축)' },
     '증축': { group: 'office', uplift: 12, vacancy: 1, capPerPy: 700, exitCap: -0.2, growth: 0.3, desc: '용적률·높이 상향으로 연면적 증대 (업무시설 도급 1,030만원/평의 70% 수준)' },
-    '오피스→호텔': { group: 'office', uplift: 45, vacancy: 0, capPerPy: 500, exitCap: 0.8, growth: 2, desc: '객실 전환 · 숭박시설 도급 801만원/평의 60% 수준, 캡레이트는 호텔 기준' },
+    '오피스→호텔': { group: 'office', uplift: 45, vacancy: 0, capPerPy: 500, exitCap: 0.8, growth: 2, desc: '객실 전환(임대료 기반 개략 가정 · 참고) · 숙박시설 도급 801만원/평의 60% 수준 — CM 수익성 탭 호텔 컨버전은 ADR 기반 4성급 모델(cm-exit.js)로 별도 산출' },
     '오피스→임대주택': { group: 'office', uplift: -20, vacancy: 2, capPerPy: 350, exitCap: -0.3, growth: 1, desc: '주거 전환 · 아파트 도급 713만원/평의 50% 수준' },
     '오피스→데이터센터': { group: 'office', uplift: 150, vacancy: 0, capPerPy: 600, exitCap: 0.5, growth: 1.5, desc: '전력·냉각 설비 전환 · 장기 임대, 높은 공사비' },
     '상온→저온': { group: 'logistics', uplift: 45, vacancy: -8, capPerPy: 350, exitCap: 1.0, growth: 2, desc: '냉동·냉장 설비 전환 · 명목 임대 3.5만→6.0만원/평이지만 저온 공실 37% 감수 (추가 공사비 250~400만원/평)' },
