@@ -238,6 +238,26 @@
     get: function (id) { return judgeNorm((ST.judge || {})[id]); },
     set: function (id, v) { ST.judge = ST.judge || {}; ST.judge[id] = judgeNorm(v); save(); syncJudge(id); }
   };
+  /* ── 물건 상태·실거래 오버라이드 (2026-12-24 지시) ─────────────────────────
+     물건 목록·역산 매각가 표의 「상태 · 실거래」 칸에서 고친 값을 이 브라우저에만 저장합니다.
+     ST.propState = { '<assetId>': { status, amount, date, buyer, at } } — 원본 assets/data.js 는 건드리지 않습니다.
+     화면(cm-exit.js)은 오버라이드가 있으면 그것을, 없으면 원본을 보여 줍니다.
+     ⚠ 여기(한 군데)에서만 쓰고, cm-exit.js 는 window.JKCM_PROPSTATE 로만 읽고 씁니다(같은 ST·같은 localStorage 키). */
+  window.JKCM_PROPSTATE = {
+    all: function () { ST.propState = ST.propState || {}; return ST.propState; },
+    get: function (id) { return (ST.propState || {})[id] || null; },
+    set: function (id, o) { ST.propState = ST.propState || {}; ST.propState[id] = o; save(); },
+    del: function (id) { if (ST.propState && ST.propState[id]) { delete ST.propState[id]; save(); } },
+    reset: function () { ST.propState = {}; save(); },
+    count: function () { return Object.keys(ST.propState || {}).length; }
+  };
+  /* 물건 목록·상세에 보이는 상태 문구 — 오버라이드가 있으면 그것을 우선합니다. */
+  function propStatusText(p) {
+    var o = (ST.propState || {})[(p && p.id) || ''];
+    if (o && String(o.status || '').trim()) return String(o.status).trim();
+    return (p && p.status) ? String(p.status) : '';
+  }
+  function propStateCount() { return Object.keys(ST.propState || {}).length; }
   /* ── 일반 모드 — 이메일 인증으로 들어온 캐피탈마켓 팀원(NBL 본인 인증 구조와 같음) ──
      · 접속코드(관리자)로 들어오면 그대로 관리자 모드.
      · 이메일 인증(gate.who 가 메일)으로 들어오면 이름+회사 메일로 본인을 밝힙니다.
@@ -1070,7 +1090,7 @@
           '<div class="c-st">' + judgeChips(p) + (c ? '<span class="badge ' + capClass(c.grade) + '">' + esc(capGrade(c.grade)) + '</span>' : '<span class="badge b-priv">자본구조 미확보</span>') +
             (c && (c.ltv || c.rate) ? '<span class="sub">' + (c.ltv ? 'LTV ' + esc(shortName(c.ltv, 12)) + ' ' : '') + (c.rate ? '금리 ' + esc(shortName(c.rate, 12)) : '') + '</span>' : '') +
             (exg && exg.tone ? '<span class="exbadge exb-' + exg.tone + '" title="' + esc(exg.note || exg.label) + '">' + esc(exg.label) + '</span>' : '') +
-            '<span class="sub">' + esc(p.status || '-') + '</span></div>' +
+            '<span class="sub">' + esc(propStatusText(p) || '-') + (propStatusText(p) !== String(p.status || '') ? ' <span class="badge b-hold">수정됨</span>' : '') + '</span></div>' +
           '<div class="c-pin">' + pinBtn(p.id) + '<span class="chev">' + (open ? '닫기' : '상세') + '</span></div>' +
         '</div>' +
         (open ? '<div class="detail">' + assetDetailHTML(p) + '</div>' : '') +
@@ -1083,7 +1103,7 @@
       return '<div class="row" data-kind="asset" data-id="' + esc(p.id) + '"><div class="l1">' + naiTag(p) + '<span class="t">' + esc(p.name) + '</span>' +
         secTag(p.sec) + regBadge(p) + '</div>' +
         '<div class="l2">' + esc(zoneValOf(p, p.sec)) + ' · ' + esc(p.owner) + ' · 만기 ' + esc(fmtMat(p.mat)) + '</div>' +
-        '<div class="l3">' + (p.area ? num(p.area) + '평 · ' : '') + (p.value ? num(p.value) + '억 · ' : '') + esc(p.status || '') +
+        '<div class="l3">' + (p.area ? num(p.area) + '평 · ' : '') + (p.value ? num(p.value) + '억 · ' : '') + esc(propStatusText(p) || '') +
         ' ' + pinBtn(p.id) + ' ' + mapBtn(p) + '</div></div>';
     }).join('');
   }
@@ -2407,6 +2427,7 @@
   }
   function pitem(id) { return planItems().filter(function (x) { return x.id === id; })[0] || null; }
 
+  function planPV(p, f) { return eoGet('plan:' + p.id + ':' + f, p[f] == null ? '' : p[f]); }
   function planSt(id, dflt) { ST.planSt = ST.planSt || {}; return ST.planSt[id] || dflt || '진행 중'; }
   function planDel(id) { ST.planDel = ST.planDel || {}; return !!ST.planDel[id]; }
   function planAmt(id, k) { ST.planAmt = ST.planAmt || {}; return (ST.planAmt[id] || {})[k] || ''; }
@@ -2419,7 +2440,8 @@
   }
   function partnerBlockHTML(p) {
     var cur = planPartner(p.id, p.partner);
-    return '<div class="dsec pl-partner"><h3>협업 <span class="sub2">누구와 협업하는지 — 비우면 미기재</span></h3>' +
+    var pmod = Object.prototype.hasOwnProperty.call(ST.planPartner || {}, p.id);
+    return '<div class="dsec pl-partner"><h3>협업 <span class="sub2">누구와 협업하는지 — 비우면 미기재</span> ' + (pmod ? '<span class="badge b-hold">수정됨</span>' : '') + '</h3>' +
       '<div class="actform"><label class="fld wide"><span>협업 파트너</span><input type="text" class="pl-pt" value="' + esc(cur) + '" placeholder="예: KPMG"></label>' +
       '<button class="btn sm" type="button" data-ppartner="' + esc(p.id) + '">협업 저장</button></div>' +
       (p.partner ? '<p class="kv-note">덱이 이름을 밝힌 초기값입니다 — 고치거나 비우면 이 브라우저에 저장됩니다.</p>' : '') + '</div>';
@@ -2441,11 +2463,11 @@
     }
     return '<div class="liwrap' + (open ? ' open' : '') + '" id="w-plan-' + esc(p.id) + '">' +
       '<div class="li plan" data-kind="plan" data-id="' + esc(p.id) + '">' +
-      '<div class="c-nm"><b>' + esc(p.task) + ' <span class="pst">(' + esc(st) + ')</span></b>' +
-      '<span class="sub">기한 ' + esc(p.due || '2027-01 말') + (p.pred ? ' · 선행 ' + esc(p.pred) : '') + ' · 담당 ' + esc(own || '담당 미기재') +
+      '<div class="c-nm"><b><span data-edmirror="plan:' + esc(p.id) + ':task">' + esc(planPV(p, 'task')) + '</span> <span class="pst">(' + esc(st) + ')</span></b> ' + edRowBadge('plan:' + p.id + ':') +
+      '<span class="sub">기한 <span data-edmirror="plan:' + esc(p.id) + ':due">' + esc(planPV(p, 'due') || '2027-01 말') + '</span>' + (planPV(p, 'pred') ? ' · 선행 <span data-edmirror="plan:' + esc(p.id) + ':pred">' + esc(planPV(p, 'pred')) + '</span>' : '') + ' · 담당 ' + esc(own || '담당 미기재') +
       (planPartner(p.id, p.partner) ? ' · 협업 ' + esc(planPartner(p.id, p.partner)) : '') + '</span></div>' +
       '<div class="c-num">' + numHTML + '</div>' +
-      '<div class="c-next"><span class="k">다음</span>' + esc(shortName(p.next || '미기재', 46)) + '</div>' +
+      '<div class="c-next"><span class="k">다음</span><span data-edmirror="plan:' + esc(p.id) + ':next">' + esc(shortName(planPV(p, 'next') || '미기재', 46)) + '</span></div>' +
       '<div class="c-pin"><span class="chev">' + (open ? '닫기' : '상세') + '</span></div></div>' +
       (open ? '<div class="detail">' + planDetailHTML(p) + '</div>' : '') + '</div>';
   }
@@ -2583,17 +2605,18 @@
       PLAN_ST.map(function (s) {
         return '<button type="button" class="chip' + (planSt(p.id, p.status) === s ? ' on' : '') + '" data-pstat="' + esc(p.id) + '|' + esc(s) + '">' + esc(s) + '</button>';
       }).join('') + '</div></div>';
-    h += '<div class="dsec"><h3>진행</h3><dl class="kv">' +
-      '<dt>분기</dt><dd>' + esc(p.q) + '</dd>' +
-      '<dt>과제</dt><dd>' + esc(p.task) + '</dd>' +
+    var pp = 'plan:' + p.id + ':';
+    h += '<div class="dsec" data-edrow="' + esc(pp) + '"><h3>진행 <span class="sub2">글자를 눌러 그 자리에서 고칩니다 — 고치면 이 브라우저에 저장</span> ' + edRowBadge(pp) + '</h3><dl class="kv">' +
+      '<dt>분기</dt><dd>' + edHTML(pp + 'q', p.q, 'ed-sm') + '</dd>' +
+      '<dt>과제</dt><dd>' + edHTML(pp + 'task', p.task, 'ed-wide') + '</dd>' +
       '<dt>담당</dt><dd>' + planOwnerSelect(p) + '</dd>' +
       '<dt>최근</dt><dd>' + ((p.last && p.last.length) ? p.last.map(function (l) { return esc(l.d) + ' ' + esc(l.t); }).join('<br>') : '미기재') + '</dd>' +
-      '<dt>다음</dt><dd>' + esc(p.next || '미기재') + '</dd>' +
-      '<dt>애로</dt><dd>' + esc(p.block || '미기재') + '</dd>' +
-      '<dt>기한</dt><dd>' + esc(p.due || '2027-01 말') + '</dd>' +
-      (p.pred ? '<dt>선행 항목</dt><dd>' + esc(p.pred) + '</dd>' : '') +
-      (p.memo ? '<dt>비고</dt><dd>' + esc(p.memo) + '</dd>' : '') +
-      '<dt>출처</dt><dd class="srcq">' + esc(p.src || '미기재') + '</dd></dl></div>';
+      '<dt>다음</dt><dd>' + edHTML(pp + 'next', p.next || '', 'ed-wide') + '</dd>' +
+      '<dt>애로</dt><dd>' + edHTML(pp + 'block', p.block || '', 'ed-wide') + '</dd>' +
+      '<dt>기한</dt><dd>' + edHTML(pp + 'due', p.due || '2027-01 말', 'ed-sm') + '</dd>' +
+      '<dt>선행 항목</dt><dd>' + edHTML(pp + 'pred', p.pred || '', 'ed-sm') + '</dd>' +
+      '<dt>비고</dt><dd>' + edMulti(pp + 'memo', p.memo || '', 'ed-wide') + '</dd>' +
+      '<dt>출처</dt><dd class="srcq">' + edHTML(pp + 'src', p.src || '', 'ed-wide') + '</dd></dl></div>';
     h += partnerBlockHTML(p);
     if (p.main) {
       h += '<div class="dsec"><h3>수익 인식 금액 <span class="sub2">핵심 액션 플랜에는 넣지 않습니다</span></h3>' +
@@ -2686,8 +2709,10 @@
     var actTitle = p.main ? '활동 기록' : (p.exec ? '실행 기록' : '날짜별 진행');
     var actPh = p.main ? '예: 누구를 어디서 만났는지 · 어떤 협의를 했는지 · 다음 액션' : (p.exec ? '예: 미팅 준비·회의록 정리를 AI로 자동화 — 담당자별 실행 기록' : '예: 오피스 사전검토 착수 · 대상 3건 추림');
     var actBtn = p.main ? '활동 남기기' : (p.exec ? '실행 기록 남기기' : '진행 남기기');
-    h += '<div class="dsec"><h3>' + actTitle + '</h3><div class="acts">' + (planNotes(p.id).length ? planNotes(p.id).map(function (n) {
-      return '<div class="actrow"><div class="ad">' + esc(n.d) + '</div><div class="ab">' + esc(n.t) + '</div></div>';
+    h += '<div class="dsec"><h3>' + actTitle + '</h3><div class="acts">' + (planNotes(p.id).length ? planNotes(p.id).map(function (n, ni) {
+      var np = 'pnote:' + p.id + ':' + ni + ':';
+      var nd = eoGet(np + 'd', n.d || '');
+      return '<div class="actrow" data-edrow="' + esc(np) + '"><div class="ad"><input type="date" class="pn-ed" data-edate="' + esc(np + 'd') + '" data-ed="' + esc(n.d || '') + '" value="' + esc(nd) + '"> ' + edRowBadge(np) + '</div><div class="ab">' + edHTML(np + 't', n.t || '', 'ed-wide') + '</div></div>';
     }).join('') : '<p class="kv-note">기록 없음</p>') + '</div>' +
       '<div class="actform" data-scope="plan|' + esc(p.id) + '"><label class="fld"><span>날짜</span><input type="date" class="pn-d" value="' + todayStr() + '"></label>' +
       '<label class="fld wide"><span>' + (p.main ? '활동 한 줄 (누구를 어디서 만났는지·어떤 협의를 했는지)' : (p.exec ? '실행 한 줄 (일정·연결 항목·어떻게 실행했는지)' : '진행 한 줄')) + '</span><input class="pn-t" placeholder="' + esc(actPh) + '"></label>' +
@@ -2834,7 +2859,7 @@
   }
   /* 상태 빠른 변경 — 행의 상태 배지를 누르면 그 행 아래에 단계 칩이 열립니다. */
   function pjPickHTML(r) {
-    var h = '<tr class="pjpick"><td colspan="10"><div class="pjpickin">';
+    var h = '<tr class="pjpick"><td colspan="11"><div class="pjpickin">';
     PJ_GROUPS.forEach(function (g) {
       h += '<div class="pjgrp"><span class="k">' + esc(g.k) + '</span>' +
         g.st.map(function (s) {
@@ -2877,7 +2902,7 @@
   }
   function pjTableHTML(rows) {
     var h = '<div class="tablewrap"><table class="fin pj"><thead><tr>' +
-      '<th>프로젝트</th><th>매도인</th><th>주용도</th><th>진행상황</th><th class="num">면적(평)</th>' +
+      '<th>프로젝트</th><th>매도인</th><th>주용도</th><th>진행상황</th><th>가능성</th><th class="num">면적(평)</th>' +
       '<th>RFP 배포일</th><th>입찰일</th><th>담당</th><th>최근 업데이트</th><th class="pin"></th></tr></thead><tbody>';
     var pick = ST.pjStatusPick || '';
     h += rows.map(function (r) {
@@ -2889,12 +2914,14 @@
       var sub = [r.road, r.jibun].filter(Boolean).join(' · ') || '주소 미기재';
       if (r.assetId) sub += ' · 물건 DB 연결(' + (r.assetWhy || '') + ')';
       var note = pjNoteOne(r.note);
-      var tr = '<tr class="row pjrow" data-pjkey="' + esc(r.key) + '">' +
-        '<td class="nm">' + nm + marks + '<span class="sub">' + esc(sub) + '</span></td>' +
+      var pjP = eoGet('pj:' + r.key + ':poss', '—');
+      var tr = '<tr class="row pjrow" data-edrow="pj:' + esc(r.key) + ':" data-pjkey="' + esc(r.key) + '">' +
+        '<td class="nm">' + nm + marks + ' ' + edRowBadge('pj:' + r.key + ':') + '<span class="sub">' + esc(sub) + '</span></td>' +
         '<td>' + esc(r.seller || '-') + '</td>' +
         '<td>' + esc(r.use || '-') + '</td>' +
         '<td><button type="button" class="pjbadgewrap" data-pjstp="' + esc(r.key) + '" title="눌러서 진행상황 바꾸기">' +
           '<span class="badge ' + pjCls(r.status) + '">' + esc(r.status || '미기재') + '</span></button></td>' +
+        '<td>' + possSelect('pj:' + r.key + ':poss', pjP, '—', '') + '</td>' +
         '<td class="num">' + (pjArea(r.areaPyeong) || '-') + '</td>' +
         '<td>' + esc(pjDate(r.rfp)) + '</td>' +
         '<td>' + esc(pjDate(r.bid)) + '</td>' +
@@ -2909,50 +2936,50 @@
       if (pick === r.key) tr += pjPickHTML(r);
       return tr;
     }).join('');
-    if (!rows.length) h += '<tr><td colspan="10" class="empty">조건에 맞는 프로젝트가 없습니다.</td></tr>';
+    if (!rows.length) h += '<tr><td colspan="11" class="empty">조건에 맞는 프로젝트가 없습니다.</td></tr>';
     return h + '</tbody></table></div>';
   }
-  /* ── Opportunity (발굴 중) — 2027 사업계획 덱에서 온 별도 그룹 (2026-12-24 지시) ──
-     · 덱 5쪽 「발굴 중」 8건: kind '발굴 중' — 덱 원문 그대로(딜명·파트너·가능성·진행 상태·비고)
-     · 덱 6쪽 「추가 파이프라인」 5건: kind '신규 후보' — 기본수수료·수익인식 미정, 가능성·수수료는 덱에 없어 '—'
-     · On-going Deal 상태값(제안서 작성 중~)은 부여하지 않고 발굴 단계로만 둡니다. 기본수수료는 '미정'.
+  /* ── Opportunity (발굴 중) — 수익표와 같은 프로젝트(딜) 마스터에서 grp 가 '발굴 중'·'신규 후보'인 것 (2026-12-24 지시) ──
+     · 이름·구분·가능성·비고·대상 자산·협업·금액을 그 자리에서 고치고, 「＋ Opportunity 추가」로 행을 더합니다.
+     · 추가한 딜은 수익표에도 같은 딜로 나오고 금액을 넣으면 합계에도 들어갑니다. · 삭제는 수익표와 같은 기록을 지웁니다.
      · 원본 스냅샷 assets/cm-projects.js 는 손대지 않습니다. */
-  var PJ_OPP = [
-    { kind: '발굴 중', name: '명동 호텔 개발 투자유치', partner: '', poss: '중', note: '인허가·국공유지 매입 이슈 처리 후 진행', spec: '', fee: '미정' },
-    { kind: '발굴 중', name: '천안 물류센터 개발부지 매각', partner: '', poss: '하', note: '선마케팅 후 자문계약', spec: '', fee: '미정' },
-    { kind: '발굴 중', name: '일본 골프장 매각·매입자문', partner: 'st골프 심재훈 대표 · 소노인터내셔널아시아', poss: '중', note: 'st골프 심재훈 대표 · 소노인터내셔널아시아', spec: '', fee: '미정' },
-    { kind: '발굴 중', name: '양평동 오피스 매입·매각자문', partner: '/w 홍석현 이사', poss: '중', note: '발굴 단계', spec: '', fee: '미정' },
-    { kind: '발굴 중', name: '이천 설성 물류센터 매각자문', partner: '', poss: '하', note: "'27 자문사 선정 예정 · 사전 마케팅 후 참여 결정", spec: '', fee: '미정' },
-    { kind: '발굴 중', name: '포항MBC 매각자문', partner: '', poss: '하', note: '현금 매각 단일안 정리 완료', spec: '', fee: '미정' },
-    { kind: '발굴 중', name: '광희동 부지 HBU컨설팅·매각자문', partner: '/w 딜로이트 강동남 상무', poss: '중', note: 'RFP 작성 지원 중 · 1월 중 예상', spec: '', fee: '미정' },
-    { kind: '발굴 중', name: '삼성·대치 부동산 매각자문', partner: '/w 바른법무법인', poss: '중', note: '매각자문', spec: '', fee: '미정' },
-    { kind: '신규 후보', name: '양산공장(DC) 매각자문 (삼양패키징)', partner: '', poss: '—', note: '매수인 롱리스트 44곳 · 한전 사전문의 · 익명 티저 (12/18)', spec: '경남 양산 북정동 872-1 외 2필지 · 대지 6,779평 · 연면적 3,285평 · 매도 희망 169억 원 · 154kV 20~30MW DC 전환 검토', fee: '미정' },
-    { kind: '신규 후보', name: '용산 오피스 선매각(임차)자문 (블리츠자산운용)', partner: '', poss: '—', note: '특계7·8 투자 IM 작성 완료 (12/18)', spec: '용산 전자상가 특별계획구역 7 · 연면적 8,873평 · 업무 7,776평 선임차 · 특별계획구역 8 · 연면적 47,006평 · 2031.05 준공 목표', fee: '미정' },
-    { kind: '신규 후보', name: '물류센터(부지) 인수자문 (V사) (베스타스자산운용)', partner: '', poss: '—', note: '12/16 미팅 · 신축 수지·역산 매입가 분석 (12/17)', spec: '용인·오산·화성·수원 3만 평급 물류센터 · 후보 5건 · 개발·매입 후 리모델링 인수 검토', fee: '미정' },
-    { kind: '신규 후보', name: '센터플레이스 매각자문 (HL리츠운용)', partner: '', poss: '—', note: 'NAI·젠스타메이트 컨소시엄 예정', spec: '서울 중구 다동 155 · 연면적 42,541.7㎡(12,869평) · 운용면적 32,718㎡(9,897평) · 매입가 2,513억 원 · 리츠 만기 2027.3Q', fee: '미정' },
-    { kind: '신규 후보', name: '라스트마일 물류센터 부지 거래자문 (쿠팡 CLS · KB자산운용)', partner: '', poss: '—', note: '시흥 정왕동 1256(A안 7,000평) 1순위 · 12/17 KB운용 미팅', spec: '수도권 4개 권역(안양·시흥·광명·의정부) · 5,000~10,000평급 · 검토 부지 8곳 (라스트마일 5건 · 내부 DB 2건 · 보거스 부천공장)', fee: '미정' }
-  ];
+  function oppDeals() { return dealsAll().filter(function (r) { return r.grp === '발굴 중' || r.grp === '신규 후보'; }); }
   function pjOppHTML() {
-    var nC = 0, nN = 0;
-    PJ_OPP.forEach(function (o) { if (o.kind === '신규 후보') nN++; else nC++; });
-    var h = '<div class="dsec2 pjopp" id="pjopp"><h4>Opportunity (발굴 중) ' + lang(PJ_OPP.length) + '건 ' +
-      '<span class="sub2">덱 5쪽 발굴 중 ' + lang(nC) + '건 · 덱 6쪽 추가 파이프라인 ' + lang(nN) + '건(신규 후보) — 덱 원문 그대로, On-going 상태값 없음</span></h4>' +
+    var list = oppDeals();
+    var nC = list.filter(function (o) { return o.grp === '발굴 중'; }).length;
+    var nN = list.filter(function (o) { return o.grp === '신규 후보'; }).length;
+    var h = '<div class="dsec2 pjopp" id="pjopp"><h4>Opportunity (발굴 중) ' + lang(list.length) + '건 ' +
+      '<span class="sub2">발굴 중 ' + lang(nC) + '건 · 신규 후보 ' + lang(nN) + '건 — 제자리 수정 · 가능성 상·중·하 클릭 변경 · 「＋ Opportunity 추가」</span></h4>' +
+      '<div class="tools pjopp-tools"><button class="btn sm" type="button" data-oppadd="1">＋ Opportunity 추가</button>' +
+      '<span class="cnt">위 수익표와 같은 딜 기록입니다 — 금액을 바꾸면 수익표 합계에도 바로 반영됩니다. 이름·비고·협업 등은 글자를 눌러 그 자리에서 고칩니다.</span></div>' +
+      plAddFormHTML('opp') +
       '<div class="tablewrap"><table class="fin pj opp"><thead><tr><th>구분</th><th>딜</th><th>협업·파트너</th><th>가능성</th>' +
-      '<th>진행 상태·비고</th><th>대상 자산·규모</th><th>기본수수료</th></tr></thead><tbody>';
-    PJ_OPP.forEach(function (o) {
-      h += '<tr class="opprow opp-' + esc(o.kind === '신규 후보' ? 'new' : 'cand') + '">' +
-        '<td><span class="badge ' + (o.kind === '신규 후보' ? 'oppb-new' : 'oppb-cand') + '">Opportunity · ' + esc(o.kind) + '</span></td>' +
-        '<td class="nm"><b>' + esc(o.name) + '</b></td>' +
-        '<td>' + (o.partner ? esc(o.partner) : '<span class="mut">—</span>') + '</td>' +
-        '<td class="poss poss-' + esc(o.poss) + '">' + esc(o.poss) + '</td>' +
-        '<td class="tx st">' + esc(o.note) + '</td>' +
-        '<td class="tx">' + (o.spec ? esc(o.spec) : '<span class="mut">—</span>') + '</td>' +
-        '<td>' + esc(o.fee) + '</td></tr>';
+      '<th>진행 상태·비고</th><th>대상 자산·규모</th><th class="num">NAI 전체 수익(억)</th><th class="num">비율(%)</th><th class="num">CM팀 수익(억)</th><th class="pin"></th></tr></thead><tbody>';
+    list.forEach(function (o) {
+      var pfx = 'deal:' + o.id + ':';
+      var b = plBaseOf(o.id) || {};
+      var cmIn = pnlNum(o.cm), auto = plCmAuto(o);
+      var cmShow = cmIn != null ? String(o.cm) : (auto != null ? pnlFmt(auto) : '');
+      var cmAuto = cmIn == null ? '1' : '0';
+      h += '<tr class="opprow opp-' + esc(o.grp === '신규 후보' ? 'new' : 'cand') + '" data-pldeal2="' + esc(o.id) + '" data-edrow="' + esc(pfx) + '">' +
+        '<td>' + plGrpSel(o.id, o.grp, true) + '</td>' +
+        '<td class="nm"><b>' + edHTML(pfx + 'deal', b.deal || '', 'ed-nm') + '</b>' +
+          (o.added ? ' <span class="badge b-team">추가</span>' : '') + ' ' + edRowBadge(pfx) + '</td>' +
+        '<td>' + edHTML(pfx + 'partner', b.partner || '—', 'ed-partner') + '</td>' +
+        '<td class="poss">' + possSelect(pfx + 'poss', o.poss, b.poss || '', '') + '</td>' +
+        '<td class="tx st">' + edMulti(pfx + 'note', b.note || '', 'ed-note') + '</td>' +
+        '<td class="tx">' + edMulti(pfx + 'spec', b.spec || '—', 'ed-spec') + '</td>' +
+        '<td class="num"><input type="text" class="pl-nai" inputmode="decimal" value="' + esc(o.nai) + '" placeholder="미정"></td>' +
+        '<td class="num"><input type="text" class="pl-ratio" inputmode="decimal" value="' + esc(o.ratio) + '" placeholder="%"></td>' +
+        '<td class="num"><input type="text" class="pl-cm" inputmode="decimal" data-auto="' + cmAuto + '" value="' + esc(cmShow) + '" placeholder="자동"><span class="pl-auto">' + (cmIn == null ? (auto != null ? '자동 ' + pnlFmt(auto) + '억' : '자동') : '직접 입력') + '</span></td>' +
+        '<td class="pinc"><button class="btn sm" type="button" data-dsave="' + esc(o.id) + '">저장</button>' +
+          '<button class="btn sm" type="button" data-ddel="' + esc(o.id) + '">삭제</button></td></tr>';
     });
+    if (!list.length) h += '<tr><td colspan="10" class="empty">Opportunity 항목이 없습니다 — 「＋ Opportunity 추가」로 더하거나 「기본값 복원」으로 되돌리십시오.</td></tr>';
     h += '</tbody></table></div>' +
-      '<p class="kv-note">발굴 중 8건은 덱 5쪽 원문 — 기본수수료·수익인식은 「—」로 두었습니다(0으로 채우지 않음). 가능성은 덱 5쪽 값(중 5 · 하 3)이고, 신규 후보 5건은 덱 6쪽에 가능성·기본수수료가 없어 「—」·미정입니다. ' +
-      '덱 6쪽 각주 — 추가 파이프라인 5건의 기본수수료·수익인식은 미정, 수치는 산출물 기준일 기준(양산·용산 2026.12.18, 베스타스 2026.12.16~17, 센터플레이스 2026.12.13, 라스트마일 2026.12.17). ' +
-      'Opportunity는 상태 칩·용도 필터 대상이 아닙니다(On-going Deal 전용).</p></div>';
+      '<p class="kv-note">발굴 중 8건은 덱 5쪽 원문 — 기본수수료·수익인식은 비워 두었습니다(0으로 채우지 않음). 가능성은 덱 5쪽 값(중 5 · 하 3)이고, 신규 후보 5건은 덱 6쪽에 가능성·기본수수료가 없어 「—」·미정입니다. ' +
+      '구분·가능성은 드롭다운으로 바꾸고, 이름·협업·비고·대상 자산·금액은 그 자리에서 고칩니다. 고친 행에는 「수정됨」 표시가 붙고 이 브라우저에 저장됩니다. ' +
+      '「기본값 복원」은 원래 덱 기준 Opportunity 13건으로 되돌립니다.</p></div>';
     return h;
   }
   function pjSectionHTML() {
@@ -2977,12 +3004,12 @@
       if (f.use && r.use !== f.use) return false;
       return true;
     });
-    var h = '<div class="dsec" id="pjsec"><h3>프로젝트 스테이터스 — On-going Deal ' + lang(live.length) + '건 · Opportunity (발굴 중) ' + lang(PJ_OPP.length) + '건' +
+    var h = '<div class="dsec" id="pjsec"><h3>프로젝트 스테이터스 — On-going Deal ' + lang(live.length) + '건 · Opportunity (발굴 중) ' + lang(oppDeals().length) + '건' +
       ' <span class="sub2">On-going 원본 기준 ' + esc(PJM.asOf || '미상') + ' · ' + esc(PJM.src || 'Capital Markets Project Status') + ' · Opportunity 덱 5·6쪽 (2026-12-22)</span></h3>' +
       '<div class="chips wrap pjscope">' +
-      '<button type="button" class="chip' + (scope === 'all' ? ' on' : '') + '" data-pjscope="all">전체 <span class="n">' + lang(live.length + PJ_OPP.length) + '</span></button>' +
+      '<button type="button" class="chip' + (scope === 'all' ? ' on' : '') + '" data-pjscope="all">전체 <span class="n">' + lang(live.length + oppDeals().length) + '</span></button>' +
       '<button type="button" class="chip' + (scope === 'og' ? ' on' : '') + '" data-pjscope="og">On-going Deal <span class="n">' + lang(live.length) + '</span></button>' +
-      '<button type="button" class="chip' + (scope === 'opp' ? ' on' : '') + '" data-pjscope="opp">Opportunity (발굴 중) <span class="n">' + lang(PJ_OPP.length) + '</span></button>' +
+      '<button type="button" class="chip' + (scope === 'opp' ? ' on' : '') + '" data-pjscope="opp">Opportunity (발굴 중) <span class="n">' + lang(oppDeals().length) + '</span></button>' +
       '</div>';
     if (showOg) {
     /* 요약 — 상태별 건수 */
@@ -3022,7 +3049,8 @@
       uses.map(function (u) { return '<option value="' + esc(u) + '"' + (f.use === u ? ' selected' : '') + '>' + esc(u) + '</option>'; }).join('') +
       '</select>' +
       '<span class="sp"></span>' +
-      '<button class="btn sm" type="button" data-pjadd="1">+ 프로젝트 추가</button></div>';
+      '<button class="btn sm" type="button" data-pjadd="1">+ 프로젝트 추가</button>' +
+      '<button class="btn sm" type="button" data-plreset="1">기본값 복원</button></div>';
     if (ST.pjOpen) {
       if (f.st || f.use) h += '<p class="kv-note">' + lang(live.length) + '건 중 ' + lang(shown.length) + '건' +
         (f.st ? ' · 상태 ' + esc(f.st) : '') + (f.use ? ' · 용도 ' + esc(f.use) : '') + '</p>';
@@ -3189,15 +3217,95 @@
     save();
   }
 
-  /* ── 2027 수익·손익 — NAI · CM팀 2행 (2026-12-24 지시) ─────────────────────
-     값은 이 브라우저에만 저장(ST.plAmt = { nai:{rev,cost,pnl,src,d,at}, cm:{...} }).
-     수익·비용·손익은 확인된 것만 기입 — 비어 있으면 '미기입'이고 0으로 채우지 않습니다.
-     손익 칸은 비우면 수익−비용 자동, 직접 입력하면 그 값이 우선입니다.
-     덱 기준 숫자(CM팀 참고)는 입력칸과 구분되는 회색 참고 표시로만 병기합니다. */
-  var PNL_ROWS = [
-    { k: 'nai', lab: 'NAI', sub: 'NAI Korea — 회사 전체', ref: '' },
-    { k: 'cm', lab: 'CM팀', sub: 'Capital Markets', ref: '덱 3쪽 참고 — 기본수수료 12.9억 · 수익인식 기준 11.55억 (파이프라인 15건)' }
+  /* ── 2027 사업계획 — 제자리 편집 공통 헬퍼 (2026-12-24 지시) ─────────────────
+     화면에서 고친 값은 이 브라우저에만 저장합니다: ST.eo[키] = 값(문자열).
+     · 원래 값과 같아지면 키를 지웁니다(기본값 복원 = ST.eo 비우기).
+     · 키 — 수익표·Opportunity·프로젝트 스테이터스 공용 딜: deal:<id>:<field>
+             항목 상세: plan:<id>:<field> · 진행 기록: pnote:<id>:<i>:t|d
+             덱 대조: dkp:<gi>:<ri>:<f> · dka:<i>:<f> · dkc:<i>:<f> · dkm:<i>:<f> · dkptot:<f>
+             On-going 가능성: pj:<key>:poss
+     · contenteditable 칸은 focusout 때, select·date 는 change 때 저장합니다(아래 위임 핸들러). */
+  function eoStore() { ST.eo = ST.eo || {}; return ST.eo; }
+  function eoHas(key) { var s = ST.eo || {}; return Object.prototype.hasOwnProperty.call(s, key); }
+  function eoDef(v) { return v == null ? '' : String(v); }
+  function eoGet(key, dflt) { var s = ST.eo || {}; return Object.prototype.hasOwnProperty.call(s, key) ? eoDef(s[key]) : eoDef(dflt); }
+  function eoPrefixCount(pfx) { var s = ST.eo || {}, n = 0; Object.keys(s).forEach(function (k) { if (k.indexOf(pfx) === 0) n++; }); return n; }
+  function eoSet(key, val, dflt) {
+    var s = eoStore(), nv = eoDef(val), dv = eoDef(dflt);
+    if (nv === dv) delete s[key]; else s[key] = nv;
+    save();
+  }
+  function eoKeyPrefix(key) { var i = String(key || '').lastIndexOf(':'); return i > 0 ? key.slice(0, i + 1) : ''; }
+  function edHTML(key, dflt, cls) {
+    var cur = eoGet(key, dflt), on = eoHas(key) && cur !== eoDef(dflt);
+    return '<span class="ed ' + (cls || '') + (on ? ' ed-on' : '') + '" contenteditable="true" spellcheck="false"' +
+      ' data-eo="' + esc(key) + '" data-ed="' + esc(eoDef(dflt)) + '">' + esc(cur) + '</span>';
+  }
+  function edMulti(key, dflt, cls) {
+    var cur = eoGet(key, dflt), on = eoHas(key) && cur !== eoDef(dflt);
+    return '<span class="ed ed-multi ' + (cls || '') + (on ? ' ed-on' : '') + '" contenteditable="true" spellcheck="false" data-ed-multi="1"' +
+      ' data-eo="' + esc(key) + '" data-ed="' + esc(eoDef(dflt)) + '">' + esc(cur) + '</span>';
+  }
+  function edRowBadge(pfx) {
+    return '<span class="badge b-hold edmod' + (eoPrefixCount(pfx) ? '' : ' hid') + '" data-edbadge="' + esc(pfx) + '">수정됨</span>';
+  }
+  function edRowSync(pfx) {
+    var n = eoPrefixCount(pfx);
+    document.querySelectorAll('[data-edbadge]').forEach(function (b) {
+      if (b.getAttribute('data-edbadge') === pfx) b.classList.toggle('hid', !n);
+    });
+  }
+  function edTextOf(el) {
+    var s = String(el.innerText != null ? el.innerText : el.textContent || '');
+    s = s.replace(/\u00a0/g, ' ');
+    if (el.getAttribute('data-ed-multi') === '1') return s.replace(/\r/g, '').replace(/^\s+|\s+$/g, '');
+    return s.replace(/\s*\n\s*/g, ' ').replace(/^\s+|\s+$/g, '');
+  }
+  function edMirrorSync(key, val) {
+    document.querySelectorAll('[data-edmirror]').forEach(function (el) {
+      if (el.getAttribute('data-edmirror') === key) el.textContent = val;
+    });
+  }
+  function possSelect(key, cur, dflt, cls) {
+    cur = cur == null ? '' : String(cur);
+    var opts = ['상', '중', '하', '—'];
+    if (opts.indexOf(cur) < 0) opts.unshift(cur);
+    return '<select class="poss-sel ' + (cls || '') + '" data-eosel="' + esc(key) + '" data-ed="' + esc(eoDef(dflt)) + '" title="가능성">' +
+      opts.map(function (o) { return '<option value="' + esc(o) + '"' + (o === cur ? ' selected' : '') + '>' + esc(o) + '</option>'; }).join('') + '</select>';
+  }
+
+  /* ── 2027 수익·손익 — 프로젝트별 「NAI 전체 수익 → 가져오는 비율 → CM팀 수익」 (2026-12-24 지시) ──
+     원 사업계획 덱(2026-12-22) 3·5쪽 구조 — 딜마다 NAI 전체 수익(기본수수료)에 비율을 곱해 CM팀 수익(수익인식)이 됩니다.
+     · 프로젝트(딜) 마스터 PL_DEALS — 덱 5쪽 파이프라인 15건 + 덱 6쪽 추가 파이프라인 5건.
+       같은 딜 기록을 아래 Opportunity (발굴 중) 목록도 같이 씁니다.
+     · nai = NAI 전체 수익(억) · ratio = 가져오는 비율(%) · cm = 직접 입력(비우면 자동 = nai × ratio ÷ 100)
+     · 추가 행 ST.plRows[id] · 삭제 ST.dealDel[id] · 합계 직접입력 ST.plTotals{nai,ratio,cm}
+     · 비용·손익 2행은 기존 ST.plAmt[nai|cm]{cost,pnl,src,d,at} 그대로 — 수익 칸은 위 합계에서 자동. */
+  var PL_DEALS = [
+    { id: 'd1', grp: '진행 중', deal: '청담빌딩 매각', partner: '', poss: '하', nai: '2.0', ratio: '100', note: "마케팅 진행 중 · 용역기간 '27.06.30까지 연장", spec: '', fee: '2.0억', kind: '', src: '덱 5쪽', d: '2026-12-22' },
+    { id: 'd2', grp: '진행 중', deal: '호텔 카푸치노 · 용인 연수원부지 매각', partner: '/w 조형래 전무', poss: '상', nai: '4.0', ratio: '100', note: '12/20 SPA 예정 · 1월 중 거래종결 예정', spec: '', fee: '4.0억', kind: '', src: '덱 5쪽', d: '2026-12-22' },
+    { id: 'd3', grp: '진행 중', deal: '분당 이노베이션센터 매각자문', partner: '', poss: '하', nai: '2.0', ratio: '100', note: '마케팅 진행 중', spec: '', fee: '2.0억', kind: '', src: '덱 5쪽', d: '2026-12-22' },
+    { id: 'd4', grp: '신규 수임', deal: '종로플레이스 매각자문 (캐피탈랜드투자운용)', partner: '', poss: '상', nai: '2.4', ratio: '100', note: '12/4 제안서 PT 완료', spec: '', fee: '2.4억', kind: '', src: '덱 5쪽', d: '2026-12-22' },
+    { id: 'd5', grp: '신규 수임', deal: '부산 와이즈파크 매각자문', partner: '/w 최은미 이사', poss: '하', nai: '1.5', ratio: '50', note: '수익인식 50%', spec: '', fee: '1.5억', kind: '', src: '덱 5쪽', d: '2026-12-22' },
+    { id: 'd6', grp: '신규 수임', deal: '김포 KMTC 물류센터 매각자문', partner: '/w 김헌수 팀장', poss: '중', nai: '1.0', ratio: '40', note: '자문사 선정 완료 · 수익인식 40%', spec: '', fee: '1.0억', kind: '', src: '덱 5쪽', d: '2026-12-22' },
+    { id: 'd7', grp: '신규 수임', deal: '용산 포르쉐타워 매각·임대자문', partner: '/w 최은미 이사', poss: '하', nai: '', ratio: '', note: '선마케팅 후 협의', spec: '', fee: '협의', kind: '', src: '덱 5쪽', d: '2026-12-22' },
+    { id: 'd8', grp: '발굴 중', deal: '명동 호텔 개발 투자유치', partner: '', poss: '중', nai: '', ratio: '', note: '인허가·국공유지 매입 이슈 처리 후 진행', spec: '', fee: '미정', kind: '', src: '덱 5쪽', d: '2026-12-22' },
+    { id: 'd9', grp: '발굴 중', deal: '천안 물류센터 개발부지 매각', partner: '', poss: '하', nai: '', ratio: '', note: '선마케팅 후 자문계약', spec: '', fee: '미정', kind: '', src: '덱 5쪽', d: '2026-12-22' },
+    { id: 'd10', grp: '발굴 중', deal: '일본 골프장 매각·매입자문', partner: 'st골프 심재훈 대표 · 소노인터내셔널아시아', poss: '중', nai: '', ratio: '', note: 'st골프 심재훈 대표 · 소노인터내셔널아시아', spec: '', fee: '미정', kind: '', src: '덱 5쪽', d: '2026-12-22' },
+    { id: 'd11', grp: '발굴 중', deal: '양평동 오피스 매입·매각자문', partner: '/w 홍석현 이사', poss: '중', nai: '', ratio: '', note: '발굴 단계', spec: '', fee: '미정', kind: '', src: '덱 5쪽', d: '2026-12-22' },
+    { id: 'd12', grp: '발굴 중', deal: '이천 설성 물류센터 매각자문', partner: '', poss: '하', nai: '', ratio: '', note: "'27 자문사 선정 예정 · 사전 마케팅 후 참여 결정", spec: '', fee: '미정', kind: '', src: '덱 5쪽', d: '2026-12-22' },
+    { id: 'd13', grp: '발굴 중', deal: '포항MBC 매각자문', partner: '', poss: '하', nai: '', ratio: '', note: '현금 매각 단일안 정리 완료', spec: '', fee: '미정', kind: '', src: '덱 5쪽', d: '2026-12-22' },
+    { id: 'd14', grp: '발굴 중', deal: '광희동 부지 HBU컨설팅·매각자문', partner: '/w 딜로이트 강동남 상무', poss: '중', nai: '', ratio: '', note: 'RFP 작성 지원 중 · 1월 중 예상', spec: '', fee: '미정', kind: '', src: '덱 5쪽', d: '2026-12-22' },
+    { id: 'd15', grp: '발굴 중', deal: '삼성·대치 부동산 매각자문', partner: '/w 바른법무법인', poss: '중', nai: '', ratio: '', note: '매각자문', spec: '', fee: '미정', kind: '', src: '덱 5쪽', d: '2026-12-22' },
+    { id: 'd16', grp: '신규 후보', deal: '양산공장(DC) 매각자문 (삼양패키징)', partner: '', poss: '—', nai: '', ratio: '', note: '매수인 롱리스트 44곳 · 한전 사전문의 · 익명 티저 (12/18)', spec: '경남 양산 북정동 872-1 외 2필지 · 대지 6,779평 · 연면적 3,285평 · 매도 희망 169억 원 · 154kV 20~30MW DC 전환 검토', fee: '미정', kind: 'DC', src: '덱 6쪽', d: '2026-12-22' },
+    { id: 'd17', grp: '신규 후보', deal: '용산 오피스 선매각(임차)자문 (블리츠자산운용)', partner: '', poss: '—', nai: '', ratio: '', note: '특계7·8 투자 IM 작성 완료 (12/18)', spec: '용산 전자상가 특별계획구역 7 · 연면적 8,873평 · 업무 7,776평 선임차 · 특별계획구역 8 · 연면적 47,006평 · 2031.05 준공 목표', fee: '미정', kind: '오피스', src: '덱 6쪽', d: '2026-12-22' },
+    { id: 'd18', grp: '신규 후보', deal: '물류센터(부지) 인수자문 (V사) (베스타스자산운용)', partner: '', poss: '—', nai: '', ratio: '', note: '12/16 미팅 · 신축 수지·역산 매입가 분석 (12/17)', spec: '용인·오산·화성·수원 3만 평급 물류센터 · 후보 5건 · 개발·매입 후 리모델링 인수 검토', fee: '미정', kind: '물류', src: '덱 6쪽', d: '2026-12-22' },
+    { id: 'd19', grp: '신규 후보', deal: '센터플레이스 매각자문 (HL리츠운용)', partner: '', poss: '—', nai: '', ratio: '', note: 'NAI·젠스타메이트 컨소시엄 예정', spec: '서울 중구 다동 155 · 연면적 42,541.7㎡(12,869평) · 운용면적 32,718㎡(9,897평) · 매입가 2,513억 원 · 리츠 만기 2027.3Q', fee: '미정', kind: '오피스', src: '덱 6쪽', d: '2026-12-22' },
+    { id: 'd20', grp: '신규 후보', deal: '라스트마일 물류센터 부지 거래자문 (쿠팡 CLS · KB자산운용)', partner: '', poss: '—', nai: '', ratio: '', note: '시흥 정왕동 1256(A안 7,000평) 1순위 · 12/17 KB운용 미팅', spec: '수도권 4개 권역(안양·시흥·광명·의정부) · 5,000~10,000평급 · 검토 부지 8곳 (라스트마일 5건 · 내부 DB 2건 · 보거스 부천공장)', fee: '미정', kind: '물류', src: '덱 6쪽', d: '2026-12-22' }
   ];
+  var PL_GRPS = ['진행 중', '신규 수임', '발굴 중', '신규 후보'];
+  var PL_GRP_LAB = { '진행 중': '진행 중', '신규 수임': '신규 수임', '발굴 중': '발굴 중', '신규 후보': '신규 후보' };
+  var PL_GRP_CLS = { '진행 중': 'b-run', '신규 수임': 'b-team', '발굴 중': 'b-hold', '신규 후보': 'b-ex' };
   function pnlNum(v) {
     var s = String(v == null ? '' : v).replace(/,/g, '').trim();
     if (!s) return null;
@@ -3205,27 +3313,169 @@
     return isFinite(n) ? n : null;
   }
   function pnlFmt(n) { return nf.format(Math.round(n * 100) / 100); }
-  function pnlRowVal(a) {
-    var p = pnlNum(a.pnl); if (p != null) return p;
-    var r = pnlNum(a.rev), c = pnlNum(a.cost);
-    if (r != null && c != null) return Math.round((r - c) * 100) / 100;
-    return null;
+  function plRound(n) { return Math.round(n * 100) / 100; }
+  function plBaseOf(id) {
+    for (var i = 0; i < PL_DEALS.length; i++) if (PL_DEALS[i].id === id) return PL_DEALS[i];
+    return (ST.plRows || {})[id] || null;
+  }
+  function plIsAdded(id) { return !PL_DEALS.some(function (x) { return x.id === id; }); }
+  function plRow(id) {
+    var b = plBaseOf(id); if (!b) return null;
+    function g(f) { return eoGet('deal:' + id + ':' + f, b[f] == null ? '' : b[f]); }
+    return { id: id, added: plIsAdded(id), grp: g('grp'), deal: g('deal'), partner: g('partner'), poss: g('poss'),
+      nai: g('nai'), ratio: g('ratio'), cm: g('cm'), note: g('note'), spec: g('spec'), fee: g('fee'), kind: g('kind'), src: g('src'), d: g('d') };
+  }
+  function dealsAll() {
+    var out = [], del = ST.dealDel || {};
+    PL_DEALS.forEach(function (x) { if (!del[x.id]) out.push(plRow(x.id)); });
+    Object.keys(ST.plRows || {}).forEach(function (id) { if (!del[id]) { var r = plRow(id); if (r) out.push(r); } });
+    var ord = {};
+    PL_GRPS.forEach(function (g, i) { ord[g] = i; });
+    out.sort(function (a, b) {
+      var oa = ord[a.grp] == null ? 9 : ord[a.grp], ob = ord[b.grp] == null ? 9 : ord[b.grp];
+      if (oa !== ob) return oa - ob;
+      var ai = PL_DEALS.indexOf(plBaseOf(a.id)), bi = PL_DEALS.indexOf(plBaseOf(b.id));
+      if (ai < 0 && bi < 0) return 0; if (ai < 0) return 1; if (bi < 0) return -1;
+      return ai - bi;
+    });
+    return out;
+  }
+  function plCmAuto(r) { var a = pnlNum(r.nai), b = pnlNum(r.ratio); if (a == null || b == null) return null; return plRound(a * b / 100); }
+  function plCmVal(r) { var c = pnlNum(r.cm); if (c != null) return c; return plCmAuto(r); }
+  function dealTotals() {
+    var rows = dealsAll(), nai = 0, cm = 0, rsum = 0, rn = 0, nIn = 0, nBlank = 0;
+    var pc = { '상': 0, '중': 0, '하': 0, '—': 0 };
+    rows.forEach(function (r) {
+      var a = pnlNum(r.nai); if (a != null) { nai += a; nIn++; } else nBlank++;
+      var rv = pnlNum(r.ratio); if (rv != null) { rsum += rv; rn++; }
+      var c = plCmVal(r); if (c != null) cm += c;
+      if (pc[r.poss] != null) pc[r.poss]++;
+    });
+    return { n: rows.length, nIn: nIn, nBlank: nBlank, nai: plRound(nai), cm: plRound(cm), rsum: plRound(rsum), ravg: rn ? plRound(rsum / rn) : null, rn: rn, pc: pc };
+  }
+  function plTotGet(k) { var t = ST.plTotals || {}; return t[k] == null ? '' : String(t[k]); }
+  function plTotalVal(k) { var T = dealTotals(), ov = pnlNum(plTotGet(k)); return ov != null ? ov : T[k]; }
+  function plRatioAutoTxt(T) { return T.rn ? ('합산 ' + pnlFmt(T.rsum) + '% · 평균 ' + pnlFmt(T.ravg) + '%') : '—'; }
+  function plNextId() { return 'px' + Date.now().toString(36) + Math.floor(Math.random() * 900 + 100).toString(36); }
+  function plGrpSel(id, cur, onlyOpp) {
+    var opts = onlyOpp ? ['발굴 중', '신규 후보'] : PL_GRPS;
+    if (opts.indexOf(cur) < 0) opts = opts.concat([cur]);
+    var base = plBaseOf(id) || {};
+    return '<select class="pl-grp-sel" data-eosel="deal:' + esc(id) + ':grp" data-ed="' + esc(base.grp || '') + '" title="구분">' +
+      opts.map(function (g) { return '<option value="' + esc(g) + '"' + (g === cur ? ' selected' : '') + '>' + esc(PL_GRP_LAB[g] || g) + '</option>'; }).join('') + '</select>';
+  }
+  function plRowHTML(r) {
+    var cmIn = pnlNum(r.cm), auto = plCmAuto(r);
+    var cmShow = cmIn != null ? String(r.cm) : (auto != null ? pnlFmt(auto) : '');
+    var cmAuto = cmIn == null ? '1' : '0';
+    var pfx = 'deal:' + r.id + ':';
+    var b = plBaseOf(r.id) || {};
+    return '<tr class="pld-row' + (r.grp === '신규 후보' ? ' pld-extra' : '') + '" data-pldeal="' + esc(r.id) + '" data-edrow="' + esc(pfx) + '">' +
+      '<td class="pl-grp">' + plGrpSel(r.id, r.grp, false) + '</td>' +
+      '<td class="nm">' + edHTML(pfx + 'deal', b.deal || '', 'ed-nm') +
+        (r.added ? ' <span class="badge b-team">추가</span>' : '') + ' ' + edRowBadge(pfx) +
+        '<span class="pl-sub">' + edMulti(pfx + 'note', b.note || '', 'ed-note') + '</span></td>' +
+      '<td class="num"><input type="text" class="pl-nai" inputmode="decimal" value="' + esc(r.nai) + '" placeholder="미정"></td>' +
+      '<td class="num"><input type="text" class="pl-ratio" inputmode="decimal" value="' + esc(r.ratio) + '" placeholder="%"></td>' +
+      '<td class="num"><input type="text" class="pl-cm" inputmode="decimal" data-auto="' + cmAuto + '" value="' + esc(cmShow) + '" placeholder="자동">' +
+        '<span class="pl-auto">' + (cmIn == null ? (auto != null ? '자동 ' + pnlFmt(auto) + '억' : '자동') : '직접 입력') + '</span></td>' +
+      '<td class="pl-poss">' + possSelect(pfx + 'poss', r.poss, b.poss || '', '') + '</td>' +
+      '<td>' + edHTML(pfx + 'src', b.src || '', 'ed-src') + '</td>' +
+      '<td><input type="date" class="pl-d" data-edate="' + esc(pfx + 'd') + '" data-ed="' + esc(b.d || '') + '" value="' + esc(r.d) + '"></td>' +
+      '<td class="pinc"><button class="btn sm" type="button" data-dsave="' + esc(r.id) + '">저장</button>' +
+        '<button class="btn sm" type="button" data-ddel="' + esc(r.id) + '">삭제</button></td></tr>';
+  }
+  function plTotalsHTML() {
+    var T = dealTotals();
+    var ovN = pnlNum(plTotGet('nai')), ovC = pnlNum(plTotGet('cm')), ovR = plTotGet('ratio');
+    var naiShow = ovN != null ? String(ovN) : pnlFmt(T.nai);
+    var cmShow = ovC != null ? String(ovC) : pnlFmt(T.cm);
+    var rShow = ovR || plRatioAutoTxt(T);
+    return '<tr class="tot pl-totrow" id="plTotals">' +
+      '<td><b>합계</b></td>' +
+      '<td class="nm">' + lang(T.n) + '건 <span class="sub">금액 입력 ' + lang(T.nIn) + '건 · 금액 미정 ' + lang(T.nBlank) + '건</span></td>' +
+      '<td class="num"><input type="text" id="plTotNai" class="pl-tot" data-auto="' + (ovN == null ? '1' : '0') + '" value="' + esc(naiShow) + '" title="NAI 전체 수익 합계 — 직접 입력하면 그 값 우선, 비우면 자동"></td>' +
+      '<td class="num"><input type="text" id="plTotRatio" class="pl-tot pl-tot-ratio" data-auto="' + (ovR ? '0' : '1') + '" value="' + esc(rShow) + '" title="비율 합산·평균 — 직접 입력하면 그 값 우선, 비우면 자동"></td>' +
+      '<td class="num"><input type="text" id="plTotCm" class="pl-tot" data-auto="' + (ovC == null ? '1' : '0') + '" value="' + esc(cmShow) + '" title="CM팀 수익 합계 — 직접 입력하면 그 값 우선, 비우면 자동"></td>' +
+      '<td class="pl-tot-poss">상 ' + lang(T.pc['상']) + ' · 중 ' + lang(T.pc['중']) + ' · 하 ' + lang(T.pc['하']) + (T.pc['—'] ? ' · — ' + lang(T.pc['—']) : '') + '</td>' +
+      '<td colspan="2" class="mut pl-tot-note">합계 칸도 직접 고칠 수 있습니다(비우면 자동)</td>' +
+      '<td class="pinc"><button class="btn sm" type="button" data-pltsave="1">합계 저장</button></td></tr>';
+  }
+  function plTableHTML(rows) {
+    var h = '<div class="tablewrap pnlwrap"><table class="fin pnl pldt"><thead><tr>' +
+      '<th>구분</th><th>프로젝트(딜)</th><th class="num">NAI 전체 수익(억)</th><th class="num">비율(%)</th>' +
+      '<th class="num">CM팀 수익(억)</th><th>가능성</th><th>근거·출처</th><th>기준일</th><th class="pinc"></th></tr></thead><tbody>' +
+      rows.map(plRowHTML).join('') +
+      (rows.length ? '' : '<tr><td colspan="9" class="empty">표시할 프로젝트가 없습니다 — 「＋ 프로젝트 추가」로 더하거나 「기본값 복원」으로 되돌리십시오.</td></tr>') +
+      '</tbody></table></div>';
+    return h;
+  }
+  function plAddFormHTML(mode) {
+    if (!ST.plForm || (mode === 'opp' ? ST.plForm !== 'opp' : ST.plForm === 'opp')) return '';
+    var grps = mode === 'opp' ? ['발굴 중', '신규 후보'] : PL_GRPS;
+    return '<div class="dsec2 pl-addform" id="plAddForm"><h4>＋ ' + (mode === 'opp' ? 'Opportunity 추가' : '프로젝트 추가') +
+      ' <span class="sub2">추가하면 수익표와 합계에 바로 반영됩니다 — 구분을 「발굴 중」·「신규 후보」로 고르면 Opportunity 목록에도 함께 나옵니다</span></h4>' +
+      '<div class="salegrid">' +
+      '<label class="fld"><span>프로젝트(딜)명 *</span><input type="text" id="plAddName" placeholder="예: ○○빌딩 매각자문"></label>' +
+      '<label class="fld"><span>구분</span><select id="plAddGrp">' + grps.map(function (g) { return '<option value="' + esc(g) + '">' + esc(PL_GRP_LAB[g]) + '</option>'; }).join('') + '</select></label>' +
+      '<label class="fld"><span>NAI 전체 수익(억)</span><input type="text" id="plAddNai" inputmode="decimal" placeholder="미정이면 비움"></label>' +
+      '<label class="fld"><span>비율(%)</span><input type="text" id="plAddRatio" inputmode="decimal" placeholder="예: 50"></label>' +
+      '<label class="fld"><span>CM팀 수익(억)</span><input type="text" id="plAddCm" inputmode="decimal" placeholder="비우면 자동"></label>' +
+      '<label class="fld"><span>가능성</span><select id="plAddPoss"><option>—</option><option>상</option><option>중</option><option>하</option></select></label>' +
+      '<label class="fld"><span>협업·파트너</span><input type="text" id="plAddPartner" placeholder="예: /w ○○ 이사"></label>' +
+      '<label class="fld"><span>근거·출처</span><input type="text" id="plAddSrc" placeholder="예: 직접 발굴"></label>' +
+      '<label class="fld"><span>기준일</span><input type="date" id="plAddD" value="' + esc(todayStr()) + '"></label>' +
+      '<label class="fld wide"><span>비고</span><input type="text" id="plAddNote" placeholder="진행 상태·비고"></label>' +
+      '</div><div class="tools"><button class="btn" type="button" data-pladdsave="' + esc(mode || 'pl') + '">추가 저장</button>' +
+      '<button class="btn sm" type="button" data-pladdcancel="1">취소</button>' +
+      '<span class="cnt">' + (mode === 'opp' ? '발굴 중 13건 목록과 수익표에 같은 딜로 들어갑니다.' : '수익표·Opportunity 목록이 같은 딜 기록을 씁니다.') + '</span></div></div>';
+  }
+  function plTotTableHTML() {
+    return '<div class="tablewrap pnlwrap pl-tottwrap"><table class="fin pnl pldt pl-tottbl"><thead><tr>' +
+      '<th>구분</th><th>프로젝트(딜)</th><th class="num">NAI 전체 수익(억)</th><th class="num">비율(%)</th>' +
+      '<th class="num">CM팀 수익(억)</th><th>가능성</th><th>근거·출처</th><th>기준일</th><th class="pinc"></th></tr></thead><tbody>' +
+      plTotalsHTML() + '</tbody></table></div>';
   }
   function pnlBlockHTML() {
+    var rows = dealsAll();
+    var main = rows.filter(function (r) { return r.grp !== '신규 후보'; });
+    var extra = rows.filter(function (r) { return r.grp === '신규 후보'; });
+    var T = dealTotals();
+    var h = '<div class="dsec" id="pnlsec"><h3>2027 수익·손익 <span class="sub2">프로젝트별 — NAI 전체 수익 × 가져오는 비율 = CM팀 수익(자동) · 모든 칸 제자리 수정</span></h3>' +
+      '<div class="tools pnl-tools">' +
+      '<button class="btn sm" type="button" data-pladd="1">＋ 프로젝트 추가</button>' +
+      '<button class="btn sm" type="button" data-plexport="1">CSV 내보내기</button>' +
+      '<button class="btn sm" type="button" data-plreset="1">기본값 복원</button>' +
+      '<span class="cnt">프로젝트 ' + lang(T.n) + '건 · 금액 입력 ' + lang(T.nIn) + '건 · 금액 미정 ' + lang(T.nBlank) + '건 — 비율을 바꾸면 CM팀 수익·합계가 바로 다시 계산됩니다.</span></div>' +
+      plAddFormHTML('pl') +
+      '<div class="dsec2"><h4>파이프라인 프로젝트 — 덱 5쪽 15건 ' + (main.length !== 15 ? '<span class="sub2">현재 ' + lang(main.length) + '건</span>' : '') + '</h4>' +
+      plTableHTML(main) + '</div>' +
+      plTotTableHTML();
+    if (extra.length) {
+      h += '<div class="dsec2"><h4>추가 후보 — 덱 6쪽 5건 (금액 미정) <span class="sub2">현재 ' + lang(extra.length) + '건 · 기본 비어 있음</span></h4>' + plTableHTML(extra) + '</div>';
+    }
+    h += plCostBlockHTML();
+    return h + '</div>';
+  }
+  /* 비용·손익 — 기존 NAI·CM팀 2행(ST.plAmt) 유지. 수익 칸은 위 프로젝트별 표 합계에서 자동. */
+  var PNL_ROWS = [
+    { k: 'nai', lab: 'NAI', sub: 'NAI 전체 수익 합계 기준' },
+    { k: 'cm', lab: 'CM팀', sub: 'Capital Markets · CM팀 수익 합계 기준' }
+  ];
+  function plCostBlockHTML() {
     var A = ST.plAmt || {}, sum = 0, nIn = 0;
-    var h = '<div class="dsec" id="pnlsec"><h3>2027 수익·손익 <span class="sub2">NAI · CM팀 2행 — 수익·손익은 확인된 것만 기입(미기입은 0으로 채우지 않음)</span></h3>' +
-      '<div class="tablewrap pnlwrap"><table class="fin pnl"><thead><tr><th>구분</th>' +
-      '<th class="num">수익(억)</th><th class="num">비용(억)</th><th class="num">손익(억)</th>' +
+    var h = '<div class="dsec2 pl-costblk" id="plcost"><h4>비용·손익 — NAI · CM팀 2행 <span class="sub2">수익은 위 프로젝트별 표 합계에서 자동 · 비용·손익은 확인된 것만 기입</span></h4>' +
+      '<div class="tablewrap"><table class="fin pnl"><thead><tr><th>구분</th><th class="num">수익(억)</th><th class="num">비용(억)</th><th class="num">손익(억)</th>' +
       '<th>근거·출처</th><th>기준일</th><th class="pin"></th></tr></thead><tbody>';
     PNL_ROWS.forEach(function (r) {
       var a = A[r.k] || {};
-      var rv = pnlNum(a.rev), cs = pnlNum(a.cost);
-      var auto = (rv != null && cs != null) ? Math.round((rv - cs) * 100) / 100 : null;
-      var v = pnlRowVal(a);
+      var rv = plTotalVal(r.k);
+      var cs = pnlNum(a.cost);
+      var auto = cs != null ? plRound(rv - cs) : null;
+      var v = pnlNum(a.pnl); if (v == null) v = auto;
       if (v != null) { sum += v; nIn++; }
-      h += '<tr class="plamt-row" id="plamt-' + esc(r.k) + '"><td class="nm"><b>' + esc(r.lab) + '</b><span class="sub">' + esc(r.sub) + '</span>' +
-        (r.ref ? '<span class="pl-ref">' + esc(r.ref) + '</span>' : '') + '</td>' +
-        '<td class="num"><input type="text" class="pl-rev" inputmode="decimal" value="' + esc(a.rev || '') + '" placeholder="미기입"></td>' +
+      h += '<tr class="plamt-row" id="plamt-' + esc(r.k) + '"><td class="nm"><b>' + esc(r.lab) + '</b><span class="sub">' + esc(r.sub) + '</span></td>' +
+        '<td class="num"><span class="pl-revro" id="plrev-' + esc(r.k) + '">' + pnlFmt(rv) + '</span></td>' +
         '<td class="num"><input type="text" class="pl-cost" inputmode="decimal" value="' + esc(a.cost || '') + '" placeholder="미기입"></td>' +
         '<td class="num"><input type="text" class="pl-pnl" inputmode="decimal" value="' + esc(a.pnl || '') + '" placeholder="' + (auto != null ? '자동 ' + pnlFmt(auto) + '억' : '자동') + '">' +
         (auto != null && pnlNum(a.pnl) == null ? '<span class="pl-auto">계산 ' + pnlFmt(auto) + '억 (자동)</span>' : '') + '</td>' +
@@ -3235,12 +3485,91 @@
         (a.at ? '<span class="pl-at">' + esc(a.at) + '</span>' : '') + '</td></tr>';
     });
     h += '</tbody></table></div>' +
-      '<div class="pnlsum"><span class="k">손익 합계</span>' +
+      '<div class="pnlsum" id="pnlPnlSum"><span class="k">손익 합계</span>' +
       (nIn ? '<b>' + pnlFmt(sum) + '억</b><span class="sub2">2행 중 ' + lang(nIn) + '행 입력</span>' : '<b>미기입</b><span class="sub2">두 행 모두 손익 미기입</span>') +
       '</div>' +
-      '<p class="kv-note">손익 칸을 비우면 수익−비용으로 자동 계산하고, 직접 입력하면 그 값이 우선합니다. 금액은 덱·회계 자료에서 확인된 것만 넣습니다(추정 금지). ' +
-      'CM팀 행의 회색 참고는 덱 3쪽 숫자이며 입력칸에 미리 채우지 않았습니다.</p></div>';
+      '<p class="kv-note">손익 칸을 비우면 수익−비용으로 자동 계산하고, 직접 입력하면 그 값이 우선합니다. 수익 칸은 위 프로젝트별 표의 합계(직접 입력한 합계가 있으면 그 값)를 씁니다. 금액은 확인된 것만 넣습니다(추정 금지).</p></div>';
     return h;
+  }
+  function plLiveRecalc() {
+    /* 표 입력칸을 고칠 때마다 CM팀 수익(자동)·합계·비용표의 수익을 바로 다시 계산합니다. */
+    var rows = document.querySelectorAll('#pnlsec tr[data-pldeal]');
+    var nai = 0, cm = 0, rsum = 0, rn = 0;
+    Array.prototype.forEach.call(rows, function (tr) {
+      var aEl = tr.querySelector('.pl-nai'), rEl = tr.querySelector('.pl-ratio'), cEl = tr.querySelector('.pl-cm');
+      if (!aEl || !rEl || !cEl) return;
+      var a = pnlNum(aEl.value), r = pnlNum(rEl.value), cAuto = cEl.getAttribute('data-auto') !== '0';
+      var c = cAuto ? ((a != null && r != null) ? plRound(a * r / 100) : null) : pnlNum(cEl.value);
+      if (cAuto) cEl.value = c == null ? '' : pnlFmt(c);
+      var hint = tr.querySelector('.pl-auto');
+      if (hint) hint.textContent = cAuto ? (c != null ? '자동 ' + pnlFmt(c) + '억' : '자동') : '직접 입력';
+      if (a != null) nai += a;
+      if (r != null) { rsum += r; rn++; }
+      if (c != null) cm += c;
+    });
+    nai = plRound(nai); cm = plRound(cm); rsum = plRound(rsum);
+    var tN = document.getElementById('plTotNai'), tR = document.getElementById('plTotRatio'), tC = document.getElementById('plTotCm');
+    if (tN && tN.getAttribute('data-auto') !== '0') tN.value = pnlFmt(nai);
+    if (tR && tR.getAttribute('data-auto') !== '0') tR.value = rn ? ('합산 ' + pnlFmt(rsum) + '% · 평균 ' + pnlFmt(plRound(rsum / rn)) + '%') : '—';
+    if (tC && tC.getAttribute('data-auto') !== '0') tC.value = pnlFmt(cm);
+    var rN = document.getElementById('plrev-nai'), rC = document.getElementById('plrev-cm');
+    if (rN && tN && tN.getAttribute('data-auto') !== '0') rN.textContent = tN.value;
+    if (rC && tC && tC.getAttribute('data-auto') !== '0') rC.textContent = tC.value;
+  }
+  function plSyncNums(id, fromRow) {
+    /* 같은 딜이 수익표와 Opportunity 목록에 함께 있을 때 입력칸 값을 서로 맞춥니다. */
+    var rows = document.querySelectorAll('[data-pldeal="' + id + '"], [data-pldeal2="' + id + '"]');
+    Array.prototype.forEach.call(rows, function (tr) {
+      if (tr === fromRow) return;
+      ['pl-nai', 'pl-ratio', 'pl-cm'].forEach(function (cl) {
+        var s = fromRow.querySelector('.' + cl), d = tr.querySelector('.' + cl);
+        if (!s || !d) return;
+        d.value = s.value;
+        if (cl === 'pl-cm') d.setAttribute('data-auto', s.getAttribute('data-auto') === '0' ? '0' : '1');
+      });
+    });
+  }
+  function plSaveRow(id, rowEl) {
+    var b = plBaseOf(id) || {};
+    var tr = rowEl || document.querySelector('tr[data-pldeal="' + id + '"]') || document.querySelector('tr[data-pldeal2="' + id + '"]');
+    if (!tr) return;
+    var nEl = tr.querySelector('.pl-nai'), rEl = tr.querySelector('.pl-ratio'), cEl = tr.querySelector('.pl-cm');
+    if (nEl) eoSet('deal:' + id + ':nai', nEl.value.trim(), b.nai || '');
+    if (rEl) eoSet('deal:' + id + ':ratio', rEl.value.trim(), b.ratio || '');
+    if (cEl) { var auto = cEl.getAttribute('data-auto') !== '0'; eoSet('deal:' + id + ':cm', auto ? '' : cEl.value.trim(), b.cm || ''); }
+    var dEl = tr.querySelector('.pl-d');
+    if (dEl) eoSet('deal:' + id + ':d', dEl.value, b.d || '');
+    save();
+  }
+  function plExportCsv() {
+    var rows = dealsAll();
+    function q(s) { s = String(s == null ? '' : s).replace(/"/g, '""'); return '"' + s + '"'; }
+    var lines = [['구분', '프로젝트(딜)', 'NAI 전체 수익(억)', '비율(%)', 'CM팀 수익(억)', '가능성', '근거·출처', '기준일'].map(q).join(',')];
+    rows.forEach(function (r) {
+      var a = pnlNum(r.nai), ra = pnlNum(r.ratio), c = plCmVal(r);
+      lines.push([r.grp, r.deal, a == null ? '' : a, ra == null ? '' : ra, c == null ? '' : c, r.poss, r.src, r.d].map(q).join(','));
+    });
+    var T = dealTotals();
+    lines.push(['합계', '', plTotalVal('nai'), plTotGet('ratio') || plRatioAutoTxt(T), plTotalVal('cm'), '', '', ''].map(q).join(','));
+    var A = ST.plAmt || {};
+    PNL_ROWS.forEach(function (r) {
+      var a = A[r.k] || {};
+      lines.push([r.lab + ' 비용·손익', '', plTotalVal(r.k), '', pnlNum(a.cost) == null ? '' : a.cost, pnlNum(a.pnl) == null ? '' : a.pnl, a.src || '', a.d || ''].map(q).join(','));
+    });
+    try {
+      var blob = new Blob(['\ufeff' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+      var url = URL.createObjectURL(blob);
+      var aEl = document.createElement('a'); aEl.href = url; aEl.download = '캐마_2027_수익손익.csv';
+      document.body.appendChild(aEl); aEl.click(); document.body.removeChild(aEl);
+      setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+    } catch (e) { window.alert('CSV 내보내기에 실패했습니다: ' + e.message); }
+  }
+  function planResetAll() {
+    if (!window.confirm('2027 사업계획 탭에서 수정·추가·삭제한 내용을 모두 지우고 기본값(덱 기준)으로 되돌립니다.\n활동·미팅·진행 기록은 그대로 둡니다. 계속할까요?')) return;
+    ST.eo = {}; ST.plRows = {}; ST.dealDel = {}; ST.plTotals = {}; ST.plForm = null; ST.plAmt = {};
+    ST.planSt = {}; ST.planPartner = {}; ST.planAmt = {}; ST.planOwner = {}; ST.planDel = {};
+    ST.pjEdit = {}; ST.pjNew = []; ST.pjDel = {}; ST.pjScope = 'all'; ST.pjF = {}; ST.pjForm = null; ST.pjStatusPick = '';
+    save(); planView();
   }
 
   /* ── 2027 사업계획 덱 대조 — 2027_사업계획_팀워크샵_20261222.pptx (덱 3·4·5·6·8·10쪽) 원문 그대로 ── */
@@ -3303,36 +3632,42 @@
     h += '<div class="dsec"><h3>파이프라인 15건 — 덱 5쪽 <span class="sub2">진행 중 3 · 신규 수임 4 · 발굴 중 8 · 수수료 계약 7건</span></h3>' +
       '<div class="tablewrap"><table class="fin deckt"><thead><tr><th>구분</th><th>딜</th><th>협업·파트너</th><th class="num">기본수수료</th>' +
       '<th class="num">수익인식</th><th>가능성</th><th>진행 상태·비고</th></tr></thead><tbody>';
-    DECK_PIPE.forEach(function (g) {
+    DECK_PIPE.forEach(function (g, gi) {
       g.rows.forEach(function (r, i) {
-        h += '<tr class="pipe-' + esc(g.g) + '">' +
+        var pfx = 'dkp:' + gi + ':' + i + ':';
+        var pv = eoGet(pfx + 'poss', r.poss);
+        h += '<tr class="pipe-' + esc(g.g) + '" data-edrow="' + esc(pfx) + '">' +
           (i === 0 ? '<td rowspan="' + g.rows.length + '"><b>' + esc(g.g) + '</b><span class="sub">' + lang(g.rows.length) + '건</span></td>' : '') +
-          '<td class="nm"><b>' + esc(r.deal) + '</b></td>' +
-          '<td>' + (r.partner ? esc(r.partner) : '<span class="mut">—</span>') + '</td>' +
-          '<td class="num">' + esc(r.fee) + '</td><td class="num">' + esc(r.rev) + '</td>' +
-          '<td class="poss poss-' + esc(r.poss) + '">' + esc(r.poss) + '</td>' +
-          '<td class="tx st">' + esc(r.note) + '</td></tr>';
+          '<td class="nm"><b>' + edHTML(pfx + 'deal', r.deal, 'ed-nm') + '</b> ' + edRowBadge(pfx) + '</td>' +
+          '<td>' + edHTML(pfx + 'partner', r.partner || '—', 'ed-partner') + '</td>' +
+          '<td class="num">' + edHTML(pfx + 'fee', r.fee, 'ed-sm') + '</td><td class="num">' + edHTML(pfx + 'rev', r.rev, 'ed-sm') + '</td>' +
+          '<td class="poss poss-' + esc(pv) + '">' + possSelect(pfx + 'poss', pv, r.poss, '') + '</td>' +
+          '<td class="tx st">' + edMulti(pfx + 'note', r.note, 'ed-note') + '</td></tr>';
       });
     });
-    h += '<tr class="tot"><td colspan="2"><b>합계</b> — 수수료 계약 7건 (포르쉐타워 금액 미정)</td><td>—</td>' +
-      '<td class="num">12.9억</td><td class="num">11.55억</td><td>—</td>' +
-      '<td>가능성 상2·중6·하7 · 마케팅 8.0억 · 신규 수임 4.9억</td></tr></tbody></table></div>' +
+    h += '<tr class="tot" data-edrow="dkptot:"><td colspan="2"><b>합계</b> — 수수료 계약 7건 (포르쉐타워 금액 미정)</td><td>' + edHTML('dkptot:partner', '—', 'ed-sm') + '</td>' +
+      '<td class="num">' + edHTML('dkptot:fee', '12.9억', 'ed-sm') + '</td><td class="num">' + edHTML('dkptot:rev', '11.55억', 'ed-sm') + '</td><td>—</td>' +
+      '<td>' + edHTML('dkptot:note', '가능성 상2·중6·하7 · 마케팅 8.0억 · 신규 수임 4.9억', 'ed-note') + ' ' + edRowBadge('dkptot:') + '</td></tr></tbody></table></div>' +
       '<p class="kv-note">시사점(덱 5쪽) — “수수료가 걸린 7건에 인력을 집중하되, 발굴 8건 중 ‘중’ 5건은 1분기 안에 자문계약 전환을 시도한다.” ' +
       '일본 골프장은 덱 5쪽에서 파트너가 비고 칸에 적혀 있어 협업·파트너 칸에도 그대로 옮겨 적었습니다.</p></div>';
     /* 2) 발굴 중 8건 — 한 눈에 */
     var cand = DECK_PIPE[2].rows;
     h += '<div class="dsec"><h3>발굴 중 8건 — 덱 5쪽 <span class="sub2">기본수수료·수익인식 미정(—) · 가능성 중 5 · 하 3 · 기본수수료 —</span></h3>' +
       '<div class="tablewrap"><table class="fin deckt"><thead><tr><th>딜</th><th>협업·파트너</th><th>가능성</th><th>진행 상태·비고</th></tr></thead><tbody>';
-    cand.forEach(function (r) {
-      h += '<tr><td class="nm"><b>' + esc(r.deal) + '</b></td><td>' + (r.partner ? esc(r.partner) : '<span class="mut">—</span>') + '</td>' +
-        '<td class="poss poss-' + esc(r.poss) + '">' + esc(r.poss) + '</td><td class="tx st">' + esc(r.note) + '</td></tr>';
+    cand.forEach(function (r, i) {
+      var pfx2 = 'dkp:2:' + i + ':';
+      var pv2 = eoGet(pfx2 + 'poss', r.poss);
+      h += '<tr data-edrow="' + esc(pfx2) + '"><td class="nm"><b>' + edHTML(pfx2 + 'deal', r.deal, 'ed-nm') + '</b> ' + edRowBadge(pfx2) + '</td><td>' + edHTML(pfx2 + 'partner', r.partner || '—', 'ed-partner') + '</td>' +
+        '<td class="poss poss-' + esc(pv2) + '">' + possSelect(pfx2 + 'poss', pv2, r.poss, '') + '</td><td class="tx st">' + edMulti(pfx2 + 'note', r.note, 'ed-note') + '</td></tr>';
     });
     h += '</tbody></table></div><p class="kv-note">이 8건은 탭 12개 항목(p1~p12)에 딜 이름이 없습니다 — 덱 대조의 「덱에 있으나 탭에 없는 것」에 이 목록이 그대로 잡힙니다. 프로젝트 스테이터스의 Opportunity (발굴 중) 그룹에도 같은 8건이 들어가 있습니다.</p></div>';
     /* 3) 덱 6쪽 추가 5건 */
     h += '<div class="dsec"><h3>추가 파이프라인 5건 — 덱 6쪽 <span class="sub2">기본수수료·수익인식 미정</span></h3>' +
       '<div class="tablewrap"><table class="fin deckt"><thead><tr><th>구분</th><th>딜</th><th>대상 자산 · 규모</th><th>진행 상태 · 비고</th></tr></thead><tbody>';
-    DECK_ADD.forEach(function (r) {
-      h += '<tr><td>' + esc(r.kind) + '</td><td class="nm"><b>' + esc(r.deal) + '</b></td><td class="tx">' + esc(r.spec) + '</td><td class="tx st">' + esc(r.note) + '</td></tr>';
+    DECK_ADD.forEach(function (r, i) {
+      var pfx3 = 'dka:' + i + ':';
+      h += '<tr data-edrow="' + esc(pfx3) + '"><td>' + edHTML(pfx3 + 'kind', r.kind, 'ed-sm') + '</td><td class="nm"><b>' + edHTML(pfx3 + 'deal', r.deal, 'ed-nm') + '</b> ' + edRowBadge(pfx3) + '</td>' +
+        '<td class="tx">' + edMulti(pfx3 + 'spec', r.spec, 'ed-spec') + '</td><td class="tx st">' + edMulti(pfx3 + 'note', r.note, 'ed-note') + '</td></tr>';
     });
     h += '</tbody></table></div><p class="kv-note">시사점(덱 6쪽) — “추가 5건의 기본수수료·수익인식은 미정 — 자산·규모와 검토 단계를 기준으로 2027년 수임 전환을 관리한다.” ' +
       '덱 6쪽 각주 — 수치는 각 산출물 기준일 기준(양산·용산 2026.12.18, 베스타스 2026.12.16~17, 센터플레이스 2026.12.13, 라스트마일 2026.12.17).</p></div>';
@@ -3343,17 +3678,137 @@
       '<li><b>덱에 있으나 탭에 없는 것</b> — 덱 8쪽 실행과제 3건(1Q 타겟 리스트 정리 · 3Q TFT 트랙레코드 점검 · 4Q 차년도 수임 목표·인력 배분)과 덱 10쪽 TFT 세부, 그리고 파이프라인 <b>발굴 중 8건</b>·<b>덱 6쪽 추가 5건</b> — 딜 이름은 탭 12개 항목에 하나도 없습니다.</li>' +
       '<li><b>분기·문구가 다른 것</b> — 8건: 분기 1건(호텔 덱 2Q → 탭 1Q) · 문구 축약 7건(오피스·물류·DC·자문사·LP·AM·상시 2건 — 대상 물건명·협업 파트너는 협업 칸으로 분리).</li></ul>' +
       '<div class="tablewrap"><table class="fin deckt"><thead><tr><th>대조 결과</th><th>탭 항목 (분기 · 이름)</th><th>덱 (쪽 · 분기 · 과제)</th><th>비고</th></tr></thead><tbody>';
-    DECK_CMP.forEach(function (c) {
-      var cl = c.cls === '일치' ? 'b-run' : (c.cls === '탭에만 있음' ? 'b-team' : (c.cls === '분기 다름' ? 'b-own' : 'b-hold'));
-      h += '<tr><td><span class="badge ' + cl + '">' + esc(c.cls) + '</span></td><td class="nm"><b>' + esc(c.tab) + '</b></td><td class="tx">' + esc(c.deck) + '</td><td class="tx st">' + esc(c.res) + '</td></tr>';
+    var DKC_OPTS = ['일치', '문구 다름', '탭에만 있음', '분기 다름'];
+    DECK_CMP.forEach(function (c, i) {
+      var pfx4 = 'dkc:' + i + ':';
+      var cv = eoGet(pfx4 + 'cls', c.cls);
+      var cl = cv === '일치' ? 'b-run' : (cv === '탭에만 있음' ? 'b-team' : (cv === '분기 다름' ? 'b-own' : 'b-hold'));
+      var opts = DKC_OPTS.indexOf(cv) < 0 ? DKC_OPTS.concat([cv]) : DKC_OPTS;
+      h += '<tr data-edrow="' + esc(pfx4) + '"><td><span class="badge ' + cl + '">' + esc(cv) + '</span> ' +
+        '<select class="dkc-sel" data-eosel="' + esc(pfx4 + 'cls') + '" data-ed="' + esc(c.cls) + '" title="대조 결과">' +
+        opts.map(function (o) { return '<option value="' + esc(o) + '"' + (o === cv ? ' selected' : '') + '>' + esc(o) + '</option>'; }).join('') + '</select>' +
+        ' ' + edRowBadge(pfx4) + '</td><td class="nm"><b>' + edHTML(pfx4 + 'tab', c.tab, 'ed-nm') + '</b></td>' +
+        '<td class="tx">' + edMulti(pfx4 + 'deck', c.deck, 'ed-spec') + '</td><td class="tx st">' + edMulti(pfx4 + 'res', c.res, 'ed-note') + '</td></tr>';
     });
     h += '</tbody></table></div>';
     h += '<div class="dsec2"><h4>덱에 있으나 탭에 없는 실행과제 — 덱 8·10쪽</h4><div class="tablewrap"><table class="fin deckt"><thead><tr><th>분기</th><th>과제</th><th>출처</th></tr></thead><tbody>' +
-      DECK_MISS.map(function (m) { return '<tr><td>' + esc(m.q) + '</td><td class="nm"><b>' + esc(m.task) + '</b></td><td class="tx st">' + esc(m.src) + '</td></tr>'; }).join('') +
+      DECK_MISS.map(function (m, i) {
+        var pfx5 = 'dkm:' + i + ':';
+        return '<tr data-edrow="' + esc(pfx5) + '"><td>' + edHTML(pfx5 + 'q', m.q, 'ed-sm') + '</td><td class="nm"><b>' + edHTML(pfx5 + 'task', m.task, 'ed-nm') + '</b> ' + edRowBadge(pfx5) + '</td><td class="tx st">' + edHTML(pfx5 + 'src', m.src, 'ed-note') + '</td></tr>';
+      }).join('') +
       '</tbody></table></div>' +
       '<p class="kv-note">탭에서는 호텔 항목(p6, 덱 2Q 「호텔 — 딜로이트 강동남 상무 협업체계 구축」)이 2026-12-22 호텔 예상매물 사전검토(p3-2)로 통합되어 화면에 단독 항목으로 나오지 않습니다 — p6의 협업은 p3-2의 협업 칸에 «딜로이트 강동남 상무»로 들어 있습니다. ' +
       '탭의 항목별 예산·수익 인식 입력 칸(보조 항목)은 이 대조와 별개로 그대로 씁니다.</p></div></div>';
     return h + '</details>';
+  }
+
+  /* ── 2027 사업계획 — 프로젝트별 수익표·Opportunity 버튼 바인딩 (planView가 다시 그릴 때마다) ── */
+  function plBind() {
+    function qv(id) { var e = document.getElementById(id); return e ? String(e.value || '').trim() : ''; }
+    document.querySelectorAll('[data-pladd],[data-oppadd]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        ST.plForm = b.hasAttribute('data-oppadd') ? 'opp' : 'pl';
+        var y = (typeof window.scrollY === 'number') ? window.scrollY : 0;
+        save(); planView(); window.scrollTo(0, y);
+        var f = document.getElementById('plAddForm'); if (f && f.scrollIntoView) f.scrollIntoView({ block: 'center' });
+      });
+    });
+    document.querySelectorAll('[data-pladdcancel]').forEach(function (b) {
+      b.addEventListener('click', function () { ST.plForm = null; save(); planView(); });
+    });
+    document.querySelectorAll('[data-pladdsave]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var nm = qv('plAddName'); if (!nm) { window.alert('프로젝트(딜)명을 입력하십시오.'); var e = document.getElementById('plAddName'); if (e) e.focus(); return; }
+        var id = plNextId();
+        ST.plRows = ST.plRows || {};
+        ST.plRows[id] = { id: id, grp: qv('plAddGrp') || '발굴 중', deal: nm, partner: qv('plAddPartner'), poss: qv('plAddPoss') || '—',
+          nai: qv('plAddNai'), ratio: qv('plAddRatio'), cm: qv('plAddCm'), note: qv('plAddNote'), spec: '', fee: '미정', kind: '',
+          src: qv('plAddSrc') || '직접 추가', d: qv('plAddD') || todayStr() };
+        ST.plForm = null; save(); planView();
+      });
+    });
+    document.querySelectorAll('[data-plexport]').forEach(function (b) { b.addEventListener('click', plExportCsv); });
+    document.querySelectorAll('[data-plreset]').forEach(function (b) { b.addEventListener('click', planResetAll); });
+    document.querySelectorAll('[data-dsave]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var id = b.getAttribute('data-dsave');
+        plSaveRow(id, b.closest('tr'));
+        planView();
+      });
+    });
+    document.querySelectorAll('[data-ddel]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var id = b.getAttribute('data-ddel'); var r = plRow(id);
+        if (!window.confirm('「' + ((r && r.deal) || id) + '」 프로젝트 행을 삭제할까요? (수익표·Opportunity 목록에서 함께 빠지고 합계도 다시 계산됩니다)')) return;
+        if (plIsAdded(id)) {
+          if (ST.plRows) delete ST.plRows[id];
+          var s = ST.eo || {}; Object.keys(s).forEach(function (k) { if (k.indexOf('deal:' + id + ':') === 0) delete s[k]; });
+        } else {
+          ST.dealDel = ST.dealDel || {}; ST.dealDel[id] = nowStr();
+        }
+        save(); planView();
+      });
+    });
+    document.querySelectorAll('[data-pltsave]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        ST.plTotals = ST.plTotals || {};
+        var tN = document.getElementById('plTotNai'), tR = document.getElementById('plTotRatio'), tC = document.getElementById('plTotCm');
+        if (tN) { var nv = pnlNum(tN.value); if (tN.getAttribute('data-auto') === '0' && nv != null) ST.plTotals.nai = String(nv); else delete ST.plTotals.nai; }
+        if (tR) { if (tR.getAttribute('data-auto') === '0' && String(tR.value || '').trim()) ST.plTotals.ratio = String(tR.value).trim(); else delete ST.plTotals.ratio; }
+        if (tC) { var cv = pnlNum(tC.value); if (tC.getAttribute('data-auto') === '0' && cv != null) ST.plTotals.cm = String(cv); else delete ST.plTotals.cm; }
+        save(); planView();
+      });
+    });
+    /* 표 입력칸 실시간 계산 — nai·ratio·cm·합계 */
+    function numInput(el) {
+      var tr = el.closest('tr'); if (!tr) return;
+      var id = tr.getAttribute('data-pldeal') || tr.getAttribute('data-pldeal2');
+      if (!id) return;
+      if (el.classList.contains('pl-cm')) {
+        el.setAttribute('data-auto', String(el.value || '').trim() === '' ? '1' : '0');
+      }
+      /* 같은 딜의 다른 표(수익표 ↔ Opportunity) 입력칸을 맞춥니다 */
+      var rows = document.querySelectorAll('[data-pldeal="' + id + '"], [data-pldeal2="' + id + '"]');
+      Array.prototype.forEach.call(rows, function (other) {
+        if (other === tr) return;
+        ['pl-nai', 'pl-ratio', 'pl-cm'].forEach(function (cl) {
+          var src = tr.querySelector('.' + cl), dst = other.querySelector('.' + cl);
+          if (!src || !dst) return;
+          dst.value = src.value;
+          if (cl === 'pl-cm') dst.setAttribute('data-auto', src.getAttribute('data-auto') === '0' ? '0' : '1');
+        });
+      });
+      plLiveRecalc();
+    }
+    document.querySelectorAll('#pnlsec .pl-nai, #pnlsec .pl-ratio, #pnlsec .pl-cm, [data-pldeal2] .pl-nai, [data-pldeal2] .pl-ratio, [data-pldeal2] .pl-cm').forEach(function (el) {
+      el.addEventListener('input', function () { numInput(el); });
+      el.addEventListener('change', function () {
+        var tr = el.closest('tr'); var id = tr && (tr.getAttribute('data-pldeal') || tr.getAttribute('data-pldeal2'));
+        if (!id) return;
+        var b = plBaseOf(id) || {};
+        if (el.classList.contains('pl-nai')) eoSet('deal:' + id + ':nai', el.value.trim(), b.nai || '');
+        else if (el.classList.contains('pl-ratio')) eoSet('deal:' + id + ':ratio', el.value.trim(), b.ratio || '');
+        else if (el.classList.contains('pl-cm')) { var auto = el.getAttribute('data-auto') !== '0'; eoSet('deal:' + id + ':cm', auto ? '' : el.value.trim(), b.cm || ''); }
+        edRowSync('deal:' + id + ':');
+        plLiveRecalc();
+      });
+    });
+    ['plTotNai', 'plTotRatio', 'plTotCm'].forEach(function (tid) {
+      var el = document.getElementById(tid); if (!el) return;
+      el.addEventListener('input', function () {
+        el.setAttribute('data-auto', String(el.value || '').trim() === '' ? '1' : '0');
+        var tN = document.getElementById('plTotNai'), tC = document.getElementById('plTotCm');
+        var rN = document.getElementById('plrev-nai'), rC = document.getElementById('plrev-cm');
+        if (rN && tN && tN.getAttribute('data-auto') === '0') rN.textContent = tN.value;
+        if (rC && tC && tC.getAttribute('data-auto') === '0') rC.textContent = tC.value;
+      });
+      el.addEventListener('change', function () {
+        ST.plTotals = ST.plTotals || {};
+        var k = tid === 'plTotNai' ? 'nai' : (tid === 'plTotCm' ? 'cm' : 'ratio');
+        if (el.getAttribute('data-auto') === '0' && String(el.value || '').trim()) ST.plTotals[k] = String(el.value).trim(); else delete ST.plTotals[k];
+        save(); plLiveRecalc();
+      });
+    });
   }
 
   function planView() {
@@ -3362,7 +3817,7 @@
     var live = ALLP.filter(function (p) { return !planDel(p.id); });
     var del = ALLP.filter(function (p) { return planDel(p.id); });
     var h = '<div class="phead"><div><h1>2027 사업계획 진행</h1>' +
-      '<p class="lead">덱 실행과제 12건이 기준입니다. 항목 이름 뒤 괄호의 상태를 눌러 바꾸고, 예산·수익 인식 금액은 확인된 것만 적습니다. 위 「2027 수익·손익」 칸은 NAI·CM팀 2행의 수익·손익은 확인된 것만 기입하고, 항목마다 협업 칸에 누구와 협업하는지 적습니다.</p></div>' +
+      '<p class="lead">덱 실행과제 12건이 기준입니다. 위 「2027 수익·손익」은 프로젝트별로 NAI 전체 수익 × 가져오는 비율 = CM팀 수익으로 자동 계산됩니다. 항목·목록·표의 글자를 눌러 그 자리에서 고치고(이 브라우저에 저장), 「기본값 복원」으로 덱 기준 초기값으로 되돌립니다.</p></div>' +
       '<span class="sp"></span><div class="asof">기준 ' + esc((XM.asOf || '2026-12-15')) + '<br>덱 7·11쪽 · 진행 기록</div></div>';
     h += '<div class="sumline"><div><b>' + lang(live.length) + '</b>항목</div>' +
       '<div><b>' + lang(live.filter(function (p) { return planSt(p.id, p.status) === '진행 중'; }).length) + '</b>진행 중</div>' +
@@ -3523,14 +3978,15 @@
         planView();
       });
     });
-    /* 2027 수익·손익 2행 저장 — ST.plAmt[k] */
+    /* 2027 수익·손익 — 프로젝트별 표 · 비용·손익 2행(ST.plAmt[k]) · 추가·삭제·저장 · 내보내기 · 기본값 복원 */
+    plBind();
     document.querySelectorAll('[data-plamt]').forEach(function (b) {
       b.addEventListener('click', function () {
         var k = b.getAttribute('data-plamt');
         var row = document.getElementById('plamt-' + k);
         function v(sel) { var e = row ? row.querySelector(sel) : null; return e ? String(e.value || '').trim() : ''; }
         ST.plAmt = ST.plAmt || {};
-        ST.plAmt[k] = { rev: v('.pl-rev'), cost: v('.pl-cost'), pnl: v('.pl-pnl'), src: v('.pl-src'), d: v('.pl-d') || todayStr(), at: nowStr() };
+        ST.plAmt[k] = { cost: v('.pl-cost'), pnl: v('.pl-pnl'), src: v('.pl-src'), d: v('.pl-d') || todayStr(), at: nowStr() };
         save(); planView();
       });
     });
@@ -4228,7 +4684,7 @@
       '<div><b>' + esc(fmtMat(p.mat)) + '</b>만기</div>' +
       '<div><b>' + (p.area ? num(p.area) : '미기재') + '</b>면적(평)</div>' +
       '<div><b>' + (p.value ? num(p.value) : '미확보') + '</b>금액(억)</div>' +
-      '<div><b>' + esc(p.status || '미기재') + '</b>상태</div>' +
+      '<div><b>' + esc(propStatusText(p) || '미기재') + '</b>상태' + (propStatusText(p) !== String(p.status || '') ? ' <span class="badge b-hold">수정됨</span>' : '') + '</div>' +
       '<div><b>' + esc(pmetaGrade(p)) + '</b>자본구조 등급</div></div>';
 
     /* 매입가 기준 수익성 · 밸류애드 가능성 카드 (잣대 v1 · cm-score.js) */
@@ -5701,6 +6157,67 @@
     });
     document.addEventListener('keydown', function (e) {
       if (e.key === 'Escape') { if (modalEl) { closeModal(); return; } closeDrawer(); }
+    });
+    /* ── 2027 사업계획 — 제자리 편집 저장(이벤트 위임) (2026-12-24 지시) ──
+       contenteditable(.ed)은 focusout, select(data-eosel)·날짜(data-edate)는 change 때 ST.eo에 저장합니다. */
+    document.addEventListener('focusout', function (e) {
+      var el = e.target && e.target.closest ? e.target.closest('.ed[contenteditable]') : null;
+      if (!el) return;
+      var key = el.getAttribute('data-eo'), dflt = el.getAttribute('data-ed') || '';
+      if (!key) return;
+      var v = edTextOf(el);
+      var cur = eoGet(key, dflt);
+      if (v === cur) { var on0 = eoHas(key) && cur !== dflt; el.classList.toggle('ed-on', on0); return; }
+      eoSet(key, v, dflt);
+      var on = eoHas(key) && eoGet(key, dflt) !== dflt;
+      el.classList.toggle('ed-on', on);
+      document.querySelectorAll('.ed[contenteditable]').forEach(function (o) {
+        if (o !== el && o.getAttribute('data-eo') === key) { o.textContent = eoGet(key, dflt); o.classList.toggle('ed-on', on); }
+      });
+      edRowSync(eoKeyPrefix(key));
+      edMirrorSync(key, v);
+    });
+    document.addEventListener('paste', function (e) {
+      var el = e.target && e.target.closest ? e.target.closest('.ed[contenteditable]') : null;
+      if (!el) return;
+      e.preventDefault();
+      var t = '';
+      try { t = (e.clipboardData || window.clipboardData).getData('text/plain') || ''; } catch (e2) {}
+      if (el.getAttribute('data-ed-multi') !== '1') t = t.replace(/\s*\n\s*/g, ' ');
+      try { document.execCommand('insertText', false, t); } catch (e3) {}
+    });
+    document.addEventListener('keydown', function (e) {
+      var el = e.target && e.target.closest ? e.target.closest('.ed[contenteditable]') : null;
+      if (!el) return;
+      if (e.key === 'Escape') { e.stopPropagation(); el.blur(); return; }
+      if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey && el.getAttribute('data-ed-multi') !== '1') { e.preventDefault(); el.blur(); }
+    });
+    document.addEventListener('change', function (e) {
+      var t = e.target;
+      if (!t || !t.getAttribute) return;
+      var sk = t.getAttribute('data-eosel');
+      if (sk) {
+        var dv = t.getAttribute('data-ed') || '';
+        eoSet(sk, t.value, dv);
+        document.querySelectorAll('[data-eosel]').forEach(function (o) { if (o !== t && o.getAttribute('data-eosel') === sk) o.value = t.value; });
+        if (/:poss$/.test(sk)) {
+          document.querySelectorAll('[data-eosel]').forEach(function (o) {
+            if (o.getAttribute('data-eosel') !== sk) return;
+            var tdo = o.closest('td');
+            if (tdo) { tdo.className = tdo.className.replace(/\bposs-(상|중|하|—)\b/g, '').replace(/\s+/g, ' ').trim() + ' poss-' + t.value; }
+          });
+        }
+        edRowSync(eoKeyPrefix(sk));
+        if (sk.indexOf('deal:') === 0 || sk.indexOf('dkp:') === 0) { try { plLiveRecalc(); } catch (e0) {} }
+        if (/:grp$/.test(sk) && document.getElementById('pnlsec')) { try { planView(); } catch (e1) {} }
+        return;
+      }
+      var dk = t.getAttribute('data-edate');
+      if (dk) {
+        eoSet(dk, t.value.toISOString ? t.value : t.value, t.getAttribute('data-ed') || '');
+        edRowSync(eoKeyPrefix(dk));
+        return;
+      }
     });
     route();
   });

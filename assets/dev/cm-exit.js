@@ -222,6 +222,14 @@
   var STAGE_TXT = { tf: '티저·마케팅', rfp: 'RFP·입찰', ex: '우협', spa: '매매계약', done: '종결' };
   function grayOf(p) {
     var a = assetOf(p.id);
+    /* 2026-12-24 지시 — 상태 문구를 직접 고친 물건(ST.propState)은 그 문구로 다시 분류합니다. */
+    var ovs = pstOverrideStatus(p);
+    if (ovs) {
+      if (/매각\s*완료|매각완료|거래\s*완료|거래완료|클린|closed/i.test(ovs)) return { tone: 'done', label: '거래 완료', note: ovs };
+      if (/종결/.test(ovs) && !/미종결|종결\s*(목표|예정|전망)/.test(ovs)) return { tone: 'done', label: '거래 완료', note: ovs };
+      if (/자문사\s*선정|선정\s*완료|매각\s*주관|공동수임|컨소시엄\s*선정|주관\s*진행/.test(ovs)) return { tone: 'adv', label: '자문사 선정', note: ovs };
+      return { tone: '', label: '', note: ovs };
+    }
     var st = String(p.status || '');
     var ast = String(a.status || '');
     var txt = st + ' ' + ast;
@@ -1893,6 +1901,47 @@
     if (!so) return '실제 거래가 미확인';
     return '실거래 ' + comma(so.amount) + '억' + (so.perPy ? ' · 평당 ' + comma(so.perPy) + '만원' : ' · 평당 미확인(면적 미기재)');
   }
+  /* ── 물건 상태·실거래 직접 수정 (2026-12-24 지시) ──────────────────────────
+     · 상태 칸을 누르면 그 행 아래에 편집 칸(상태 문구 · 실거래 금액(억) · 시점 · 매수자)이 열립니다.
+     · 저장은 app.js 의 ST.propState (window.JKCM_PROPSTATE) 에만 — 원본 assets/data.js 는 건드리지 않습니다.
+     · 화면은 오버라이드가 있으면 그것을, 없으면 원본을 보여 줍니다. 고친 행에는 「수정됨」 표시와 「원래 값으로」 버튼. */
+  var PST_EDIT = '';
+  function pstAll() {
+    try { if (window.JKCM_PROPSTATE && window.JKCM_PROPSTATE.all) return window.JKCM_PROPSTATE.all(); } catch (e) {}
+    try { var S = JSON.parse(window.localStorage.getItem('jkcm:state:v2') || '{}'); return S.propState || {}; } catch (e2) { return {}; }
+  }
+  function pstOf(id) { var o = pstAll()[String(id || '')]; return o || null; }
+  function pstIsEdited(ov) { return !!(ov && (String(ov.status || '').trim() || String(ov.amount || '').trim() || String(ov.date || '').trim() || String(ov.buyer || '').trim())); }
+  function pstSet(id, o) {
+    if (window.JKCM_PROPSTATE && window.JKCM_PROPSTATE.set) { window.JKCM_PROPSTATE.set(id, o); return; }
+    try { var S = JSON.parse(window.localStorage.getItem('jkcm:state:v2') || '{}'); S.propState = S.propState || {}; S.propState[id] = o; window.localStorage.setItem('jkcm:state:v2', JSON.stringify(S)); } catch (e) {}
+  }
+  function pstDel(id) {
+    if (window.JKCM_PROPSTATE && window.JKCM_PROPSTATE.del) { window.JKCM_PROPSTATE.del(id); return; }
+    try { var S = JSON.parse(window.localStorage.getItem('jkcm:state:v2') || '{}'); if (S.propState) delete S.propState[id]; window.localStorage.setItem('jkcm:state:v2', JSON.stringify(S)); } catch (e) {}
+  }
+  function pstResetAll() {
+    if (window.JKCM_PROPSTATE && window.JKCM_PROPSTATE.reset) { window.JKCM_PROPSTATE.reset(); return; }
+    try { var S = JSON.parse(window.localStorage.getItem('jkcm:state:v2') || '{}'); S.propState = {}; window.localStorage.setItem('jkcm:state:v2', JSON.stringify(S)); } catch (e) {}
+  }
+  function pstCount() { var n = 0, a = pstAll(); Object.keys(a).forEach(function (k) { if (pstIsEdited(a[k])) n++; }); return n; }
+  function pstOverrideStatus(p) {
+    var ov = pstOf(p && p.id);
+    return (ov && String(ov.status || '').trim()) ? String(ov.status).trim() : '';
+  }
+  function pstSaleOf(p, ov) {
+    if (!pstIsEdited(ov)) return null;
+    var amt = (ov.amount === '' || ov.amount == null) ? null : Number(String(ov.amount).replace(/,/g, ''));
+    if (amt == null || !isFinite(amt) || amt <= 0) return null;
+    var area = pyOf(p);
+    return { amount: amt, date: String(ov.date || ''), buyer: String(ov.buyer || ''), perPy: area ? Math.round(amt * 10000 / area) : null, area: area, basis: '직접 입력', src: '', priceTxt: '' };
+  }
+  /* 화면에 보이는 실거래 — 오버라이드가 있으면 그것, 없으면 원본(매각 완료 행만). */
+  function saleOfEff(p, tone) {
+    var ov = pstOf(p && p.id);
+    if (ov && pstIsEdited(ov)) { var so = pstSaleOf(p, ov); if (so) return so; }
+    return tone === 'done' ? saleOf(p) : null;
+  }
   /* 2026-12-24 지시 — 순위 칸 아래 수임 판단 체크박스(수임 추진 · 보류). 물건 리스트 행(judgeChips)과
      같은 상태(ST.judge, app.js)를 읽습니다 — window.JKCM_JUDGE.get(id). 클릭 처리는 app.js 의 [data-judge]. */
   function judgeOf(id) { try { return (window.JKCM_JUDGE && window.JKCM_JUDGE.get) ? window.JKCM_JUDGE.get(id) : 'none'; } catch (e) { return 'none'; } }
@@ -1907,18 +1956,40 @@
   }
   function statusCell(r) {
     var p = r.p, a = assetOf(p.id);
+    var ov = pstOf(p.id), ovs = pstOverrideStatus(p), edited = pstIsEdited(ov);
     var st = String(p.status || '').trim();
     var ast = String(a.status || '').trim();
     if (r.gray.tone === 'done' && /매각|종결|완료/.test(ast)) st = ast;
     if (!st) st = ast || '미기재';
-    var so = r.gray.tone === 'done' ? saleOf(p) : null;
+    if (ovs) st = ovs;
+    var so = saleOfEff(p, r.gray.tone);
     var saleH = '';
-    if (r.gray.tone === 'done') {
-      saleH = so
-        ? '<span class="exsale"><b>' + comma(so.amount) + '억</b>' + (so.perPy ? ' · 평당 ' + comma(so.perPy) + '만원' : ' · 평당 미확인(면적 미기재)') + (so.date ? ' · ' + esc(so.date) : '') + '</span>'
-        : '<span class="exsale exmut">실제 거래가 미확인</span>';
+    if (so) {
+      saleH = '<span class="exsale"><b>' + comma(so.amount) + '억</b>' + (so.perPy ? ' · 평당 ' + comma(so.perPy) + '만원' : ' · 평당 미확인(면적 미기재)') + (so.date ? ' · ' + esc(so.date) : '') + (so.buyer ? ' · ' + esc(so.buyer) : '') + '</span>';
+    } else if (r.gray.tone === 'done' || ovs) {
+      saleH = '<span class="exsale exmut">실제 거래가 미확인</span>';
     }
-    return '<td class="exst">' + grayBadge(r.gray) + '<span class="scoremut">' + esc(st) + '</span>' + saleH + '</td>';
+    return '<td class="exst' + (edited ? ' exst-edited' : '') + '">' + grayBadge(r.gray) +
+      '<button type="button" class="exstbtn" data-pst-edit="' + esc(p.id) + '" title="눌러서 상태 문구·실거래(금액·시점·매수자)를 고칩니다">' +
+        '<span class="scoremut exsttxt">' + esc(st) + '</span>' + (edited ? ' <span class="exstmod">수정됨</span>' : '') + ' <span class="exstpen">✎</span></button>' +
+      (edited ? '<button type="button" class="exstreset" data-pst-reset="' + esc(p.id) + '" title="이 물건의 수정을 지우고 원래 값으로">↺ 원래 값으로</button>' : '') +
+      saleH + '</td>';
+  }
+  function pstEditRowHTML(r) {
+    var p = r.p, ov = pstOf(p.id) || {};
+    var baseSt = String(p.status || '').trim();
+    var so0 = saleOf(p);
+    return '<tr class="expstedit" data-pst-row="' + esc(p.id) + '"><td colspan="10"><div class="expstbox">' +
+      '<div class="expst-h"><b>' + esc(p.name) + '</b> <span class="sub2">상태 문구·실거래(금액·시점·매수자) 직접 입력 — 저장하면 이 브라우저에만 남습니다(원본 data.js 불변)</span></div>' +
+      '<div class="salegrid expst-grid">' +
+      '<label class="fld"><span>상태 문구</span><input type="text" class="pst-status" value="' + esc(ov.status != null && ov.status !== '' ? ov.status : baseSt) + '" placeholder="예: 매각 추진 중 · 매각 중단 · 매각 완료"></label>' +
+      '<label class="fld"><span>실거래 금액(억)</span><input type="text" class="pst-amount" inputmode="decimal" value="' + esc(ov.amount != null ? ov.amount : '') + '" placeholder="' + (so0 ? '원본 ' + comma(so0.amount) + '억' : '미확인') + '"></label>' +
+      '<label class="fld"><span>실거래 시점</span><input type="text" class="pst-date" value="' + esc(ov.date || '') + '" placeholder="예: 2026-12-20"></label>' +
+      '<label class="fld"><span>매수자</span><input type="text" class="pst-buyer" value="' + esc(ov.buyer || '') + '" placeholder="예: ○○리츠"></label>' +
+      '</div><div class="tools"><button class="btn" type="button" data-pst-save="' + esc(p.id) + '">저장</button>' +
+      '<button class="btn sm" type="button" data-pst-close="1">닫기</button>' +
+      (pstIsEdited(ov) ? '<button class="btn sm" type="button" data-pst-reset="' + esc(p.id) + '">↺ 원래 값으로</button>' : '') +
+      '<span class="cnt">원본 상태: ' + esc(baseSt || '미기재') + (so0 ? ' · 원본 실거래 ' + comma(so0.amount) + '억' + (so0.date ? ' · ' + esc(so0.date) : '') : '') + '</span></div></div></td></tr>';
   }
   /* 2026-12-24 지시 — 셰어딜 기준 역산 매각가 열 (기존 산식과 같은 엔진, 자금조달만 셰어딜 승계 가정) */
   function shareCell(r, adm) {
@@ -2013,7 +2084,8 @@
       (areaTxtOf(p) ? '<span class="scoremut exarea">' + esc(areaTxtOf(p)) + '</span>' : '') + '</td>' +
       buyCell(r) + coreCell(r, adm) + shareCell(r, adm) + vaCell(r, adm) +
       '<td class="exstrategy">' + (r.appLabel ? '<b>' + esc(r.appLabel) + '</b><span class="scoremut">' + comma(r.appPrice) + '억</span>' + (perPyTxt(r.appPrice, p) ? '<span class="scoremut">' + perPyTxt(r.appPrice, p) + '</span>' : '') : '<span class="exmut">—</span>') + '</td>' +
-      sellerCell(r) + statusCell(r) + '</tr>';
+      sellerCell(r) + statusCell(r) + '</tr>' +
+      (PST_EDIT === p.id ? pstEditRowHTML(r) : '');
   }
 
   /* ─────────────── ✏️ 가정 수정 — 역산 매각가 표 전역 가정 패널 (관리자 · 2026-12-24 지시) ─────────────── */
@@ -2097,6 +2169,9 @@
       sumHTML(c) +
       '<div class="exctl"><label class="exhide"><input type="checkbox" data-ex-hidegray="1"' + (EXIT_HIDEGRAY ? ' checked' : '') + '> 회색톤(자문사 선정·거래 완료) ' + (c.grayAdv + c.grayDone) + '건 제외하고 보기</label>' +
       '<span class="exlegend">회색톤 = 거래 완료(매각 완료·종결) 또는 자문사 선정·매각 주관 진행(티저·마케팅 이후 단계) — 클릭·상세·딜 자료실은 그대로 열립니다. 섹터 탭을 누르면 그 섹터 안에서만 순위를 다시 매깁니다(회색톤 제외와 함께 적용).</span></div>' +
+      '<div class="exstbar"><span class="exstbar-t">상태 · 실거래 칸을 누르면 그 물건의 상태 문구·실거래 금액·시점·매수자를 고칩니다(이 브라우저에만 저장 · 원본 불변)' +
+      (pstCount() ? ' — 수정 ' + pstCount() + '건' : '') + '</span>' +
+      (pstCount() ? '<button type="button" class="btn sm" data-pst-resetall="1">↺ 기본값 복원</button>' : '') + '</div>' +
       '<div class="scorewrap exitwrap"><table class="anat scoret exitt">' + tableHead(adm, prof) + '<tbody>' + rows + '</tbody></table></div>' +
       '<p class="ananote"><b>읽는 법</b> — 역산 매각가 = 요구수익률' + (adm ? ('(Core/Core+ IRR ' + n1(prof.coreIrr) + '%·CoC ' + n1(prof.coreCoc) + '% / 밸류애드 IRR ' + n1(prof.vaIrr) + '%)') : '') + '을 맞추는 매수자의 <b>최대 매수 가능 가격</b>입니다. ' +
       '적용 매각가 = 산출 가능한 전략(Core/Core+ · 증축 · 호텔 컨버전 · 데이터센터 컨버전) 중 가장 높은 역산 매각가입니다. <b>지구단위계획 고시 검증에서 숙박이 조건부·미확인인 오피스는 호텔 컨버전을 조건부·참고로만 표시하고 적용 매각가·순위·매도인 IRR에서 제외</b>했습니다. ' +
@@ -2359,7 +2434,7 @@
       '<div><span>Value-Add 역산 매각가</span><b>' + (vaBest != null ? comma(vaBest) + '억' : '—') + '</b><i>' + (vaBest != null ? ('증축 · 호텔 · DC 중 최고(조건부 제외' + (vcb ? ' · 조건부·참고 ' + esc(vcb.label) + ' ' + comma(vcb.price) + '억' : '') + ')') : (vcb ? ('조건부·참고만 — ' + esc(vcb.label) + ' ' + comma(vcb.price) + '억(적용 제외)') : '산출 가능 전략 없음')) + '</i></div>' +
       '<div><span>적용 전략 · 매각가</span><b>' + (r.appLabel ? esc(r.appLabel) + ' ' + comma(r.appPrice) + '억' : '—') + '</b><i>산출 가능한 전략 중 최고(조건부·참고 제외)</i></div>' +
       '<div><span>매도인 IRR (가격 차익)</span><b class="' + (r.seller && r.seller.irr >= 10 ? 'scoregood' : (r.seller && r.seller.irr < 0 ? 'scorebad' : '')) + '">' + (r.seller ? sgn(r.seller.irr, 1) : '—') + '</b><i>' + (r.seller ? ('×' + n2(r.seller.mult) + ' · ' + n1(r.seller.n) + '년 (매입시점 → 2026.4Q)') : (r.buy && !r.buy.when ? '매입시점 미확인' : (r.buy ? '매각가 미산출' : '매입원본 미확인'))) + '</i></div>' +
-      (r.gray.tone === 'done' ? (function () { var so0 = saleOf(p); return '<div class="exsales"><span>실제 거래가 (매각 완료)</span><b>' + (so0 ? comma(so0.amount) + '억' : '미확인') + '</b><i>' + esc(so0 ? ((so0.perPy ? '평당 ' + comma(so0.perPy) + '만원' : '평당 미확인(면적 미기재)') + (so0.date ? ' · 종결 ' + so0.date : '') + (so0.buyer ? ' · 매수자 ' + so0.buyer : '') + (so0.basis ? ' · ' + so0.basis : '')) : '실제 거래가 미확인') + '</i></div>'; })() : '') +
+      (r.gray.tone === 'done' ? (function () { var so0 = saleOfEff(p, 'done'); return '<div class="exsales"><span>실제 거래가 (매각 완료)</span><b>' + (so0 ? comma(so0.amount) + '억' : '미확인') + '</b><i>' + esc(so0 ? ((so0.perPy ? '평당 ' + comma(so0.perPy) + '만원' : '평당 미확인(면적 미기재)') + (so0.date ? ' · 종결 ' + so0.date : '') + (so0.buyer ? ' · 매수자 ' + so0.buyer : '') + (so0.basis ? ' · ' + so0.basis : '')) : '실제 거래가 미확인') + '</i></div>'; })() : '') +
       '<div><span>상태 (회색톤)</span><b>' + (r.gray.tone ? esc(r.gray.label) : '우선 검토 대상') + '</b><i>' + esc(r.gray.tone ? (r.gray.note || '') : '자문사 선정 전 · 진행 전') + '</i></div>' +
       '</div>';
   }
@@ -2379,8 +2454,8 @@
     var h = '<div class="dsec exitcard' + (r.gray.tone ? ' exgraycard exgraycard-' + r.gray.tone : '') + '" id="exitcard-' + esc(p.id) + '">' +
       '<h3>📈 역산 매각가 · 매도인 IRR <span class="sub2">' + (rank ? ('우선순위 ' + rank + '위 / ' + (rankTotal || propsAll().length) + '건' + ((EXIT_SEC !== '전체' && !isGdGovSec(EXIT_SEC)) ? ' (' + esc(EXIT_SEC) + ')' : '')) : '') + (adm ? (' · Core/Core+ IRR ' + n1(prof.coreIrr) + '%·CoC ' + n1(prof.coreCoc) + ' · Value-Add IRR ' + n1(prof.vaIrr) + '%') : '') + '</span> ' + grayBadge(r.gray) + ' ' + vzBadgeHTML(vzOf(p.id), false) + '</h3>';
     h += exitKpisHTML(r, prof, adm);
-    if (r.gray.tone === 'done') {
-      var soD = saleOf(p);
+    if (r.gray.tone === 'done' || pstOverrideStatus(p)) {
+      var soD = saleOfEff(p, r.gray.tone);
       h += '<p class="kv-note exsaleline"><b>✅ 실제 거래 (매각 완료)</b> — ' + (soD
         ? ('매각가 <b>' + comma(soD.amount) + '억원</b>' + (soD.perPy ? ' · 평당 ' + comma(soD.perPy) + '만원(연면적 기준)' : ' · 평당 미확인(면적 미기재)') + (soD.date ? ' · 종결 ' + esc(soD.date) : '') + (soD.buyer ? ' · 매수자 ' + esc(soD.buyer) : '') + ' · 출처 ' + esc(soD.src || soD.basis || '보도') + (soD.priceTxt ? ' · ' + esc(soD.priceTxt) : ''))
         : '실제 거래가 미확인') + '</p>';
@@ -2486,6 +2561,42 @@
         rerenderExit();
         return;
       }
+      /* 상태·실거래 직접 수정 (2026-12-24 지시) */
+      var pse = t.closest('[data-pst-edit]');
+      if (pse) {
+        e.preventDefault();
+        var peid = pse.getAttribute('data-pst-edit');
+        PST_EDIT = (PST_EDIT === peid) ? '' : peid;
+        rerenderExit();
+        return;
+      }
+      var psc = t.closest('[data-pst-close]');
+      if (psc) { e.preventDefault(); PST_EDIT = ''; rerenderExit(); return; }
+      var pss = t.closest('[data-pst-save]');
+      if (pss) {
+        e.preventDefault();
+        var sid = pss.getAttribute('data-pst-save');
+        var box = document.querySelector('[data-pst-row="' + sid + '"]');
+        if (!box) return;
+        var p0 = propById(sid) || {};
+        function pv(sel) { var el = box.querySelector(sel); return el ? String(el.value || '').trim() : ''; }
+        var stv = pv('.pst-status'), amtv = pv('.pst-amount'), dtv = pv('.pst-date'), btv = pv('.pst-buyer');
+        var baseSt = String(p0.status || '').trim();
+        if (amtv === '' && dtv === '' && btv === '' && stv === baseSt) pstDel(sid);
+        else pstSet(sid, { status: stv, amount: amtv, date: dtv, buyer: btv, at: (typeof kstNow === 'function' ? kstNow() : new Date().toISOString().slice(0, 16).replace('T', ' ')) });
+        PST_EDIT = '';
+        rerenderExit();
+        return;
+      }
+      var psr = t.closest('[data-pst-reset]');
+      if (psr) { e.preventDefault(); pstDel(psr.getAttribute('data-pst-reset')); PST_EDIT = ''; rerenderExit(); return; }
+      var psa = t.closest('[data-pst-resetall]');
+      if (psa) {
+        e.preventDefault();
+        if (!window.confirm('물건 상태·실거래 수정을 모두 지우고 원본 값으로 되돌립니다. 계속할까요?')) return;
+        pstResetAll(); PST_EDIT = ''; rerenderExit();
+        return;
+      }
     });
     document.addEventListener('input', function (e) {
       var t = e && e.target;
@@ -2578,6 +2689,8 @@
     sectorTabsHTML: function () { return exitSectorTabsHTML(propsAll()); },
     regionOf: regionOf,
     regionBadge: regionBadge,
+    propStateOf: function (id) { return pstOf(id); },
+    propStateCount: pstCount,
     _clear: function () { MEMO = {}; RANK = null; HADJ_CACHE = {}; }
   };
 })();

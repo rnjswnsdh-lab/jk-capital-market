@@ -1353,3 +1353,55 @@ details.deckblk>summary{cursor:pointer;font-size:14px;font-weight:700;color:var(
   /* 좁은 화면에서 .li.plan 4열 고정 규격이 가로 스크롤을 만들던 것 — 1열로 */
   .li.plan{grid-template-columns:1fr}
 }
+
+/* ── 2027 사업계획: 제자리 편집 공통 · 프로젝트별 수익·손익 · Opportunity (2026-12-24) ── */
+.ed{display:inline-block;min-width:18px;border-bottom:1px dashed transparent;border-radius:2px;padding:0 2px;cursor:text;line-height:1.45}
+.ed:hover{border-bottom-color:#c9c2b6;background:#faf8f4}
+.ed:focus{outline:1px solid var(--accent);background:#fff}
+.ed-on{background:#fff6df !important;border-bottom-color:#d9b25a}
+.ed-multi{white-space:pre-wrap;width:100%}
+.ed-nm{font-weight:700}
+.ed-wide{min-width:170px}
+.ed-sm{min-width:34px}
+.ed-src,.ed-partner{min-width:60px}
+.ed-note{font-size:12px;color:var(--ink2);line-height:1.45}
+.ed-spec{font-size:12.5px;line-height:1.45}
+.badge.edmod{font-size:10px;padding:1px 4px;vertical-align:1px}
+.badge.hid{display:none}
+select.poss-sel{font:inherit;font-size:12.5px;font-weight:700;padding:1px 2px;border:1px solid var(--line);border-radius:2px;background:#fff;cursor:pointer}
+table.deckt td.poss-상 select.poss-sel,table.opp td.poss-상 select.poss-sel{color:#1f6b3f}
+table.deckt td.poss-중 select.poss-sel,table.opp td.poss-중 select.poss-sel{color:#8a5a2b}
+table.deckt td.poss-하 select.poss-sel,table.opp td.poss-하 select.poss-sel{color:#8c3a3a}
+select.pl-grp-sel{font-size:11.5px;padding:1px 2px;border:1px solid var(--line);border-radius:2px;background:#fff;max-width:92px}
+select.dkc-sel{font-size:10.5px;margin-left:2px;max-width:92px;padding:0 1px;border:1px solid var(--line);border-radius:2px;background:#fff}
+table.pnl.pldt td{vertical-align:top}
+table.pnl.pldt td.nm{min-width:210px}
+table.pnl.pldt .pl-sub{display:block;margin-top:2px}
+table.pnl.pldt input.pl-nai,table.pnl.pldt input.pl-ratio,table.pnl.pldt input.pl-cm{width:60px;text-align:right;font-variant-numeric:tabular-nums}
+table.pnl.pldt input.pl-cm{width:70px}
+table.pnl.pldt input.pl-d{font-size:12px;width:132px}
+table.pnl.pldt .pl-auto{display:block;font-size:10.5px;color:var(--faint);margin-top:1px}
+.pl-totrow td{background:#f7f5f1;font-weight:700}
+.pl-totrow input.pl-tot{width:100px;text-align:right;font-weight:700;font-variant-numeric:tabular-nums}
+.pl-totrow input.pl-tot-ratio{width:180px;font-weight:600;font-size:11.5px}
+.pl-tot-poss{font-size:11.5px;white-space:nowrap;font-weight:600}
+.pl-tot-note{font-size:11px;font-weight:400}
+.pl-tottwrap{margin-top:6px}
+.pnl-tools{margin:4px 0 8px}
+.pl-addform{margin:8px 0 12px;padding:10px 12px;border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:3px;background:#fbfaf7}
+.pl-addform h4{margin:0 0 8px;font-size:13.5px}
+.pl-costblk{margin-top:18px;border-top:1px solid var(--line2);padding-top:12px}
+.pl-costblk h4{font-size:14px;margin:0 0 8px}
+.pl-revro{font-variant-numeric:tabular-nums;font-weight:700}
+table.opp input.pl-nai,table.opp input.pl-ratio,table.opp input.pl-cm{width:50px;text-align:right;font-variant-numeric:tabular-nums}
+table.opp input.pl-cm{width:58px}
+table.opp .pl-auto{display:block;font-size:10px;color:var(--faint)}
+.pjopp-tools{margin:2px 0 8px}
+input.pn-ed{font-size:11.5px;padding:1px 3px;border:1px solid var(--line);border-radius:2px;background:#fff}
+@media (max-width:760px){
+  table.pnl.pldt input.pl-nai,table.pnl.pldt input.pl-ratio,table.pnl.pldt input.pl-cm{width:50px}
+  table.pnl.pldt input.pl-d{width:110px}
+  .pl-totrow input.pl-tot{width:76px}
+  .pl-totrow input.pl-tot-ratio{width:130px}
+  .ed-wide{min-width:120px}
+}
