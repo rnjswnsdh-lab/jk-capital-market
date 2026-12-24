@@ -1296,3 +1296,10 @@ main.mapwide .mapbox>.kv-note{flex:0 0 auto;margin:4px 0 0;font-size:12px}
   .p3wrap>div:first-child{padding:6px 10px!important;gap:6px!important;font-size:12px!important}
   .p3wrap>div:first-child button{padding:4px 8px!important;font-size:11.5px!important}
 }
+
+/* 2026-12-24 — 물건 리스트 행 안의 수임 판단 체크박스 (수임 추진 · 패스) */
+.jchips{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:5px}
+.jchk{display:inline-flex;align-items:center;gap:4px;font-size:12.5px;color:var(--ink2);white-space:nowrap;cursor:pointer}
+.jchk input{width:14px;height:14px;margin:0;accent-color:var(--accent);cursor:pointer}
+.jchk.on{font-weight:700;color:var(--ink)}
+.jchk.jc-pass.on{color:#6f6a63}

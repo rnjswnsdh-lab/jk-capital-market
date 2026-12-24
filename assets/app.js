@@ -995,6 +995,15 @@
       return '<option value="' + o[0] + '"' + (st.key === o[0] ? ' selected' : '') + '>' + o[1] + ' 순</option>';
     }).join('') + '</select>';
   }
+  /* 2026-12-24 지시 — 아래 물건 리스트에서 물건별로 '수임 추진 / 패스' 체크박스를 바로 누르게(상세 안 열고도) */
+  function judgeChips(p) {
+    var cur = judgeNorm((ST.judge || {})[p.id]);
+    return '<div class="jchips">' + [['go', '수임 추진'], ['pass', '패스']].map(function (s) {
+      var on = cur === s[0];
+      return '<label class="jchk jc-' + s[0] + (on ? ' on' : '') + '" data-judge="' + esc(p.id) + '|' + (on ? 'none' : s[0]) + '">' +
+        '<input type="checkbox"' + (on ? ' checked' : '') + '><span>' + s[1] + '</span></label>';
+    }).join('') + '</div>';
+  }
   function propListHTML(rows) {
     if (!rows.length) return '<div class="nodata">조건에 맞는 물건이 없습니다. 필터를 풀어 보십시오.</div>';
     return '<div class="lst">' + rows.map(function (p) {
@@ -1011,7 +1020,7 @@
           '<div class="c-mat"><span class="k">만기</span>' + esc(fmtMat(p.mat)) + '</div>' +
           '<div class="c-num"><span class="k">면적</span>' + (p.area ? num(p.area) + '평' : '미기재') +
             '<span class="k">금액</span>' + (p.value ? num(p.value) + '억' : '미확보') + '</div>' +
-          '<div class="c-st">' + (c ? '<span class="badge ' + capClass(c.grade) + '">' + esc(capGrade(c.grade)) + '</span>' : '<span class="badge b-priv">자본구조 미확보</span>') +
+          '<div class="c-st">' + judgeChips(p) + (c ? '<span class="badge ' + capClass(c.grade) + '">' + esc(capGrade(c.grade)) + '</span>' : '<span class="badge b-priv">자본구조 미확보</span>') +
             (c && (c.ltv || c.rate) ? '<span class="sub">' + (c.ltv ? 'LTV ' + esc(shortName(c.ltv, 12)) + ' ' : '') + (c.rate ? '금리 ' + esc(shortName(c.rate, 12)) : '') + '</span>' : '') +
             (exg && exg.tone ? '<span class="exbadge exb-' + exg.tone + '" title="' + esc(exg.note || exg.label) + '">' + esc(exg.label) + '</span>' : '') +
             '<span class="sub">' + esc(p.status || '-') + '</span></div>' +
