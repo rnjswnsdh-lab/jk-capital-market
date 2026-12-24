@@ -678,6 +678,7 @@
       link('advisors', '자문사', ADV.length) +
       link('map', '지도', coordN()) +
       link('meeting', '회의', AG.length) +
+      link('share', '정보 공유', (window.JKCM_SHARE && window.JKCM_SHARE.counts ? window.JKCM_SHARE.counts().total : null)) +
       link('plan', '2027 사업계획', PLAN.length);
   }
   function subTabs(items, cur) {
@@ -5025,7 +5026,7 @@
     if (memLoginPending()) { memLoginView(); return; }
     var h = (location.hash || '#/').replace(/^#\/?/, '').split('?')[0];
     var parts = h.split('/');
-    var cur = { '': 'home', 'assets': 'assets', 'log': 'assets', 'hotel': 'assets', 'market': 'market', 'owners': 'customers', 'si': 'customers', 'customers': 'customers', 'dc': 'assets', 'plan': 'plan', 'meeting': 'meeting', 'co': 'customers', 'asset': 'assets', 'advisors': 'advisors', 'map': 'map', 'gn18': 'gn18', 'gov': 'gov' }[parts[0]] || 'home';
+    var cur = { '': 'home', 'assets': 'assets', 'log': 'assets', 'hotel': 'assets', 'market': 'market', 'owners': 'customers', 'si': 'customers', 'customers': 'customers', 'dc': 'assets', 'plan': 'plan', 'meeting': 'meeting', 'share': 'share', 'co': 'customers', 'asset': 'assets', 'advisors': 'advisors', 'map': 'map', 'gn18': 'gn18', 'gov': 'gov' }[parts[0]] || 'home';
     var _isGdRoute = (parts[0] === 'gn18') || (parts[0] === 'assets' && parts[1] === 'gn18');
     if (!_isGdRoute && window.JKCM_BLOCKS3D) { try { window.JKCM_BLOCKS3D.destroy(); } catch (eG3) { /* noop */ } }
     $('#nav').innerHTML = navHTML(cur);
@@ -5075,6 +5076,7 @@
     else if (cur === 'co') { document.title = '기업 상세 · JK 캐피탈마켓'; companyView(parts[1]); }
     else if (cur === 'dc') { document.title = '물건 · JK 캐피탈마켓'; assetsView('데이터센터'); }
     else if (cur === 'meeting') { document.title = '회의 · JK 캐피탈마켓'; meetingView(); }
+    else if (cur === 'share') { document.title = '정보 공유 · JK 캐피탈마켓'; if (window.JKCM_SHARE && window.JKCM_SHARE.view) window.JKCM_SHARE.view(parts[1] || '', parts[2] || ''); }
     else if (cur === 'plan') { document.title = '2027 사업계획 · JK 캐피탈마켓'; planView(); }
     else { document.title = 'JK 캐피탈마켓'; homeView(); }
     window.scrollTo(0, 0);
