@@ -86,6 +86,17 @@
     s = s.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
     return (neg ? '-' : '') + s;
   }
+  /* 2026-12-24 — 셰어딜 가정 승계 대출처럼 소수 첫째 자리가 의미 있는 금액(8,717억 × 60% = 5,230.2억)을
+     반올림해 정수로 던지지 않고 소수 첫째 자리까지 그대로 보여 줍니다. */
+  function comma1(n) {
+    if (n == null || !isFinite(n)) return '—';
+    var r = Math.round(Number(n) * 10) / 10;
+    var neg = r < 0;
+    if (neg) r = -r;
+    var parts = String(r).split('.');
+    parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+    return (neg ? '-' : '') + parts.join('.');
+  }
   function n1(v) { return (v == null || !isFinite(v)) ? '—' : (Math.round(v * 10) / 10).toFixed(1); }
   function n2(v) { return (v == null || !isFinite(v)) ? '—' : (Math.round(v * 100) / 100).toFixed(2); }
   function sgn(v, d) { if (v == null || !isFinite(v)) return '—'; return (v > 0 ? '+' : '') + (Math.round(v * Math.pow(10, d)) / Math.pow(10, d)).toFixed(d) + '%'; }
@@ -255,8 +266,10 @@
      · 대출금액·고정금리·만기가 모두 확인된 물건은 '확인'값으로 산출합니다(SHARE_DEAL).
      · 2026-12-24 추가 지시(사용자 승인): 금리·대출을 모르는 물건은 셰어딜 가정(대출 60%·금리 5.7%)으로
        일괄 계산해 '가정 60%·5.7%' 라벨을 붙입니다(SHARE_ASSUME). 승계 대출금액 = 기록된 취득가(buyOf,
-       없으면 물건 금액) × 60% 고정 · 고정금리 5.7% · 보유기간은 물건 만기(p.mat, 2026.4Q 이후)에서 산출하고
-       지났거나 미기록이면 Core 와 같은 기본 보유기간(exitAdj().hold, 기본 5년)을 씁니다.
+       없으면 물건의 매입가 p.buy — 매입시점(buyAt)이 없어도 인정, 없으면 물건 금액) × 60% 고정 · 고정금리 5.7% ·
+       보유기간은 물건 만기(p.mat, 2026.4Q 이후)에서 산출하고 지났거나 미기록이면 Core 와 같은 기본 보유기간
+       (exitAdj().hold, 기본 5년)을 씁니다. p.buy만으로 취득가를 인정한 건은 매입시점 미기록을 노트에 명시합니다
+       (예: 수서역세권 B1-3·4BL off-suseo-b13 — 취득 원가 8,717억, 매입시점 미기록, 개발 사업지로 별도 제외하지 않음).
        섹터 제외(호텔·골프·데이터센터)·개발 사업지(isDev)·면적 미기재·시장 근거 없음(mk.blocked 포함)은
        지금처럼 산출하지 않고 사유만 그대로 둡니다(가정값을 만들지 않음).
      · 적용 매각가·순위(매도인 IRR)에는 넣지 않고 참고 열·상세의 '쉐어딜' 행으로만 보여 줍니다. */
@@ -1508,15 +1521,29 @@
     if (mk.blocked) { o.reason = '산출 제외 — ' + mk.reason; return o; }
     var assumed = false;
     if (!sd) {
-      /* 2026-12-24 지시 — 금리·대출 미확인 오피스·물류는 셰어딜 가정(대출 60%·금리 5.7%)으로 일괄 산출 */
+      /* 2026-12-24 지시 — 금리·대출 미확인 오피스·물류는 셰어딜 가정(대출 60%·금리 5.7%)으로 일괄 산출.
+         2026-12-24 추가 지시(수서역세권 B1-3·4BL) — 개발 사업지라도 취득 원가(p.buy)가 있으면 그 금액을
+         기준으로 산출합니다. buyOf(p)가 매입시점(buyAt) 없음을 이유로 null을 돌려줘도 p.buy 금액은
+         취득가로 인정하고, 매입시점이 없다는 점은 노트에 명시합니다. p.buy도 p.value도 없는 건만 미확인. */
       var b0 = buyOf(p);
-      var base = (b0 && Number(b0.v) > 0) ? Number(b0.v) : ((p.value != null && Number(p.value) > 0) ? Number(p.value) : 0);
+      var pb = (p.buy != null && isFinite(Number(p.buy)) && Number(p.buy) > 0) ? Number(p.buy) : 0;
+      var base = 0, baseKind = '', baseSrc = '', noWhen = false;
+      if (b0 && Number(b0.v) > 0) {
+        base = Number(b0.v); baseKind = '취득가';
+        baseSrc = [b0.basis, b0.src].filter(Boolean).join(' · ');
+      } else if (pb > 0) {
+        base = pb; baseKind = '취득가'; noWhen = true;
+        baseSrc = '물건 매입가(p.buy) ' + comma(pb) + '억 · 매입시점 미기록' +
+          (p.buyBasis ? ' · ' + p.buyBasis : '') + (p.buyConf ? ' · ' + p.buyConf : '') + (p.buyScope ? ' · ' + p.buyScope : '');
+      } else if (p.value != null && Number(p.value) > 0) {
+        base = Number(p.value); baseKind = '물건 금액';
+        baseSrc = '물건 금액 ' + comma(base) + '억' + (p.basis ? ' (' + p.basis + ')' : '');
+      }
       if (!(base > 0)) { o.reason = '산출 불가 — 취득가·물건 금액 미확인(가정 대출 기준 없음)'; return o; }
-      var baseKind = b0 ? '취득가' : '물건 금액';
       sd = {
         assumed: true, loan: Math.round(base * SHARE_ASSUME.ltvPct) / 100, rate: SHARE_ASSUME.rate, matKind: '가정',
-        base: base, baseKind: baseKind,
-        src: b0 ? ([b0.basis, b0.src].filter(Boolean).join(' · ')) : ('물건 금액 ' + comma(base) + '억' + (p.basis ? ' (' + p.basis + ')' : ''))
+        base: base, baseKind: baseKind, noWhen: noWhen,
+        src: baseSrc
       };
       assumed = true;
       o.sd = sd;
@@ -1558,6 +1585,7 @@
     var coc = solveBy(f('coc'), prof.coreCoc, seed, loMin);
     o.irr = irr; o.coc = coc; o.loan = loan; o.rate = rate; o.hold = hold; o.mat = matTxt; o.acqPct = acq;
     o.assumed = assumed; o.base = assumed ? sd.base : null; o.baseKind = assumed ? sd.baseKind : ''; o.holdFromMat = holdFromMat;
+    o.noWhen = assumed ? !!sd.noWhen : false;
     if (irr != null && coc != null) { o.price = Math.min(irr, coc); o.which = (irr <= coc) ? 'irr' : 'coc'; }
     else if (irr != null) { o.price = irr; o.which = 'irr'; }
     else if (coc != null) { o.price = coc; o.which = 'coc'; }
@@ -1566,7 +1594,9 @@
     o.ltvAt = ltvAt(o.price); o.rateNote = sd.rateNote || '';
     if (assumed) {
       o.note = SHARE_ASSUME.note +
-        ' · 승계 대출 ' + comma(loan) + '억(' + sd.baseKind + ' ' + comma(sd.base) + '억 × 60% 고정) · 고정금리 ' + n1(rate) + '%' +
+        ' · 승계 대출 ' + comma1(loan) + '억(' + sd.baseKind + ' ' + comma(sd.base) + '억 × 60% 고정)' +
+        (sd.noWhen ? ' · 매입시점 미기록(매입가만 확인 — 취득가로 인정)' : '') +
+        ' · 고정금리 ' + n1(rate) + '%' +
         ' · ' + (holdFromMat ? ('물건 만기 ' + matTxt + ' 기준 ') : '만기 미기록 → ') + hold + '년 보유' +
         ' · ' + sd.baseKind + ' 기준 LTV 60% · 매각가 대비 LTV ' + n1(o.ltvAt) + '%' +
         ' · 같은 요구수익률(레버드 IRR ' + n1(prof.coreIrr) + '%·CoC ' + n1(prof.coreCoc) + '% 보수적) 역산 · 임대·OPEX·Exit Cap 산식은 Core/Core+ 와 동일';
@@ -1899,10 +1929,10 @@
     var sd = s.sd || {};
     var perPy = perPyTxt(s.price, r.p) ? '<span class="scoremut">' + perPyTxt(s.price, r.p) + '</span>' : '';
     if (s.assumed) {
-      var tip = esc(SHARE_ASSUME.note + ' — 승계 대출 = ' + s.baseKind + ' × 60% 고정 · 고정금리 5.7%' + (s.holdFromMat ? ' · 보유기간 = 물건 만기 ' + s.mat + ' 기준' : ' · 보유기간 = 기본 ' + s.hold + '년'));
+      var tip = esc(SHARE_ASSUME.note + ' — 승계 대출 = ' + s.baseKind + ' × 60% 고정 · 고정금리 5.7%' + (s.noWhen ? ' · 매입시점 미기록(매입가만 확인)' : '') + (s.holdFromMat ? ' · 보유기간 = 물건 만기 ' + s.mat + ' 기준' : ' · 보유기간 = 기본 ' + s.hold + '년'));
       return '<td class="num exprice exshare" title="' + tip + '"><b>' + comma(s.price) + '억</b>' +
         '<span class="exshlab exshlab-assum" title="' + tip + '">가정 60%·5.7%</span>' + perPy +
-        '<span class="scoremut">대출 ' + comma(s.loan) + '억 승계(' + esc(s.baseKind) + ' 60%) · 고정 ' + n1(s.rate) + '%</span>' +
+        '<span class="scoremut">대출 ' + comma1(s.loan) + '억 승계(' + esc(s.baseKind) + ' 60%' + (s.noWhen ? ' · 매입시점 미기록' : '') + ') · 고정 ' + n1(s.rate) + '%</span>' +
         '<span class="scoremut">' + (s.holdFromMat ? esc(s.mat) + ' 만기 기준 ' : '만기 미기록 → ') + s.hold + '년 보유 · ' + esc(s.baseKind) + ' 기준 LTV 60% · ' + (s.which === 'coc' ? 'CoC 기준' : 'IRR 기준') + '</span></td>';
     }
     return '<td class="num exprice exshare"><b>' + comma(s.price) + '억</b>' +
@@ -2075,7 +2105,7 @@
       '<b>매입가 옆에는 매입 시점을 병기</b>했고, 시점이 확인되지 않으면 ‘매입시점 미확인’으로 둡니다. ' +
       '<b>지분 일부 매각(예: 카카오 판교아지트 — 지분 49.9% 매각 4,800억)</b>은 건물 전체 거래가 아니므로 전체 환산값(추산)으로 계산하고 ⚠ 경고를 붙였습니다. ' +
       '<b>쉐어딜 기준 역산 매각가</b> = 셰어딜(지분 거래)로 매수하며 매도인의 기존 대출을 그대로 승계한다고 보고(대출금액 고정 · 기록 고정금리 · 대출만기까지 보유) Core/Core+ 와 같은 요구수익률·같은 엔진으로 역산한 최대 매수 가능 가격입니다. ' +
-      '<b>확인</b> = 대출금액·고정금리·만기가 기록된 물건(2건). 그 외 오피스·물류는 금리·대출을 모르므로 <b>가정 60%·5.7%</b> — 취득가(기록된 매입가, 없으면 물건 금액) × 60%를 승계 대출금액(매각가에 비례해 움직이지 않는 고정 원금)으로 두고 고정금리 5.7%, 보유기간은 기록된 물건 만기(2026.4Q 이후) 또는 Core 와 같은 기본 보유기간(5년)으로 산출합니다. ' +
+      '<b>확인</b> = 대출금액·고정금리·만기가 기록된 물건(2건). 그 외 오피스·물류는 금리·대출을 모르므로 <b>가정 60%·5.7%</b> — 취득가(기록된 매입가 — 매입시점이 없어도 시트의 매입가(p.buy)는 취득가로 인정 — 없으면 물건 금액) × 60%를 승계 대출금액(매각가에 비례해 움직이지 않는 고정 원금)으로 두고 고정금리 5.7%, 보유기간은 기록된 물건 만기(2026.4Q 이후) 또는 Core 와 같은 기본 보유기간(5년)으로 산출합니다. 매입시점이 없이 매입가만 있는 건은 노트에 <b>매입시점 미기록</b>을 명시합니다. ' +
       '섹터 제외(호텔·골프·데이터센터)·개발 사업지·면적 미기재·시장 근거 없음은 가정값을 만들지 않고 사유를 그대로 둡니다 — 어느 쪽도 적용 매각가·순위에는 넣지 않고 참고로만 보여 줍니다. ' +
       '<b>거래 완료(회색톤)</b> 행은 상태 칸에 실제 거래가와 평당 금액(매각가 ÷ 연면적)을 함께 표시합니다 — 확인되지 않으면 미확인으로 둡니다. ' +
       '순위 아래 체크박스는 <b>수임 추진 · 보류</b> 판단(물건 리스트 행·상세의 판단과 같은 상태)입니다. ' +
@@ -2111,7 +2141,7 @@
       '<p class="ananote"><b>호텔(섹터)</b> — 임대·OPEX 모델이 없어 entry cap 지표가 확인되는 건(나인트리 호텔 동대문 7.0% · 신라스테이 천안 6.05%)만 entry cap → Core ' + n1(prof.coreIrr) + '% 기준으로 역산했습니다. ' +
       '골프·데이터센터는 역산 매각가 모델이 없어 산출 제외입니다.</p>' +
       '<p class="ananote"><b>셰어딜 가정(금리·대출 미확인 물건 · 2026-12-24 지시)</b> — ' +
-      '기록된 대출금액·고정금리·만기가 확인된 2건(종로플레이스·태평로빌딩)은 기록값 그대로 확인값으로 산출하고, 나머지 오피스·물류는 금리·대출 미확인으로 보고 <b>금리·대출 미확인 → 취득가 60%·5.7% 가정</b> — 승계 대출금액 = 취득가(buyOf, 없으면 물건 금액) × 60% 고정(매각가에 비례해 움직이지 않는 원금) · 고정금리 5.7%로 둡니다. 보유기간은 기록된 물건 만기(p.mat)가 기준시점(2026.4Q) 이후면 그때까지, 지났거나 미기록이면 Core 와 같은 기본 보유기간(현재 ' + exitAdj().hold + '년)입니다. 임대료·공실·OPEX·취득 부대비용·Exit Cap·요구수익률과 엔진(calcAt · solveBy)은 Core/Core+ 와 완전히 같습니다. 결과에는 <b>가정 60%·5.7%</b> 라벨이 붙고 적용 매각가·순위에는 들어가지 않습니다. 취득가가 기록된 물건은 LTV를 취득가 대비(대출 60%)로 표기합니다.</p>' +
+      '기록된 대출금액·고정금리·만기가 확인된 2건(종로플레이스·태평로빌딩)은 기록값 그대로 확인값으로 산출하고, 나머지 오피스·물류는 금리·대출 미확인으로 보고 <b>금리·대출 미확인 → 취득가 60%·5.7% 가정</b> — 승계 대출금액 = 취득가(buyOf, 없으면 물건의 매입가 p.buy — 매입시점 미기록이어도 인정 — 없으면 물건 금액) × 60% 고정(매각가에 비례해 움직이지 않는 원금) · 고정금리 5.7%로 둡니다. 매입시점이 없어 buyOf가 비는 건(예: 수서역세권 B1-3·4BL — 취득 원가 8,717억)도 p.buy를 취득가로 인정해 산출하고 매입시점 미기록을 표시합니다. 보유기간은 기록된 물건 만기(p.mat)가 기준시점(2026.4Q) 이후면 그때까지, 지났거나 미기록이면 Core 와 같은 기본 보유기간(현재 ' + exitAdj().hold + '년)입니다. 임대료·공실·OPEX·취득 부대비용·Exit Cap·요구수익률과 엔진(calcAt · solveBy)은 Core/Core+ 와 완전히 같습니다. 결과에는 <b>가정 60%·5.7%</b> 라벨이 붙고 적용 매각가·순위에는 들어가지 않습니다. 취득가가 기록된 물건은 LTV를 취득가 대비(대출 60%)로 표기합니다.</p>' +
       '</div></details>') : '') +
       '<p class="anawarn">추정·가정에 기반한 내부 역산 참고치입니다 — 실제 매각가·임대차·공사비 견적으로 대체하십시오. 확인되지 않은 값은 지어내지 않고 사유를 그대로 두었습니다.</p>' +
       '</div>';
@@ -2325,7 +2355,7 @@
     return '<div class="scorekpis exitkpis" id="exkpi-' + esc(p.id) + '">' +
       '<div><span>매도인 매입원본 (부대비용 포함)</span><b>' + (r.buy ? comma(r.basisTotal) + '억' : '원본 미확인') + '</b><i>' + esc(buySub) + '</i></div>' +
       '<div><span>Core/Core+ 역산 매각가</span><b>' + (r.core.price != null ? comma(r.core.price) + '억' : '—') + '</b><i>' + (r.core.price != null ? (adm ? (r.core.hotelCap ? ('호텔 entry cap ' + n2(r.core.entryCap) + '%') : ('IRR ' + comma(r.core.irr) + ' · CoC ' + comma(r.core.coc) + '억')) : '') : esc(adm ? (r.core.reason || '') : '')) + '</i></div>' +
-      '<div><span>쉐어딜 기준 역산 매각가' + (r.share && r.share.price != null ? (r.share.assumed ? ' <span class="exshlab exshlab-assum" title="' + esc(SHARE_ASSUME.note) + '">가정 60%·5.7%</span>' : ' <span class="exshlab exshlab-conf" title="대출금액·고정금리·만기 기록 확인">확인</span>') : '') + '</span><b>' + (r.share && r.share.price != null ? comma(r.share.price) + '억' : '미확인') + '</b><i>' + esc(r.share && r.share.price != null ? (r.share.assumed ? ('가정 60%·5.7% — 대출 ' + comma(r.share.loan) + '억(' + r.share.baseKind + ' 60%) · 고정 5.7% · ' + r.share.hold + '년') : ('대출 ' + comma(r.share.loan) + '억 승계 · ' + n1(r.share.rate) + '% · ' + r.share.mat + ' 만기 · ' + r.share.hold + '년')) : (adm ? (r.share ? r.share.reason : '') : '')) + '</i></div>' +
+      '<div><span>쉐어딜 기준 역산 매각가' + (r.share && r.share.price != null ? (r.share.assumed ? ' <span class="exshlab exshlab-assum" title="' + esc(SHARE_ASSUME.note) + '">가정 60%·5.7%</span>' : ' <span class="exshlab exshlab-conf" title="대출금액·고정금리·만기 기록 확인">확인</span>') : '') + '</span><b>' + (r.share && r.share.price != null ? comma(r.share.price) + '억' : '미확인') + '</b><i>' + esc(r.share && r.share.price != null ? (r.share.assumed ? ('가정 60%·5.7% — 대출 ' + comma1(r.share.loan) + '억(' + r.share.baseKind + ' 60%' + (r.share.noWhen ? ' · 매입시점 미기록' : '') + ') · 고정 5.7% · ' + r.share.hold + '년 · ' + (r.share.which === 'coc' ? 'CoC 기준' : 'IRR 기준')) : ('대출 ' + comma(r.share.loan) + '억 승계 · ' + n1(r.share.rate) + '% · ' + r.share.mat + ' 만기 · ' + r.share.hold + '년')) : (adm ? (r.share ? r.share.reason : '') : '')) + '</i></div>' +
       '<div><span>Value-Add 역산 매각가</span><b>' + (vaBest != null ? comma(vaBest) + '억' : '—') + '</b><i>' + (vaBest != null ? ('증축 · 호텔 · DC 중 최고(조건부 제외' + (vcb ? ' · 조건부·참고 ' + esc(vcb.label) + ' ' + comma(vcb.price) + '억' : '') + ')') : (vcb ? ('조건부·참고만 — ' + esc(vcb.label) + ' ' + comma(vcb.price) + '억(적용 제외)') : '산출 가능 전략 없음')) + '</i></div>' +
       '<div><span>적용 전략 · 매각가</span><b>' + (r.appLabel ? esc(r.appLabel) + ' ' + comma(r.appPrice) + '억' : '—') + '</b><i>산출 가능한 전략 중 최고(조건부·참고 제외)</i></div>' +
       '<div><span>매도인 IRR (가격 차익)</span><b class="' + (r.seller && r.seller.irr >= 10 ? 'scoregood' : (r.seller && r.seller.irr < 0 ? 'scorebad' : '')) + '">' + (r.seller ? sgn(r.seller.irr, 1) : '—') + '</b><i>' + (r.seller ? ('×' + n2(r.seller.mult) + ' · ' + n1(r.seller.n) + '년 (매입시점 → 2026.4Q)') : (r.buy && !r.buy.when ? '매입시점 미확인' : (r.buy ? '매각가 미산출' : '매입원본 미확인'))) + '</i></div>' +
