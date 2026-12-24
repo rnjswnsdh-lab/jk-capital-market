@@ -25,10 +25,14 @@
     try {
       if (/(\?|&)view=team/.test(String(window.location && window.location.search || ''))) return false;
       var raw = window.localStorage ? window.localStorage.getItem('jkcm:session:v1') : null;
-      if (!raw) return true;
-      var s = JSON.parse(raw);
-      if (!s) return true;
-      return s.role === 'admin';
+      var adm = true;
+      if (raw) { var s = JSON.parse(raw); if (s && s.role !== 'admin') adm = false; }
+      if (!adm) return false;
+      /* 2026-12-25 — 관리자 「일반 모드」 미리보기(sessionStorage 'jkcm_preview_member') 중에는 비관리자로 봅니다.
+         실제 세션(localStorage)은 그대로라 복귀하면 원래 관리자 화면입니다. */
+      var pv = '';
+      try { pv = (window.sessionStorage && window.sessionStorage.getItem('jkcm_preview_member')) || ''; } catch (e2) { pv = ''; }
+      return pv !== '1';
     } catch (e) { return true; }
   }
   var ADMIN_ONLY_TABS = { mass: 1, val: 1 };

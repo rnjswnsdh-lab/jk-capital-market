@@ -277,19 +277,67 @@
     return def;
   }
   function membersSave(m) { try { localStorage.setItem(MEMKEY, JSON.stringify(m)); } catch (e) {} }
-  function isTeam() {
+  /* ── 관리자 「일반 모드 미리보기」 (2026-12-25 · NBL 2026-12-22 패턴 그대로) ─────────
+     · 실제 로그인 세션(localStorage 'jkcm:session:v1')과 게이트 토큰은 절대 바꾸지 않고,
+       미리보기 중에만 권한 판정(isAdminMode)·팀 모드(isTeam)를 일반 모드 기준으로 바꿉니다.
+     · 상태는 sessionStorage 'jkcm_preview_member' 에만 둡니다 — 탭을 닫으면 사라지고,
+       새로 고침해도 실제 관리자 세션(localStorage)은 그대로라 언제든 관리자로 복귀합니다.
+     · 실제 세션이 관리자가 아니면 미리보기는 항상 꺼진 것으로 봅니다(일반 모드에는 토글 자체가 안 보임). */
+  var PREVIEW_KEY = 'jkcm_preview_member';
+  function isTeamRaw() {
     if (/(\?|&)view=team/.test(location.search)) return true;
     var s = sessGet();
     return !!(s && s.role === 'member');
   }
-  /* 관리자 판정 — 2026-12-23 지시: 밸류에이션 상세(개략설계·밸류에이션 탭·산출 상세)는 관리자만.
-     CM 의 현존 재원만 씁니다 — 팀 모드(?view=team 또는 세션 role==='member')는 비관리자,
-     세션 없음(접속코드 게이트) 또는 role==='admin'은 관리자. */
-  function isAdminMode() {
-    if (isTeam()) return false;
+  function previewFlag() { try { return sessionStorage.getItem(PREVIEW_KEY) === '1'; } catch (e) { return false; } }
+  function isRealAdmin() {
+    if (isTeamRaw()) return false;
     var s = sessGet();
     if (s && s.role && s.role !== 'admin') return false;
     return true;
+  }
+  function isPreview() { return previewFlag() && isRealAdmin(); }
+  function setPreview(on) {
+    var v = isRealAdmin() && !!on;
+    try { if (v) sessionStorage.setItem(PREVIEW_KEY, '1'); else sessionStorage.removeItem(PREVIEW_KEY); } catch (e) { /* 저장소 차단 시 메모리 상태만 */ }
+    return v;
+  }
+  function isTeam() { return isTeamRaw() || isPreview(); }
+  /* 관리자 판정 — 2026-12-23 지시: 밸류에이션 상세(개략설계·밸류에이션 탭·산출 상세)는 관리자만.
+     CM 의 현존 재원만 씁니다 — 팀 모드(?view=team 또는 세션 role==='member')와 미리보기는 비관리자,
+     세션 없음(접속코드 게이트) 또는 role==='admin'은 관리자. */
+  function isAdminMode() { return isRealAdmin() && !isPreview(); }
+  /* 미리보기 중 화면에 보여 줄 일반 멤버(첫 비관리자 팀원) — NBL 과 같은 방식. */
+  function previewMember() {
+    var list = membersGet();
+    for (var i = 0; i < list.length; i++) if (list[i] && list[i].role !== 'admin') return list[i];
+    return null;
+  }
+  /* 헤더 계정 표시 · 「일반 모드」↔「관리자 복귀」 토글 · 미리보기 배지. */
+  function renderChrome() {
+    var prev = isPreview();
+    var pv = $('#previewBtn');
+    if (pv) {
+      pv.style.display = isRealAdmin() ? '' : 'none';
+      pv.textContent = prev ? '↩ 관리자 복귀' : '👁 일반 모드';
+      pv.className = 'btn sm ' + (prev ? 'pv-on' : 'line');
+      pv.title = prev ? '눌러서 관리자 화면으로 돌아갑니다' : '관리자 세션은 그대로 두고 일반 모드(팀원) 화면을 미리 봅니다';
+    }
+    var bd = $('#pvBadge'); if (bd) bd.classList.toggle('hide', !prev);
+    try { document.documentElement.classList.toggle('pv-mode', prev); } catch (e0) { /* noop */ }
+    var who = $('#who');
+    if (who) {
+      if (prev) {
+        var pm = previewMember() || {};
+        who.innerHTML = '<span class="badge b-team">' + esc(pm.name || '일반 멤버') + ' · 일반 모드 <span class="pv-opt">미리보기</span></span>';
+      } else {
+        var s = sessGet();
+        if (s && s.role === 'member') who.innerHTML = '<span class="badge b-team">' + esc(s.name) + ' · 일반 모드</span>';
+        else if (s && s.role === 'admin') who.innerHTML = '<span class="badge b-own">' + esc(s.name) + ' · 관리자</span>';
+        else who.innerHTML = isTeam() ? '<span class="badge b-team">팀 열람</span>' : '<span class="badge b-own">관리자</span>';
+      }
+    }
+    var mbt = $('#mailBtn'); if (mbt) mbt.style.display = isTeam() ? 'none' : '';
   }
   var ADMIN_ONLY_TABS = { mass: 1, val: 1 };
   function emailGate() { var g = gateState(); return !!(g && g.who && String(g.who) !== 'code' && String(g.who).indexOf('@') > 0); }
@@ -5012,7 +5060,7 @@
       '<div class="droom-body" id="droombody-' + esc(p.id) + '">' + drTabHTML(mod, cur) + '</div></div>';
   }
 
-  /* 🏭 등록 창고업체 현황 — 물류창고 등록현황 주소 매칭 (2026-12-25, 출처 표기 제거·사용면적 비중 추가) */
+  /* 🏭 입주업체 현황 — 물류창고 등록현황 주소 매칭 (2026-12-25, 출처 표기 제거·사용면적 비중 추가) */
   function nlicTenantsHTML(p) {
     var T = window.JKCM_NLIC || {};
     var rec = T.items && T.items[p.id];
@@ -5030,7 +5078,7 @@
     }
     var self = false;
     rec.t.forEach(function (t) { if (t.rel === '소유·자가운영') self = true; });
-    var h = '<div class="dsec"><h3>🏭 등록 창고업체 현황 <span class="sub2">기준일 ' + esc(T.meta.as_of) + '</span></h3>';
+    var h = '<div class="dsec"><h3>🏭 입주업체 현황 <span class="sub2">기준일 ' + esc(T.meta.as_of) + '</span></h3>';
 
     /* 사용면적 비중 — 연면적 대비 등록면적 합계 · 업체별 누적 막대 (2026-12-25) */
     var regM2 = 0, byCo = {};
@@ -5144,7 +5192,7 @@
         : esc(p.src || '-')) + '</dd>' +
       '</dl></div>';
 
-    /* 🏭 등록 창고업체 현황 — 물류 물건 상세에만 표시 (2026-12-25) */
+    /* 🏭 입주업체 현황 — 물류 물건 상세에만 표시 (2026-12-25) */
     if (p.sec === '물류' && window.JKCM_NLIC) { try { h += nlicTenantsHTML(p); } catch (eNlic) { /* noop */ } }
 
     /* 판단 층 — 딜브릿지 cm2027 과 같은 값. 2026-12-24 지시로 '수임 추진·보류·미정' 3개만 둡니다. */
@@ -6236,16 +6284,10 @@
     try { document.body.classList.remove('asdist-on'); } catch (eP1) { }
     if (!_isGdRoute && window.JKCM_BLOCKS3D) { try { window.JKCM_BLOCKS3D.destroy(); } catch (eG3) { /* noop */ } }
     $('#nav').innerHTML = navHTML(cur);
-    var mbt = $('#mailBtn'); if (mbt) mbt.style.display = isTeam() ? 'none' : '';
     /* 지도 화면(지도·Project GD)은 딜브릿지처럼 전체 폭·화면 높이를 그대로 채웁니다 (2026-12-23). 다른 화면은 기존 폭 그대로입니다. */
     if (view) view.className = 'wrap' + ((cur === 'map' || cur === 'assets' || cur === 'gn18' || cur === 'gov') ? ' mapwide' : '');
     syncHdrH();
-    $('#who').innerHTML = (function () {
-      var s = sessGet();
-      if (s && s.role === 'member') return '<span class="badge b-team">' + esc(s.name) + ' · 일반 모드</span>';
-      if (s && s.role === 'admin') return '<span class="badge b-own">' + esc(s.name) + ' · 관리자</span>';
-      return isTeam() ? '<span class="badge b-team">팀 열람</span>' : '<span class="badge b-own">관리자</span>';
-    })();
+    renderChrome();   /* 계정 표시 · 메일 버튼 숨김 · 일반 모드 미리보기 토글/배지 */
     if (tickerTimer) { clearInterval(tickerTimer); tickerTimer = null; }
     if (parts[0] === 'asset' && parts[1]) {
       /* 아티클에서 물건을 눌러 들어올 때 — 앞서 걸어 둔 필터 때문에 물건이 가려지지 않게 필터를 풀고 그 물건을 펼칩니다. */
@@ -6327,6 +6369,15 @@
     if (rb) rb.addEventListener('click', refreshData);
     var lb = $('#logoutBtn');
     if (lb) lb.addEventListener('click', logout);
+    var pvb = $('#previewBtn');
+    if (pvb) pvb.addEventListener('click', function () {
+      if (!isRealAdmin()) return;
+      var toOn = !isPreview();
+      setPreview(toOn);
+      closeModal(); closeDrawer();
+      renderChrome();
+      route();
+    });
     var mbtn = $('#mailBtn');
     if (mbtn) {
       if (isTeam()) mbtn.style.display = 'none';

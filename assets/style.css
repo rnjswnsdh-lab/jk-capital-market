@@ -849,6 +849,18 @@ dl.kv.wide{grid-template-columns:130px 1fr;font-size:14px}
 .refresh{margin-left:8px;white-space:nowrap}
 .btn.line{background:#fff;border-color:var(--line)}
 #logoutBtn{margin-left:8px;white-space:nowrap}
+/* ── 관리자 「일반 모드」 미리보기 (2026-12-25 · NBL 패턴) ──
+   · 실제 로그인 계정이 관리자가 아니면 #previewBtn 자체가 표시되지 않습니다(app.js).
+   · 미리보기 중에는 배지(#pvBadge)와 버튼 색·헤더 아래 띠로 구분합니다. */
+.pvbadge{display:inline-flex;align-items:center;gap:4px;background:#f5a524;color:#1a1206;border-radius:4px;
+  font-size:11px;font-weight:700;padding:2px 7px;white-space:nowrap;letter-spacing:-.1px}
+.pvbadge.hide{display:none!important}
+html.pv-mode .hdr{box-shadow:inset 0 -3px 0 #f5a524}
+#previewBtn{margin-left:6px;white-space:nowrap}
+.btn.sm.pv-on{background:#f5a524;border-color:#e59a18;color:#1a1206}
+.btn.sm.pv-on:hover{background:#e59a18}
+.pv-opt{font-size:10px;font-weight:700;color:#8a5a00;background:#fff3d1;border-radius:3px;padding:0 4px;margin-left:2px}
+@media(max-width:760px){.pvbadge{font-size:10px;padding:2px 6px}#previewBtn{margin-left:0;white-space:nowrap}}
 .rsync{font-size:12.5px;color:#4a4f55;margin-left:10px;white-space:nowrap}
 @media(max-width:760px){.rsync{display:none}}
 

@@ -316,6 +316,8 @@
   function HOOKS() { return window.JKCM_MAIL_HOOKS || {}; }
   function isTeam() {
     if (/(\?|&)view=team/.test(location.search)) return true;
+    /* 2026-12-25 — 관리자 「일반 모드」 미리보기 중에도 팀 열람 모드와 같게 막습니다. */
+    try { if (sessionStorage.getItem('jkcm_preview_member') === '1') return true; } catch (e0) { /* noop */ }
     try {
       var s = JSON.parse(localStorage.getItem('jkcm:session:v1') || 'null');
       if (s && s.role === 'member') return true;
