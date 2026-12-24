@@ -1174,8 +1174,10 @@
   function hotelSwapOuter(el, html) {
     if (!el) return;
     var tmp = document.createElement('div');
-    tmp.innerHTML = html;
-    var nw = tmp.firstElementChild || tmp.firstChild;
+    var isTr = /^\s*<tr/i.test(html);
+    if (isTr) tmp.innerHTML = '<table><tbody>' + html + '</tbody></table>';
+    else tmp.innerHTML = html;
+    var nw = isTr ? tmp.querySelector('tr') : (tmp.firstElementChild || tmp.firstChild);
     if (nw && nw.outerHTML) el.outerHTML = nw.outerHTML;
   }
   function refreshHotelRows(p, r, adm) {
@@ -1596,15 +1598,19 @@
 
   function rankBlockHTML(list) {
     var adm = isAdminMode();
-    var arr = allRows(list);
+    var pool = list || propsAll();
+    var all = allRows(pool);
+    var arr = EXIT_SEC === '전체' ? all : all.filter(function (r) { return String(r.p.sec) === EXIT_SEC; });
     var c = summaryOf(arr);
     var rows = arr.map(function (r, i) { return rowHTML(r, i + 1, adm); }).join('');
     var prof = profile();
-    var h = '<div class="block scorerank exitrank" id="exitRankAll">' +
-      '<h2>📈 역산 매각가 · 매도인 IRR 우선순위 — ' + arr.length + '건 전체 <span>' + (adm ? ('Core/Core+ ' + n1(prof.coreIrr) + '%·CoC ' + n1(prof.coreCoc) + ' · Value-Add IRR ' + n1(prof.vaIrr) + '% · ') : '') + '매도인 매입원본(부대비용 포함) 대비 역산 매각가 IRR 높은 순</span></h2>' +
+    var headTxt = EXIT_SEC === '전체' ? (arr.length + '건 전체') : ('<b>' + esc(EXIT_SEC) + '</b> ' + arr.length + '건 / 전체 ' + all.length + '건');
+    var h = '<div class="block scorerank exitrank' + (EXIT_HIDEGRAY ? ' exhidegray' : '') + '" id="exitRankAll">' +
+      '<h2>📈 역산 매각가 · 매도인 IRR 우선순위 — ' + headTxt + ' <span>' + (adm ? ('Core/Core+ ' + n1(prof.coreIrr) + '%·CoC ' + n1(prof.coreCoc) + ' · Value-Add IRR ' + n1(prof.vaIrr) + '% · ') : '') + '매도인 매입원본(부대비용 포함) 대비 역산 매각가 IRR 높은 순</span></h2>' +
+      exitSectorTabsHTML(pool) +
       sumHTML(c) +
-      '<div class="exctl"><label class="exhide"><input type="checkbox" data-ex-hidegray="1"> 회색톤(자문사 선정·거래 완료) ' + (c.grayAdv + c.grayDone) + '건 제외하고 보기</label>' +
-      '<span class="exlegend">회색톤 = 거래 완료(매각 완료·종결) 또는 자문사 선정·매각 주관 진행(티저·마케팅 이후 단계) — 클릭·상세·딜 자료실은 그대로 열립니다.</span></div>' +
+      '<div class="exctl"><label class="exhide"><input type="checkbox" data-ex-hidegray="1"' + (EXIT_HIDEGRAY ? ' checked' : '') + '> 회색톤(자문사 선정·거래 완료) ' + (c.grayAdv + c.grayDone) + '건 제외하고 보기</label>' +
+      '<span class="exlegend">회색톤 = 거래 완료(매각 완료·종결) 또는 자문사 선정·매각 주관 진행(티저·마케팅 이후 단계) — 클릭·상세·딜 자료실은 그대로 열립니다. 섹터 탭을 누르면 그 섹터 안에서만 순위를 다시 매깁니다(회색톤 제외와 함께 적용).</span></div>' +
       '<div class="scorewrap exitwrap"><table class="anat scoret exitt">' + tableHead(adm, prof) + '<tbody>' + rows + '</tbody></table></div>' +
       '<p class="ananote"><b>읽는 법</b> — 역산 매각가 = 요구수익률' + (adm ? ('(Core/Core+ IRR ' + n1(prof.coreIrr) + '%·CoC ' + n1(prof.coreCoc) + '% / 밸류애드 IRR ' + n1(prof.vaIrr) + '%)') : '') + '을 맞추는 매수자의 <b>최대 매수 가능 가격</b>입니다. ' +
       '적용 매각가 = 산출 가능한 전략(Core/Core+ · 증축 · 호텔 컨버전 · 데이터센터 컨버전) 중 가장 높은 역산 매각가입니다. <b>지구단위계획 고시 검증에서 숙박이 조건부·미확인인 오피스는 호텔 컨버전을 조건부·참고로만 표시하고 적용 매각가·순위·매도인 IRR에서 제외</b>했습니다. ' +
@@ -1637,7 +1643,8 @@
       '<b>⑦ NOI 성장</b> ' + n1(HOTEL_M.growth) + '%/년(ADR 성장 가정) · <b>보유 ' + HOTEL_M.hold + '년</b> · <b>CapEx ' + comma(HOTEL_M.capPerPy) + '만원/평(FF&E 포함)</b> — 숙박시설 도급 801만원/평(2024+ 계약 중앙값)의 약 80% 수준 · ' +
       '<b>⑧ Exit Cap ' + n2(HOTEL_M.exitCap) + '%(가정)</b> · 취득 부대비용 ' + HOTEL_M.acqPct + '% · 매각 부대비용 ' + n2(HOTEL_M.exitCost) + '% · LTV ' + HOTEL_M.ltv + '% · 금리 ' + n1(HOTEL_M.rate) + '%(Core와 동일 일괄 가정) · ' +
       '<b>⑨ 역산 매각가</b> = 레버드 IRR ' + n1(prof.vaIrr) + '%를 맞추는 최대 매수 가능 가격(호텔 전용 현금흐름: NOI 성장 − 이자, Exit = NOI × (1+성장) ÷ Exit Cap − 매각 부대비용) · ' +
-      '<b>⑩ 객실당 금액</b> = 호텔 컨버전 역산 매각가 ÷ 추정 객실 수 — <b>검증 기준 객실당 ' + n1(HOTEL_M.benchPerKey) + '억원(사용자 지정 기준)</b> · 시장 참고: 2025년 서울 4성급 객실당 평균 거래가 6.9억원(쿠시먼 — 3성급 2.6억 · 5성급 12.6억) · 결과를 거꾸로 맞추지 않고 위 가정 그대로 산출합니다.</p>' +
+      '<b>⑩ 객실당 금액</b> = 호텔 컨버전 역산 매각가 ÷ 추정 객실 수 — <b>검증 기준 객실당 ' + n1(HOTEL_M.benchPerKey) + '억원(사용자 지정 기준)</b> · 시장 참고: 2025년 서울 4성급 객실당 평균 거래가 6.9억원(쿠시먼 — 3성급 2.6억 · 5성급 12.6억) · 결과를 거꾸로 맞추지 않고 위 가정 그대로 산출합니다. ' +
+      '<b>2026-12-24 추가</b> — 물건 상세 카드의 「🏨 호텔 컨버전 계산 과정」에서 ⓪ 초기 가정부터 ①~⑫ 단계(자본조달·금리·연도별 현금흐름 포함)를 모두 보여 주며, 관리자는 같은 카드의 「✏️ 가정 수정」 버튼으로 이 가정들을 물건별로 보정할 수 있습니다(보정값은 이 브라우저·물건별 저장, 위 설명은 기본값 기준).</p>' +
       '<p class="ananote"><b>지구단위계획 고시 검증(2026-12-24)</b> — 상위 오피스 20건(VA_ZONING_VERIFIED)은 물건별 지구단위계획구역·고시번호, 용도지역, 숙박시설·데이터센터 허용 여부, 건축물대장 용적률(현황)과 허용·상한 용적률을 고시·공공자료로 확인한 값입니다. ' +
       '숙박이 허용이면 전략을 유지하고, <b>조건부·미확인은 가격을 조건부·참고로만 표시하고 적용 매각가·순위에서 제외</b>하며, 불허·용적률 포화(여유 5%p 미만 포함)는 해당 전략을 <b>비적합</b>으로 바꿉니다. 20건 밖은 추정하지 않고 토지이음 조사본(JKCM_FAR) 상태 그대로 — <b>고시 확인</b>·<b>고시 미확보 · 조례 적용</b>·<b>지구단위 미해당 · 조례 적용</b>·<b>지구단위 미조회</b> — 로 구분해 표시합니다. 지구단위계획구역 해당이 없는 물건은 고시 미확인이 아니라 <b>지구단위 미해당</b>입니다.</p>' +
       '<p class="ananote"><b>호텔(섹터)</b> — 임대·OPEX 모델이 없어 entry cap 지표가 확인되는 건(나인트리 호텔 동대문 7.0% · 신라스테이 천안 6.05%)만 entry cap → Core ' + n1(prof.coreIrr) + '% 기준으로 역산했습니다. ' +
@@ -1659,7 +1666,7 @@
     var val = o.price != null ? ('<b>' + comma(o.price) + '억</b>' + (o.cond ? ' <span class="excondtag">조건부·참고 · 적용 제외</span>' : '') + (unit ? '<span class="scoremut">' + esc(unit) + '</span>' : '')) : ('<span class="exmut">' + esc(statusWord(o.status)) + '</span>');
     var why = adm ? (o.status === 'ok' ? ((o.cond ? '⚠ ' + (o.condNote || '조건부') + ' — 적용 매각가·순위 제외 · ' : '') + (o.note || '')) : (o.reason || '')) : (o.status === 'ok' && !o.cond ? '' : (o.cond ? '조건부·참고 · 적용 매각가·순위 제외' : statusWord(o.status)));
     var badge = vzBadgeHTML(o.vz, true, o.id);
-    return '<tr class="' + cls + '"><th>' + esc(o.label) + '</th><td class="num">' + val + '</td><td>' + esc(why) + ' ' + badge + '</td></tr>';
+    return '<tr class="' + cls + '"' + (o.k === 'hotel' ? ' data-exhrow="' + esc(o.id || '') + '"' : '') + '><th>' + esc(o.label) + '</th><td class="num">' + val + '</td><td>' + esc(why) + ' ' + badge + '</td></tr>';
   }
   function vzCardHTML(p) {
     var vz = vzOf(p.id);
@@ -1815,14 +1822,14 @@
       '<table class="anat exvzt"><tbody>' + rows + '</tbody></table>' +
       '<p class="ananote">검토 시나리오일 뿐 적용 매각가·순위·매도인 IRR 산정에는 넣지 않았습니다.</p></div>';
   }
-  function assetCardHTML(p) {
-    var adm = isAdminMode();
-    var r = evalOf(p);
-    var prof = profile();
-    var rank = rankOf(p.id);
-    if (!r) return '';
-    var vaBest = null;
-    ['exp', 'hotel', 'dc'].forEach(function (k) { if (r.va[k].price != null && !r.va[k].cond && (vaBest == null || r.va[k].price > vaBest)) vaBest = r.va[k].price; });
+  function vaBestOf(r) {
+    var vb = null;
+    ['exp', 'hotel', 'dc'].forEach(function (k) { if (r.va[k].price != null && !r.va[k].cond && (vb == null || r.va[k].price > vb)) vb = r.va[k].price; });
+    return vb;
+  }
+  function exitKpisHTML(r, prof, adm) {
+    var p = r.p;
+    var vaBest = vaBestOf(r);
     var vcb = condBestOf(r);
     var B = window.JKCM_BUY || null;
     var stake = (B && B.stakeOf) ? B.stakeOf(p) : ((r.buy && r.buy.stakePct && r.buy.stakeBuy) ? { pct: r.buy.stakePct, price: r.buy.stakeBuy, whole: r.buy.v } : null);
@@ -1834,12 +1841,7 @@
         : ((w0 ? w0 + ' 매입 ' : '매입시점 미확인 · 매입가 ') + comma(r.buy.v) + '억');
       buySub += (r.acqPct > 0 ? ' + 부대 ' + r.acqPct + '% ' + comma(r.acqAmt) + '억' : ' · 부대비용 가정 없음');
     }
-    var wlines = [];
-    if (B && B.stakeWarn) { var sw0 = B.stakeWarn(p); if (sw0) wlines.push(sw0); }
-    if (B && B.scopeWarn) { var scw0 = B.scopeWarn(p); if (scw0) wlines.push(scw0); }
-    var h = '<div class="dsec exitcard' + (r.gray.tone ? ' exgraycard exgraycard-' + r.gray.tone : '') + '" id="exitcard-' + esc(p.id) + '">' +
-      '<h3>📈 역산 매각가 · 매도인 IRR <span class="sub2">' + (rank ? ('우선순위 ' + rank + '위 / ' + propsAll().length + '건') : '') + (adm ? (' · Core/Core+ IRR ' + n1(prof.coreIrr) + '%·CoC ' + n1(prof.coreCoc) + ' · Value-Add IRR ' + n1(prof.vaIrr) + '%') : '') + '</span> ' + grayBadge(r.gray) + ' ' + vzBadgeHTML(vzOf(p.id), false) + '</h3>';
-    h += '<div class="scorekpis exitkpis">' +
+    return '<div class="scorekpis exitkpis" id="exkpi-' + esc(p.id) + '">' +
       '<div><span>매도인 매입원본 (부대비용 포함)</span><b>' + (r.buy ? comma(r.basisTotal) + '억' : '원본 미확인') + '</b><i>' + esc(buySub) + '</i></div>' +
       '<div><span>Core/Core+ 역산 매각가</span><b>' + (r.core.price != null ? comma(r.core.price) + '억' : '—') + '</b><i>' + (r.core.price != null ? (adm ? (r.core.hotelCap ? ('호텔 entry cap ' + n2(r.core.entryCap) + '%') : ('IRR ' + comma(r.core.irr) + ' · CoC ' + comma(r.core.coc) + '억')) : '') : esc(adm ? (r.core.reason || '') : '')) + '</i></div>' +
       '<div><span>Value-Add 역산 매각가</span><b>' + (vaBest != null ? comma(vaBest) + '억' : '—') + '</b><i>' + (vaBest != null ? ('증축 · 호텔 · DC 중 최고(조건부 제외' + (vcb ? ' · 조건부·참고 ' + esc(vcb.label) + ' ' + comma(vcb.price) + '억' : '') + ')') : (vcb ? ('조건부·참고만 — ' + esc(vcb.label) + ' ' + comma(vcb.price) + '억(적용 제외)') : '산출 가능 전략 없음')) + '</i></div>' +
@@ -1847,6 +1849,23 @@
       '<div><span>매도인 IRR (가격 차익)</span><b class="' + (r.seller && r.seller.irr >= 10 ? 'scoregood' : (r.seller && r.seller.irr < 0 ? 'scorebad' : '')) + '">' + (r.seller ? sgn(r.seller.irr, 1) : '—') + '</b><i>' + (r.seller ? ('×' + n2(r.seller.mult) + ' · ' + n1(r.seller.n) + '년 (매입시점 → 2026.4Q)') : (r.buy && !r.buy.when ? '매입시점 미확인' : (r.buy ? '매각가 미산출' : '매입원본 미확인'))) + '</i></div>' +
       '<div><span>상태 (회색톤)</span><b>' + (r.gray.tone ? esc(r.gray.label) : '우선 검토 대상') + '</b><i>' + esc(r.gray.tone ? (r.gray.note || '') : '자문사 선정 전 · 진행 전') + '</i></div>' +
       '</div>';
+  }
+  function assetCardHTML(p) {
+    var adm = isAdminMode();
+    var r = evalOf(p);
+    var prof = profile();
+    var rank = rankOf(p.id);
+    var rankTotal = rankTotalOf(p.id);
+    if (!r) return '';
+    var vcb = condBestOf(r);
+    var B = window.JKCM_BUY || null;
+    var stake = (B && B.stakeOf) ? B.stakeOf(p) : ((r.buy && r.buy.stakePct && r.buy.stakeBuy) ? { pct: r.buy.stakePct, price: r.buy.stakeBuy, whole: r.buy.v } : null);
+    var wlines = [];
+    if (B && B.stakeWarn) { var sw0 = B.stakeWarn(p); if (sw0) wlines.push(sw0); }
+    if (B && B.scopeWarn) { var scw0 = B.scopeWarn(p); if (scw0) wlines.push(scw0); }
+    var h = '<div class="dsec exitcard' + (r.gray.tone ? ' exgraycard exgraycard-' + r.gray.tone : '') + '" id="exitcard-' + esc(p.id) + '">' +
+      '<h3>📈 역산 매각가 · 매도인 IRR <span class="sub2">' + (rank ? ('우선순위 ' + rank + '위 / ' + (rankTotal || propsAll().length) + '건' + (EXIT_SEC !== '전체' ? ' (' + esc(EXIT_SEC) + ')' : '')) : '') + (adm ? (' · Core/Core+ IRR ' + n1(prof.coreIrr) + '%·CoC ' + n1(prof.coreCoc) + ' · Value-Add IRR ' + n1(prof.vaIrr) + '%') : '') + '</span> ' + grayBadge(r.gray) + ' ' + vzBadgeHTML(vzOf(p.id), false) + '</h3>';
+    h += exitKpisHTML(r, prof, adm);
     if (wlines.length) h += '<p class="kv-note buywarn"><b>' + wlines.map(esc).join('</b><br><b>') + '</b></p>';
     if (vcb) h += '<p class="anawarn excondwarn"><b>⚠ ' + esc(vcb.obj.condGrade || '조건부') + ' · 참고 — 적용 매각가·순위 제외</b> — ' + esc(vcb.label) + ' ' + comma(vcb.price) + '억: ' + esc(vcb.obj.condNote || '조건부') + '. 적용 매각가·순위·매도인 IRR 산정에서 제외했습니다.</p>';
     if (r.buy && p.buyNote) h += '<p class="kv-note">' + esc(p.buyNote) + '</p>';
@@ -1857,6 +1876,8 @@
       vaRowHTML(r.va.exp, adm) + vaRowHTML(r.va.hotel, adm) + vaRowHTML(r.va.dc, adm) +
       '</tbody></table></div>';
     if (adm) h += '<p class="kv-note">매도인 IRR = (적용 매각가 ÷ 매도인 매입원본)^(1/보유연수) − 1 · 가격 차익 기준 연환산(운영 현금흐름 제외) · 보유연수 = 매입시점 → 2026.4Q. 부대비용 = 오피스 6.4% · 물류 4.6% 가정. Value-Add 가정은 valuation.js 밸류애드 전략(VA_STRAT) 기본값(보유 5년 · CapEx = 연면적 × 단가)입니다.</p>';
+    /* 2026-12-24 지시 — 호텔 컨버전 계산 과정(이니셜 → 결과 · 금리 포함) + ✏️ 가정 수정 (관리자 전용) */
+    h += hotelDetailHTML(p);
     h += vzCardHTML(p);
     h += scenarioHTML(p);
     h += mktCompareHTML(p);
@@ -1880,13 +1901,91 @@
     return h;
   }
 
-  /* ─────────────── 회색톤 제외 토글 (CSS 클래스) ─────────────── */
+  /* ─────────────── 이벤트 — 회색톤 제외 · 섹터 탭 · 호텔 컨버전 가정 보정 (Delegation) ───────────────
+     화면이 다시 그려져도 작동하도록 document에 격리해서 겁니다. 섹터 탭은 누구나, 가정 보정은 관리자만. */
   if (typeof document !== 'undefined' && document.addEventListener) {
+    document.addEventListener('click', function (e) {
+      var t = e && e.target;
+      if (!t || !t.closest) return;
+      /* 섹터 탭 — 그 섹터 안에서 순위를 1…N으로 다시 매깁니다 */
+      var tb = t.closest('[data-exit-sector]');
+      if (tb) {
+        e.preventDefault();
+        var ns = tb.getAttribute('data-exit-sector') || '전체';
+        if (ns === EXIT_SEC) return;
+        EXIT_SEC = ns;
+        RANK = null;
+        var box = document.getElementById('exitRankAll');
+        if (box) {
+          var tmp = document.createElement('div');
+          tmp.innerHTML = rankBlockHTML(propsAll());
+          var nw = tmp.firstElementChild || tmp.firstChild;
+          if (nw && nw.outerHTML) box.outerHTML = nw.outerHTML;
+        }
+        return;
+      }
+      /* ✏️ 가정 수정 펼치기/접기 */
+      var tg = t.closest('[data-hadj-toggle]');
+      if (tg) {
+        e.preventDefault();
+        if (!isAdminMode()) return;
+        var id = tg.getAttribute('data-hadj-toggle');
+        EXH_OPEN[id] = !EXH_OPEN[id];
+        var ed = document.getElementById('exhedit-' + id);
+        if (ed) ed.hidden = !EXH_OPEN[id];
+        tg.setAttribute('aria-expanded', EXH_OPEN[id] ? 'true' : 'false');
+        return;
+      }
+      /* ↺ 기본값으로 되돌리기 */
+      var rs = t.closest('[data-hadj-reset]');
+      if (rs) {
+        e.preventDefault();
+        if (!isAdminMode()) return;
+        var id2 = rs.getAttribute('data-hadj-reset');
+        hadjReset(id2);
+        EXH_OPEN[id2] = true;
+        refreshHotelAsset(id2, true);
+        return;
+      }
+    });
+    document.addEventListener('input', function (e) {
+      var t = e && e.target;
+      if (!t || !t.hasAttribute || !t.hasAttribute('data-hadj')) return;
+      if (!isAdminMode()) return;
+      var v = String(t.getAttribute('data-hadj')).split('|');
+      var id = v[0], k = v[1];
+      var num = Number(t.value);
+      if (t.value === '' || !isFinite(num)) return;
+      hadjSet(id, k, num);
+      var lb = t.closest ? t.closest('.exhf') : null;
+      if (lb) { var def = hotelDefaults(); lb.className = (Math.abs(num - Number(def[k])) < 1e-9) ? 'exhf' : 'exhf mod'; }
+      refreshHotelAsset(id, false);
+    });
     document.addEventListener('change', function (e) {
       var t = e && e.target;
-      if (!t || !t.hasAttribute || !t.hasAttribute('data-ex-hidegray')) return;
-      var box = document.getElementById('exitRankAll');
-      if (box) box.classList.toggle('exhidegray', !!t.checked);
+      if (!t || !t.hasAttribute) return;
+      if (t.hasAttribute('data-ex-hidegray')) {
+        EXIT_HIDEGRAY = !!t.checked;
+        var box = document.getElementById('exitRankAll');
+        if (box) box.classList.toggle('exhidegray', EXIT_HIDEGRAY);
+        return;
+      }
+      if (!t.hasAttribute('data-hadj')) return;
+      if (!isAdminMode()) return;
+      var v = String(t.getAttribute('data-hadj')).split('|');
+      var id = v[0], k = v[1];
+      var H = hotelParamsOf(id);
+      var num = Number(t.value);
+      if (t.value === '' || !isFinite(num)) { t.value = H[k]; return; }
+      var mn = Number(t.getAttribute('min')), mx = Number(t.getAttribute('max'));
+      if (isFinite(mn) && num < mn) num = mn;
+      if (isFinite(mx) && num > mx) num = mx;
+      if (k === 'hold') num = Math.round(num);
+      t.value = num;
+      hadjSet(id, k, num);
+      var lb = t.closest ? t.closest('.exhf') : null;
+      if (lb) { var def = hotelDefaults(); lb.className = (Math.abs(num - Number(def[k])) < 1e-9) ? 'exhf' : 'exhf mod'; }
+      refreshHotelAsset(id, false);
     });
   }
 
@@ -1912,6 +2011,11 @@
     externalVal: function (id) { return EXT_VAL[String(id)] || null; },
     externalValHTML: function (p) { return externalValHTML(typeof p === 'string' ? propById(p) : p); },
     marketCompareHTML: function (p) { return mktCompareHTML(typeof p === 'string' ? propById(p) : p); },
-    _clear: function () { MEMO = {}; RANK = null; }
+    hotelParams: hotelParamsOf,
+    hotelAdj: hadjSet,
+    hotelAdjReset: hadjReset,
+    hotelStepsHTML: function (p) { var r = evalOf(typeof p === 'string' ? propById(p) : p); return (r && r.va.hotel && r.va.hotel.calc) ? hotelStepsHTML(typeof p === 'string' ? propById(p) : p, r.va.hotel) : ''; },
+    sector: function (s) { if (s === undefined) return EXIT_SEC; if (exitSectorList().indexOf(s) >= 0) { EXIT_SEC = s; RANK = null; } return EXIT_SEC; },
+    _clear: function () { MEMO = {}; RANK = null; HADJ_CACHE = {}; }
   };
 })();
