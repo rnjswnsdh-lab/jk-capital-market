@@ -1927,7 +1927,7 @@
     var nm = '<button type="button" class="lnk" data-kind="asset" data-id="' + esc(p.id) + '">' + esc(p.name) + '</button>';
     return '<tr class="' + cls + '" data-exrow="' + esc(p.id) + '">' +
       '<td class="num exrank"><b>' + rank + '</b>' + (r.gray.tone ? '<span class="exmut">' + esc(r.gray.label) + '</span>' : '') + rankJudgeChips(p) + '</td>' +
-      '<td class="exname"><span class="scorename">' + nm + ' ' + regionBadge(p) + '</span><span class="scoremut">' + esc(p.sec + ' · ' + r.owner) + '</span>' +
+      '<td class="exname"><span class="scorename">' + ((window.JKCM_IS_NAI_DEAL && window.JKCM_IS_NAI_DEAL(p)) ? '<span class="snai" title="NAI 자문·진행 물건">NAI</span>' : '') + nm + ' ' + regionBadge(p) + '</span><span class="scoremut">' + esc(p.sec + ' · ' + r.owner) + '</span>' +
       (areaTxtOf(p) ? '<span class="scoremut exarea">' + esc(areaTxtOf(p)) + '</span>' : '') + '</td>' +
       buyCell(r) + coreCell(r, adm) + shareCell(r, adm) + vaCell(r, adm) +
       '<td class="exstrategy">' + (r.appLabel ? '<b>' + esc(r.appLabel) + '</b><span class="scoremut">' + comma(r.appPrice) + '억</span>' + (perPyTxt(r.appPrice, p) ? '<span class="scoremut">' + perPyTxt(r.appPrice, p) + '</span>' : '') : '<span class="exmut">—</span>') + '</td>' +

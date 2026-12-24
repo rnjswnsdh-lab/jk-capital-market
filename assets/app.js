@@ -1033,6 +1033,24 @@
   function regBadge(p) {
     try { return (window.JKCM_EXIT && window.JKCM_EXIT.regionBadge) ? window.JKCM_EXIT.regionBadge(p) : ''; } catch (e) { return ''; }
   }
+  /* 2026-12-24 — NAI가 자문·주관 진행(했)던 물건 표기. 근거는 데이터만:
+     ① props[].advs 에 'nai'  ② CM_PROJECTS(진행 딜)의 assetId·이름 일치  ③ 그 밖의 추정 없음. */
+  function isNaiDeal(p) {
+    if (!p) return false;
+    if ((p.advs || []).indexOf('nai') >= 0) return true;
+    try {
+      var cps = (window.CM_PROJECTS && window.CM_PROJECTS.projects) || [];
+      var key = String(p.name || '').replace(/\s+/g, '').toLowerCase();
+      for (var i = 0; i < cps.length; i++) {
+        var cp = cps[i] || {};
+        if (cp.assetId && cp.assetId === p.id) return true;
+        if (cp.name && key && String(cp.name).replace(/\s+/g, '').toLowerCase() === key) return true;
+      }
+    } catch (e) { /* noop */ }
+    return false;
+  }
+  function naiTag(p) { return isNaiDeal(p) ? '<span class="snai" title="NAI 자문·진행 물건">NAI</span>' : ''; }
+  window.JKCM_IS_NAI_DEAL = isNaiDeal;
   function propListHTML(rows) {
     if (!rows.length) return '<div class="nodata">조건에 맞는 물건이 없습니다. 필터를 풀어 보십시오.</div>';
     return '<div class="lst">' + rows.map(function (p) {
@@ -1042,7 +1060,7 @@
       return '<div class="liwrap' + (open ? ' open' : '') + (exg && exg.tone ? ' exgraywrap exgraywrap-' + exg.tone : '') + '" id="w-asset-' + esc(p.id) + '">' +
         '<div class="li asset" data-kind="asset" data-id="' + esc(p.id) + '">' +
           '<div class="c-sec">' + secTag(p.sec) + '</div>' +
-          '<div class="c-nm"><b>' + esc(p.name) + '</b> ' + regBadge(p) +
+          '<div class="c-nm">' + naiTag(p) + '<b>' + esc(p.name) + '</b> ' + regBadge(p) +
             '<span class="sub">' + esc(p.where || p.region || '-') +
             (advNames(p) ? ' · 자문사 ' + esc(advNames(p)) : (p.gap ? ' · 자문사 미선정' : '')) + '</span></div>' +
           '<div class="c-own"><span class="k">운용사</span>' + ownLink(p.owner) + '</div>' +
@@ -1062,7 +1080,7 @@
   function propCards(rows) {
     if (!Array.isArray(rows)) rows = [rows];
     return rows.map(function (p) {
-      return '<div class="row" data-kind="asset" data-id="' + esc(p.id) + '"><div class="l1"><span class="t">' + esc(p.name) + '</span>' +
+      return '<div class="row" data-kind="asset" data-id="' + esc(p.id) + '"><div class="l1">' + naiTag(p) + '<span class="t">' + esc(p.name) + '</span>' +
         secTag(p.sec) + regBadge(p) + '</div>' +
         '<div class="l2">' + esc(zoneValOf(p, p.sec)) + ' · ' + esc(p.owner) + ' · 만기 ' + esc(fmtMat(p.mat)) + '</div>' +
         '<div class="l3">' + (p.area ? num(p.area) + '평 · ' : '') + (p.value ? num(p.value) + '억 · ' : '') + esc(p.status || '') +
@@ -2021,7 +2039,7 @@
     return s.split(/\s*;\s*/).filter(Boolean);
   }
   function coDetailHTML(c) {
-    var r = siRe(c), axes = { asset: '부동산 보유 많은 기업', growth: '성장 산업', succ: '승계 국면' };
+    var r = siRe(c), axes = { asset: '부동산 보유 많은 기업', growth: '성장 산업', succ: '승계 국면', hotel: '호텔업 하는 기업', dc: '데이터센터 하는 기업', logi: '물류 기업' };
     var h = '<div class="dsum">' +
       '<div><b>' + (c.ast != null ? nf.format(c.ast) : '미확보') + '</b>자산(2025, 억원)</div>' +
       '<div><b>' + (c.rev != null ? nf.format(c.rev) : '미확보') + '</b>매출(' + esc(c.revy || '-') + ')</div>' +
@@ -2109,11 +2127,11 @@
     var st = SS;
     var q = st.q;
     var all = SI.filter(function (c) { return !siIsAlias(c.id) && pass(q, [c.name, c.ind, c.case, c.note, c.ct ? c.ct.n : '', c.role]); });
-    var axis = { asset: '부동산 보유 많은 기업', growth: '성장 산업', succ: '승계 국면' };
-    var AC = CNT.asset || 0, GC = CNT.growth || 0, SC = CNT.succ || 0;
+    var axis = { asset: '부동산 보유 많은 기업', growth: '성장 산업', succ: '승계 국면', hotel: '호텔업 하는 기업', dc: '데이터센터 하는 기업', logi: '물류 기업' };
+    var AC = CNT.asset || 0, GC = CNT.growth || 0, SC = CNT.succ || 0, HC = CNT.hotel || 0, DCC = CNT.dc || 0, LG = CNT.logi || 0;
 
     var h = '<div class="phead"><div><h1>SI 고객</h1>' +
-      '<p class="lead">사옥·물류·데이터센터를 직접 매입·이전하는 기업입니다. 부동산 보유 / 성장 산업 / 승계 국면 세 축으로 봅니다.</p></div>' +
+      '<p class="lead">사옥·물류·데이터센터를 직접 매입·이전하는 기업입니다. 부동산 보유 많은 기업 / 성장 산업 / 승계 국면 / 호텔업 하는 기업 / 데이터센터 하는 기업 / 물류 기업 여섯 축으로 봅니다.</p></div>' +
       '<span class="sp"></span><div class="asof">기준 ' + esc(META.asof || '2026-12-13') + '<br>통합 DB 기업 고객 · 씨오파트너</div></div>';
 
     if (head) h = head + h;
@@ -2121,6 +2139,9 @@
       '<div><b>' + nf.format(AC) + '</b>부동산 보유 많은 기업</div>' +
       '<div><b>' + nf.format(GC) + '</b>성장 산업</div>' +
       '<div><b>' + nf.format(SC) + '</b>승계 국면</div>' +
+      '<div><b>' + nf.format(HC) + '</b>호텔업 하는 기업</div>' +
+      '<div><b>' + nf.format(DCC) + '</b>데이터센터 하는 기업</div>' +
+      '<div><b>' + nf.format(LG) + '</b>물류 기업</div>' +
       '<div><b>' + nf.format(CNT.contact || 0) + '</b>컨택 확인</div></div>';
 
     h += '<div class="tools"><input type="search" id="q" placeholder="기업명·업종·컨택 검색" value="' + esc(q) + '">' +
@@ -2132,10 +2153,10 @@
       if (st.list === 'CT' && !c.ct) return false;
       return true;
     });
-    rows = sortBy(rows, 'ast', -1, true);
+    rows = st.axis === 'hotel' ? sortBy(rows, 'name', 1, false) : sortBy(rows, 'ast', -1, true);
 
     h += '<div class="tools"><div class="chips">' +
-      [{ v: 'asset', label: '부동산 보유 많은 기업', n: AC }, { v: 'growth', label: '성장 산업', n: GC }, { v: 'succ', label: '승계 국면', n: SC }].map(function (c) {
+      [{ v: 'asset', label: '부동산 보유 많은 기업', n: AC }, { v: 'growth', label: '성장 산업', n: GC }, { v: 'succ', label: '승계 국면', n: SC }, { v: 'hotel', label: '호텔업 하는 기업', n: HC }, { v: 'dc', label: '데이터센터 하는 기업', n: DCC }, { v: 'logi', label: '물류 기업', n: LG }].map(function (c) {
         return '<button type="button" class="chip' + (st.axis === c.v ? ' on' : '') + '" data-axis="' + c.v + '">' + esc(c.label) + '<span class="n">' + nf.format(c.n) + '</span></button>';
       }).join('') + '</div><span class="sp"></span>' +
       '<select id="listSel"><option value="ALL"' + (st.list === 'ALL' ? ' selected' : '') + '>목록: 축 전체</option>' +
@@ -2150,7 +2171,7 @@
     }
 
     h += '<div class="lst">' + siRowHTML(rows) + '</div>';
-    h += '<p class="footnote">표는 자산 규모(2025 총자산) 순입니다. 값이 없는 칸은 ‘미확보’입니다. 행을 누르면 기업 상세가 열립니다.</p>';
+    h += '<p class="footnote">' + (st.axis === 'hotel' ? '표는 기업명 순입니다. 출처: 외감법인 호텔업체 리스트(2026년 갱신·준오 님 제공). ' : '표는 자산 규모(2025 총자산) 순입니다. ') + '값이 없는 칸은 ‘미확보’입니다. 행을 누르면 기업 상세가 열립니다.</p>';
 
     /* 전체 목록 */
     var fl = SFL;
@@ -5060,7 +5081,7 @@
     if (!_isGdRoute && window.JKCM_BLOCKS3D) { try { window.JKCM_BLOCKS3D.destroy(); } catch (eG3) { /* noop */ } }
     $('#nav').innerHTML = navHTML(cur);
     /* 지도 화면(지도·Project GD)은 딜브릿지처럼 전체 폭·화면 높이를 그대로 채웁니다 (2026-12-23). 다른 화면은 기존 폭 그대로입니다. */
-    if (view) view.className = 'wrap' + ((cur === 'map' || cur === 'gn18' || (parts[0] === 'assets' && parts[1] === 'gn18')) ? ' mapwide' : '');
+    if (view) view.className = 'wrap' + ((cur === 'map' || cur === 'assets' || cur === 'gn18' || cur === 'gov') ? ' mapwide' : '');
     syncHdrH();
     $('#who').innerHTML = (function () {
       var s = sessGet();

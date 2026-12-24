@@ -407,3 +407,17 @@ table.exitt td.exrank .jchk input{width:13px;height:13px}
 .gdgov-drow>td{padding:0 8px 10px;background:#fbfcfd}
 .gdgov-det{margin-top:4px}
 .gdgov-rank .exname .lnk{text-align:left}
+
+/* 2026-12-24 — 물건 탭 전체 폭(지도 탭과 같은 폭)에서 역산 매각가 표를 화면 폭 안에 접어 넣습니다.
+   1200px 이상: 가로 스크롤 없이 컬럼이 접히고 헤더는 줄바꿈. 1199px 이하는 기존처럼 가로 스크롤. */
+@media(min-width:1200px){
+  table.exitt{min-width:0;width:100%;font-size:12px}
+  table.exitt thead th{white-space:normal;line-height:1.25}
+  table.exitt td.exrank{min-width:0}
+  table.exitt td.exname{min-width:120px}
+  table.exitt td.exprice{min-width:0}
+  table.exitt td.exshare{min-width:0}
+  table.exitt td.exirr{min-width:0}
+  table.exitt td.exst{min-width:96px}
+  table.exitt td.exstrategy{white-space:normal}
+}

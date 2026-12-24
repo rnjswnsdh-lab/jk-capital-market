@@ -15,7 +15,7 @@ table{border-collapse:separate;border-spacing:0;width:100%}
 
 /* ── 헤더(고정) ───────────────────────────── */
 .hdr{position:sticky;top:0;z-index:60;background:rgba(255,255,255,.97);border-bottom:1px solid var(--line);backdrop-filter:saturate(1.2) blur(6px)}
-.hdr-in{display:flex;align-items:center;gap:22px;max-width:1320px;margin:0 auto;padding:0 22px;height:var(--hdr)}
+.hdr-in{display:flex;align-items:center;gap:14px;max-width:none;margin:0 auto;padding:0 18px;height:var(--hdr)}
 .brand{display:flex;align-items:center;gap:9px;flex:0 0 auto}
 .brand .mark{display:grid;place-items:center;width:28px;height:28px;background:var(--ink);color:#fff;border-radius:3px;font-weight:700;font-size:12px;letter-spacing:.03em}
 .brand .brandtx{display:flex;flex-direction:column;line-height:1.1}
@@ -29,7 +29,7 @@ table{border-collapse:separate;border-spacing:0;width:100%}
 .nav a .n{font-size:11px;color:var(--faint);font-variant-numeric:tabular-nums;margin-left:5px}
 .nav a.on .n{color:var(--accent)}
 
-main{max-width:1320px;margin:0 auto;padding:26px 22px 70px}
+main{max-width:none;margin:0 auto;padding:22px 18px 60px}
 
 /* ── 홈 ───────────────────────────── */
 .kicker{margin:0 0 10px;font-size:10.5px;letter-spacing:.2em;text-transform:uppercase;color:var(--accent)}
@@ -273,11 +273,13 @@ tr.priv{background:#fcf9f7}
 @media (min-width:761px){
   .nav .ngrp{display:none}
   .nav .navsep{margin:0 6px}
-  .nav a{padding:18px 9px;gap:4px}
+  .nav a{padding:18px 7px;font-size:13px;gap:4px}
+  .nav a .n{font-size:10px;margin-left:4px}
 }
 @media (min-width:761px) and (max-width:1150px){
-  .nav a{padding:16px 7px;font-size:13px;gap:3px}
-  .nav .navsep{margin:0 4px}
+  .nav a{padding:16px 4px;font-size:12.5px;gap:2px}
+  .nav a .n{font-size:9.5px;margin-left:2px}
+  .nav .navsep{margin:0 2px}
 }
 
 /* 홈 — 묶음 제목 */
@@ -1303,3 +1305,5 @@ main.mapwide .mapbox>.kv-note{flex:0 0 auto;margin:4px 0 0;font-size:12px}
 .jchk input{width:14px;height:14px;margin:0;accent-color:var(--accent);cursor:pointer}
 .jchk.on{font-weight:700;color:var(--ink)}
 .jchk.jc-pass.on{color:#6f6a63}
+/* 2026-12-24 — NAI가 자문·진행(했)던 물건 표기 (물건명 줄 앞 작은 배지) */
+.snai{display:inline-block;font-size:10px;font-weight:700;letter-spacing:.05em;line-height:1.5;padding:0 4px;margin:0 4px 1px 0;border-radius:2px;color:#7a3b22;background:#fbeee6;border:1px solid #ecd2c0;vertical-align:1px;white-space:nowrap}
