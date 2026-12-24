@@ -391,6 +391,9 @@ table.exhcf tfoot td{font-size:10.4px;color:var(--ink2);line-height:1.45;backgro
 .exadjpanel{margin:4px 0 8px;background:#fbfdff}
 table.exitt{min-width:1340px}
 table.exitt td.exshare{min-width:176px}
+/* 2026-12-24 — 셰어딜 확인·가정 라벨(확인 = 기록값 / 가정 60%·5.7% = 금리·대출 미확인 → 취득가 60%·5.7% 가정) */
+.exshlab{display:inline-block;font-size:9.6px;font-weight:700;letter-spacing:.01em;line-height:1.45;padding:0 5px;border-radius:3px;border:1px solid #d9c38a;background:#fff6dd;color:#7a5600;white-space:nowrap;vertical-align:1px;margin-left:3px;cursor:help}
+.exshlab-conf{border-color:#b7d3bf;background:#eef8f0;color:#1d5e3a}
 table.exitt td.exrank{min-width:104px}
 table.exitt td.exst{min-width:150px}
 table.exitt th .exthsub{display:block;font-size:9.4px;font-weight:600;color:var(--muted);white-space:nowrap}
