@@ -2340,16 +2340,16 @@
     /* ⓐ AM 네트워크 접촉 개시 — 운용사별 접촉 상태 관리 */
     push({ id: 'p1', q: '1Q', task: 'AM 네트워크 접촉 개시 (손일성 상무 합류)', owner: '권준오 상무 · 손일성 상무',
       status: '진행 중', next: '운용사별 접촉 상태 정리 → 1차 미팅 주선', block: '손 상무 합류 일정(1월) 미확정', main: true,
-      due: '2027-02 말', pred: '', src: '덱 7쪽 1Q · 통합 DB 운용사', memo: 'AMC 미팅·접촉 결과는 그 운용사 활동 기록에 날짜로 쌓입니다. 이 항목은 활동 기록(누구를 어디서 만났는지·어떤 협의를 했는지)만 적고 수익 인식 금액은 넣지 않습니다.' });
+      due: '2027-02 말', pred: '', src: '덱 8쪽 1Q · 통합 DB 운용사', memo: 'AMC 미팅·접촉 결과는 그 운용사 활동 기록에 날짜로 쌓입니다. 이 항목은 활동 기록(누구를 어디서 만났는지·어떤 협의를 했는지)만 적고 수익 인식 금액은 넣지 않습니다.' });
     /* ① 소개서·전략 Material — 2027년 1~2월 완성(1월 우선) */
     push({ id: 'p2', q: '1Q', task: '회사소개서·섹터별 전략 Material 작성', owner: '권준오 상무',
       status: '진행 중', next: '섹터별 전략 장 조립 → 검수 후 확정', block: '', main: true,
-      due: '2027-02 말', pred: '', src: '덱 7쪽 1Q · 메일 2026-12-09', memo: '1월 완성 우선, 넘기면 2월까지. 핵심 액션 플랜이라 수익 인식 금액은 넣지 않고 활동 기록만 남깁니다.' });
+      due: '2027-02 말', pred: '', src: '덱 8쪽 1Q · 메일 2026-12-09', memo: '1월 완성 우선, 넘기면 2월까지. 핵심 액션 플랜이라 수익 인식 금액은 넣지 않고 활동 기록만 남깁니다.' });
     /* ②~④ 섹터별 예상매물 사전검토 — ①이 끝난 뒤, 미착수 · 물건분석 [사전검토 후보]와 연동 */
     ['오피스', '물류', '호텔'].forEach(function (sec, i) {
       push({ id: 'p3-' + i, q: '1Q', task: sec + ' 예상매물 사전검토', owner: '권준오 상무',
         status: '미착수', next: '', block: '', main: true, due: '2027-01 말', pred: '① 이후',
-        src: '덱 7쪽 1Q · 덱 11쪽', seed: sec === '오피스', precheck: sec,
+        src: '덱 8쪽 1Q · 덱 11쪽', seed: sec === '오피스', precheck: sec,
         partner: sec === '호텔' ? '딜로이트 강동남 상무' : '',
         memo: sec === '호텔' ? '보조 항목의 「호텔 예상매물 사전검토」를 이 항목으로 통합했습니다(2026-12-22). 호텔 전환이 가능한 물건만 물건 상세의 「호텔 전환」으로 지정합니다.' : (sec === '오피스' ? PLAN_MEMO.p3 : '물류 섹터 물건은 아래 「물건분석 사전검토 후보」에 자동으로 올라갑니다(2026-12-24).') });
     });
@@ -2357,7 +2357,7 @@
     push({ id: 'p4', q: '1Q', task: '물류 화주 TFT 출범 · 파일럿 딜 3~5건', owner: '권준오 상무(TFT 총괄)',
       status: '진행 중', next: '', block: '', main: true, due: '2027-02 말', pred: '②~④ 이후', nbl: true,
       partner: '최병록 이사 · 박태현(캘빈) 이사 · 서호섭 이사 (TFT)',
-      src: '덱 9·10쪽 · NBL 배포 2026-12-11 · NBL 2026-12-20 갱신', memo: 'NBL(NAI 비스킷 로지스틱스) 진행 상황을 아래에 연결해 표시합니다.' });
+      src: '덱 10·11쪽 · NBL 배포 2026-12-11 · NBL 2026-12-20 갱신', memo: 'NBL(NAI 비스킷 로지스틱스) 진행 상황을 아래에 연결해 표시합니다.' });
     /* 보조 항목 — 덱의 나머지 (호텔 사전검토 p6 는 핵심 항목 p3-2 로 통합해 뺐습니다) */
     PLAN.forEach(function (p) {
       if (p.id === 'p1' || p.id === 'p2' || p.id === 'p3' || p.id === 'p4' || p.id === 'p6') return;
@@ -2464,7 +2464,7 @@
     return '<div class="liwrap' + (open ? ' open' : '') + '" id="w-plan-' + esc(p.id) + '">' +
       '<div class="li plan" data-kind="plan" data-id="' + esc(p.id) + '">' +
       '<div class="c-nm"><b><span data-edmirror="plan:' + esc(p.id) + ':task">' + esc(planPV(p, 'task')) + '</span> <span class="pst">(' + esc(st) + ')</span></b> ' + edRowBadge('plan:' + p.id + ':') +
-      '<span class="sub">기한 <span data-edmirror="plan:' + esc(p.id) + ':due">' + esc(planPV(p, 'due') || '2027-01 말') + '</span>' + (planPV(p, 'pred') ? ' · 선행 <span data-edmirror="plan:' + esc(p.id) + ':pred">' + esc(planPV(p, 'pred')) + '</span>' : '') + ' · 담당 ' + esc(own || '담당 미기재') +
+      '<span class="sub"><b>' + esc(planPV(p, 'q') || p.q || '') + '</b> · 기한 <span data-edmirror="plan:' + esc(p.id) + ':due">' + esc(planPV(p, 'due') || '2027-01 말') + '</span>' + (planPV(p, 'pred') ? ' · 선행 <span data-edmirror="plan:' + esc(p.id) + ':pred">' + esc(planPV(p, 'pred')) + '</span>' : '') + ' · 담당 ' + esc(own || '담당 미기재') +
       (planPartner(p.id, p.partner) ? ' · 협업 ' + esc(planPartner(p.id, p.partner)) : '') + '</span></div>' +
       '<div class="c-num">' + numHTML + '</div>' +
       '<div class="c-next"><span class="k">다음</span><span data-edmirror="plan:' + esc(p.id) + ':next">' + esc(shortName(planPV(p, 'next') || '미기재', 46)) + '</span></div>' +
@@ -2954,7 +2954,7 @@
       '<span class="cnt">위 수익표와 같은 딜 기록입니다 — 금액을 바꾸면 수익표 합계에도 바로 반영됩니다. 이름·비고·협업 등은 글자를 눌러 그 자리에서 고칩니다.</span></div>' +
       plAddFormHTML('opp') +
       '<div class="tablewrap"><table class="fin pj opp"><thead><tr><th>구분</th><th>딜</th><th>협업·파트너</th><th>가능성</th>' +
-      '<th>진행 상태·비고</th><th>대상 자산·규모</th><th class="num">NAI 전체 수익(억)</th><th class="num">비율(%)</th><th class="num">CM팀 수익(억)</th><th class="pin"></th></tr></thead><tbody>';
+      '<th>진행 상태·비고</th><th>대상 자산·규모</th><th class="num">기본수수료(억)<span class="th2">NAI 전체 수익</span></th><th class="num">가져오는 비율(%)</th><th class="num">수익인식(억)<span class="th2">CM팀 수익</span></th><th class="pin"></th></tr></thead><tbody>';
     list.forEach(function (o) {
       var pfx = 'deal:' + o.id + ':';
       var b = plBaseOf(o.id) || {};
@@ -3286,7 +3286,7 @@
     { id: 'd2', grp: '진행 중', deal: '호텔 카푸치노 · 용인 연수원부지 매각', partner: '/w 조형래 전무', poss: '상', nai: '4.0', ratio: '100', note: '12/20 SPA 예정 · 1월 중 거래종결 예정', spec: '', fee: '4.0억', kind: '', src: '덱 5쪽', d: '2026-12-22' },
     { id: 'd3', grp: '진행 중', deal: '분당 이노베이션센터 매각자문', partner: '', poss: '하', nai: '2.0', ratio: '100', note: '마케팅 진행 중', spec: '', fee: '2.0억', kind: '', src: '덱 5쪽', d: '2026-12-22' },
     { id: 'd4', grp: '신규 수임', deal: '종로플레이스 매각자문 (캐피탈랜드투자운용)', partner: '', poss: '상', nai: '2.4', ratio: '100', note: '12/4 제안서 PT 완료', spec: '', fee: '2.4억', kind: '', src: '덱 5쪽', d: '2026-12-22' },
-    { id: 'd5', grp: '신규 수임', deal: '부산 와이즈파크 매각자문', partner: '/w 최은미 이사', poss: '하', nai: '1.5', ratio: '50', note: '수익인식 50%', spec: '', fee: '1.5억', kind: '', src: '덱 5쪽', d: '2026-12-22' },
+    { id: 'd5', grp: '신규 수임', deal: '부산 와이즈파크 매각자문', partner: '/w 최은미 이사', poss: '하', nai: '3.2', ratio: '50', note: '수익인식 50% · 수수료 정정(2026-12-24 사용자 확인) — 최소 650억 가정 650억×0.5%=3.25억 → 3.2억. 요율: 670억 미만 0.5% · 670~700억 이하 0.6% · 700억 초과 0.7% (670억 3.35억 · 680억 4.08억 · 700억 4.2억 / 수익인식 50%: 1.675 · 2.04 · 2.1억). 덱 5쪽 원문 1.5억 · 0.75억', spec: '', fee: '3.2억', kind: '', src: '덱 5쪽 · 수수료 정정 2026-12-24', d: '2026-12-24' },
     { id: 'd6', grp: '신규 수임', deal: '김포 KMTC 물류센터 매각자문', partner: '/w 김헌수 팀장', poss: '중', nai: '1.0', ratio: '40', note: '자문사 선정 완료 · 수익인식 40%', spec: '', fee: '1.0억', kind: '', src: '덱 5쪽', d: '2026-12-22' },
     { id: 'd7', grp: '신규 수임', deal: '용산 포르쉐타워 매각·임대자문', partner: '/w 최은미 이사', poss: '하', nai: '', ratio: '', note: '선마케팅 후 협의', spec: '', fee: '협의', kind: '', src: '덱 5쪽', d: '2026-12-22' },
     { id: 'd8', grp: '발굴 중', deal: '명동 호텔 개발 투자유치', partner: '', poss: '중', nai: '', ratio: '', note: '인허가·국공유지 매입 이슈 처리 후 진행', spec: '', fee: '미정', kind: '', src: '덱 5쪽', d: '2026-12-22' },
@@ -3394,17 +3394,17 @@
     return '<tr class="tot pl-totrow" id="plTotals">' +
       '<td><b>합계</b></td>' +
       '<td class="nm">' + lang(T.n) + '건 <span class="sub">금액 입력 ' + lang(T.nIn) + '건 · 금액 미정 ' + lang(T.nBlank) + '건</span></td>' +
-      '<td class="num"><input type="text" id="plTotNai" class="pl-tot" data-auto="' + (ovN == null ? '1' : '0') + '" value="' + esc(naiShow) + '" title="NAI 전체 수익 합계 — 직접 입력하면 그 값 우선, 비우면 자동"></td>' +
-      '<td class="num"><input type="text" id="plTotRatio" class="pl-tot pl-tot-ratio" data-auto="' + (ovR ? '0' : '1') + '" value="' + esc(rShow) + '" title="비율 합산·평균 — 직접 입력하면 그 값 우선, 비우면 자동"></td>' +
-      '<td class="num"><input type="text" id="plTotCm" class="pl-tot" data-auto="' + (ovC == null ? '1' : '0') + '" value="' + esc(cmShow) + '" title="CM팀 수익 합계 — 직접 입력하면 그 값 우선, 비우면 자동"></td>' +
+      '<td class="num"><input type="text" id="plTotNai" class="pl-tot" data-auto="' + (ovN == null ? '1' : '0') + '" value="' + esc(naiShow) + '" title="기본수수료(NAI 전체 수익) 합계 — 직접 입력하면 그 값 우선, 비우면 자동"></td>' +
+      '<td class="num"><input type="text" id="plTotRatio" class="pl-tot pl-tot-ratio" data-auto="' + (ovR ? '0' : '1') + '" value="' + esc(rShow) + '" title="가져오는 비율 합산·평균 — 직접 입력하면 그 값 우선, 비우면 자동"></td>' +
+      '<td class="num"><input type="text" id="plTotCm" class="pl-tot" data-auto="' + (ovC == null ? '1' : '0') + '" value="' + esc(cmShow) + '" title="수익인식(CM팀 수익) 합계 — 직접 입력하면 그 값 우선, 비우면 자동"></td>' +
       '<td class="pl-tot-poss">상 ' + lang(T.pc['상']) + ' · 중 ' + lang(T.pc['중']) + ' · 하 ' + lang(T.pc['하']) + (T.pc['—'] ? ' · — ' + lang(T.pc['—']) : '') + '</td>' +
       '<td colspan="2" class="mut pl-tot-note">합계 칸도 직접 고칠 수 있습니다(비우면 자동)</td>' +
       '<td class="pinc"><button class="btn sm" type="button" data-pltsave="1">합계 저장</button></td></tr>';
   }
   function plTableHTML(rows) {
     var h = '<div class="tablewrap pnlwrap"><table class="fin pnl pldt"><thead><tr>' +
-      '<th>구분</th><th>프로젝트(딜)</th><th class="num">NAI 전체 수익(억)</th><th class="num">비율(%)</th>' +
-      '<th class="num">CM팀 수익(억)</th><th>가능성</th><th>근거·출처</th><th>기준일</th><th class="pinc"></th></tr></thead><tbody>' +
+      '<th>구분</th><th>프로젝트(딜)</th><th class="num">기본수수료(억)<span class="th2">NAI 전체 수익</span></th><th class="num">가져오는 비율(%)</th>' +
+      '<th class="num">수익인식(억)<span class="th2">CM팀 수익</span></th><th>가능성</th><th>근거·출처</th><th>기준일</th><th class="pinc"></th></tr></thead><tbody>' +
       rows.map(plRowHTML).join('') +
       (rows.length ? '' : '<tr><td colspan="9" class="empty">표시할 프로젝트가 없습니다 — 「＋ 프로젝트 추가」로 더하거나 「기본값 복원」으로 되돌리십시오.</td></tr>') +
       '</tbody></table></div>';
@@ -3418,9 +3418,9 @@
       '<div class="salegrid">' +
       '<label class="fld"><span>프로젝트(딜)명 *</span><input type="text" id="plAddName" placeholder="예: ○○빌딩 매각자문"></label>' +
       '<label class="fld"><span>구분</span><select id="plAddGrp">' + grps.map(function (g) { return '<option value="' + esc(g) + '">' + esc(PL_GRP_LAB[g]) + '</option>'; }).join('') + '</select></label>' +
-      '<label class="fld"><span>NAI 전체 수익(억)</span><input type="text" id="plAddNai" inputmode="decimal" placeholder="미정이면 비움"></label>' +
-      '<label class="fld"><span>비율(%)</span><input type="text" id="plAddRatio" inputmode="decimal" placeholder="예: 50"></label>' +
-      '<label class="fld"><span>CM팀 수익(억)</span><input type="text" id="plAddCm" inputmode="decimal" placeholder="비우면 자동"></label>' +
+      '<label class="fld"><span>기본수수료(억) = NAI 전체 수익</span><input type="text" id="plAddNai" inputmode="decimal" placeholder="미정이면 비움"></label>' +
+      '<label class="fld"><span>가져오는 비율(%)</span><input type="text" id="plAddRatio" inputmode="decimal" placeholder="예: 50"></label>' +
+      '<label class="fld"><span>수익인식(억) = CM팀 수익</span><input type="text" id="plAddCm" inputmode="decimal" placeholder="비우면 자동"></label>' +
       '<label class="fld"><span>가능성</span><select id="plAddPoss"><option>—</option><option>상</option><option>중</option><option>하</option></select></label>' +
       '<label class="fld"><span>협업·파트너</span><input type="text" id="plAddPartner" placeholder="예: /w ○○ 이사"></label>' +
       '<label class="fld"><span>근거·출처</span><input type="text" id="plAddSrc" placeholder="예: 직접 발굴"></label>' +
@@ -3432,25 +3432,34 @@
   }
   function plTotTableHTML() {
     return '<div class="tablewrap pnlwrap pl-tottwrap"><table class="fin pnl pldt pl-tottbl"><thead><tr>' +
-      '<th>구분</th><th>프로젝트(딜)</th><th class="num">NAI 전체 수익(억)</th><th class="num">비율(%)</th>' +
-      '<th class="num">CM팀 수익(억)</th><th>가능성</th><th>근거·출처</th><th>기준일</th><th class="pinc"></th></tr></thead><tbody>' +
+      '<th>구분</th><th>프로젝트(딜)</th><th class="num">기본수수료(억)<span class="th2">NAI 전체 수익</span></th><th class="num">가져오는 비율(%)</th>' +
+      '<th class="num">수익인식(억)<span class="th2">CM팀 수익</span></th><th>가능성</th><th>근거·출처</th><th>기준일</th><th class="pinc"></th></tr></thead><tbody>' +
       plTotalsHTML() + '</tbody></table></div>';
+  }
+  /* 덱 4·5쪽 원문 합계(기본수수료 12.9억 · 수익인식 11.55억)와 사이트 합계의 차이 — 와이즈파크 수수료 정정분. */
+  function pnlDeckNoteHTML(T) {
+    var dn = 12.9, dc = 11.55;
+    var dN = plRound(T.nai - dn), dC = plRound(T.cm - dc);
+    function sg(x) { return (x > 0 ? '+' : '') + pnlFmt(x); }
+    return '<p class="kv-note" id="pnlDeckNote"><b>12-18 덱 4·5쪽 원문과의 차이</b> — 덱 합계: 기본수수료 12.9억 · 수익인식 11.55억 · 가능성 상 2건 6.4억 / 중 6건 1.0억 / 하 7건 5.5억 · 마케팅 8.0억(62%) · 신규 수임 4.9억. ' +
+      '이 표 합계는 부산 와이즈파크 수수료를 사용자 정정(2026-12-24)으로 반영한 값입니다 — 기본수수료 <b>' + pnlFmt(T.nai) + '억</b> · 수익인식 <b>' + pnlFmt(T.cm) + '억</b> (덱 합계와 차이 ' + sg(dN) + '억 / ' + sg(dC) + '억, 와이즈파크분). ' +
+      '와이즈파크 요율(사용자 확인): 670억 미만 0.5% · 670~700억 이하 0.6% · 700억 초과 0.7% — 최소 650억 가정 650억×0.5%=3.25억 → <b>3.2억</b>(수익인식 50% <b>1.6억</b>), 참고 670억 3.35억 · 680억 4.08억 · 700억 4.2억(수익인식 50%: 1.675 · 2.04 · 2.1억). 덱 5쪽 원문은 1.5억 · 0.75억. 금액 칸을 고치고 저장하면 합계와 이 차이가 다시 계산됩니다.</p>';
   }
   function pnlBlockHTML() {
     var rows = dealsAll();
     var main = rows.filter(function (r) { return r.grp !== '신규 후보'; });
     var extra = rows.filter(function (r) { return r.grp === '신규 후보'; });
     var T = dealTotals();
-    var h = '<div class="dsec" id="pnlsec"><h3>2027 수익·손익 <span class="sub2">프로젝트별 — NAI 전체 수익 × 가져오는 비율 = CM팀 수익(자동) · 모든 칸 제자리 수정</span></h3>' +
+    var h = '<div class="dsec" id="pnlsec"><h3>2027 수익·손익 <span class="sub2">프로젝트별 — 기본수수료(NAI 전체 수익) × 가져오는 비율 = 수익인식(CM팀 수익, 자동) · 덱 5쪽 「기본수수료 / 수익인식」과 같은 기준(부산 와이즈파크만 12-24 정정 반영)</span></h3>' +
       '<div class="tools pnl-tools">' +
       '<button class="btn sm" type="button" data-pladd="1">＋ 프로젝트 추가</button>' +
       '<button class="btn sm" type="button" data-plexport="1">CSV 내보내기</button>' +
       '<button class="btn sm" type="button" data-plreset="1">기본값 복원</button>' +
-      '<span class="cnt">프로젝트 ' + lang(T.n) + '건 · 금액 입력 ' + lang(T.nIn) + '건 · 금액 미정 ' + lang(T.nBlank) + '건 — 비율을 바꾸면 CM팀 수익·합계가 바로 다시 계산됩니다.</span></div>' +
+      '<span class="cnt">프로젝트 ' + lang(T.n) + '건 · 금액 입력 ' + lang(T.nIn) + '건 · 금액 미정 ' + lang(T.nBlank) + '건 — 기본수수료(NAI 전체 수익)나 비율을 바꾸면 수익인식(CM팀 수익)·합계가 바로 다시 계산됩니다.</span></div>' +
       plAddFormHTML('pl') +
       '<div class="dsec2"><h4>파이프라인 프로젝트 — 덱 5쪽 15건 ' + (main.length !== 15 ? '<span class="sub2">현재 ' + lang(main.length) + '건</span>' : '') + '</h4>' +
       plTableHTML(main) + '</div>' +
-      plTotTableHTML();
+      plTotTableHTML() + pnlDeckNoteHTML(T);
     if (extra.length) {
       h += '<div class="dsec2"><h4>추가 후보 — 덱 6쪽 5건 (금액 미정) <span class="sub2">현재 ' + lang(extra.length) + '건 · 기본 비어 있음</span></h4>' + plTableHTML(extra) + '</div>';
     }
@@ -3459,8 +3468,8 @@
   }
   /* 비용·손익 — 기존 NAI·CM팀 2행(ST.plAmt) 유지. 수익 칸은 위 프로젝트별 표 합계에서 자동. */
   var PNL_ROWS = [
-    { k: 'nai', lab: 'NAI', sub: 'NAI 전체 수익 합계 기준' },
-    { k: 'cm', lab: 'CM팀', sub: 'Capital Markets · CM팀 수익 합계 기준' }
+    { k: 'nai', lab: 'NAI', sub: '기본수수료(NAI 전체 수익) 합계 기준' },
+    { k: 'cm', lab: 'CM팀', sub: 'Capital Markets · 수익인식(CM팀 수익) 합계 기준' }
   ];
   function plCostBlockHTML() {
     var A = ST.plAmt || {}, sum = 0, nIn = 0;
@@ -3488,7 +3497,7 @@
       '<div class="pnlsum" id="pnlPnlSum"><span class="k">손익 합계</span>' +
       (nIn ? '<b>' + pnlFmt(sum) + '억</b><span class="sub2">2행 중 ' + lang(nIn) + '행 입력</span>' : '<b>미기입</b><span class="sub2">두 행 모두 손익 미기입</span>') +
       '</div>' +
-      '<p class="kv-note">손익 칸을 비우면 수익−비용으로 자동 계산하고, 직접 입력하면 그 값이 우선합니다. 수익 칸은 위 프로젝트별 표의 합계(직접 입력한 합계가 있으면 그 값)를 씁니다. 금액은 확인된 것만 넣습니다(추정 금지).</p></div>';
+      '<p class="kv-note">손익 칸을 비우면 수익−비용으로 자동 계산하고, 직접 입력하면 그 값이 우선합니다. 수익 칸은 위 프로젝트별 표의 합계(기본수수료 · 수익인식, 직접 입력한 합계가 있으면 그 값)를 씁니다. 금액은 확인된 것만 넣습니다(추정 금지).</p></div>';
     return h;
   }
   function plLiveRecalc() {
@@ -3544,7 +3553,7 @@
   function plExportCsv() {
     var rows = dealsAll();
     function q(s) { s = String(s == null ? '' : s).replace(/"/g, '""'); return '"' + s + '"'; }
-    var lines = [['구분', '프로젝트(딜)', 'NAI 전체 수익(억)', '비율(%)', 'CM팀 수익(억)', '가능성', '근거·출처', '기준일'].map(q).join(',')];
+    var lines = [['구분', '프로젝트(딜)', '기본수수료(억)=NAI 전체 수익', '가져오는 비율(%)', '수익인식(억)=CM팀 수익', '가능성', '근거·출처', '기준일'].map(q).join(',')];
     rows.forEach(function (r) {
       var a = pnlNum(r.nai), ra = pnlNum(r.ratio), c = plCmVal(r);
       lines.push([r.grp, r.deal, a == null ? '' : a, ra == null ? '' : ra, c == null ? '' : c, r.poss, r.src, r.d].map(q).join(','));
@@ -3627,7 +3636,7 @@
   ];
   function deckBlockHTML() {
     var h = '<details class="block deckblk" id="deckblk"><summary>2027 파이프라인 — 덱 3·4·5쪽 (15건) · 덱 6쪽 추가 5건 · 덱 대조</summary>' +
-      '<p class="kv-note">원문: 2027년 사업계획 팀워크샵 덱(0-2027_사업계획_팀워크샵_20261222.pptx) — 덱 3·4·5·6·8·10쪽 셀 값 그대로입니다. 금액 단위는 억 원입니다.</p>';
+      '<p class="kv-note">원문: 2027년 사업계획 팀워크샵 덱(deliverables/2027_사업계획_팀워크샵_20261218.pptx — 12-22 사본은 10·12쪽 TFT 역할 분담·스플릿 초안만 추가) — 덱 3·4·5·6·8·10쪽 셀 값 그대로입니다. 금액 단위는 억 원입니다. <b>단 부산 와이즈파크만은 예외</b> — 2026-12-24 사용자 정정으로 위 「2027 수익·손익」 표는 기본수수료 3.2억 · 수익인식 1.6억을 쓰고, 이 덱 원문 블록에는 덱 5쪽 값(1.5억 · 0.75억)을 그대로 둡니다.</p>';
     /* 1) 파이프라인 15건 */
     h += '<div class="dsec"><h3>파이프라인 15건 — 덱 5쪽 <span class="sub2">진행 중 3 · 신규 수임 4 · 발굴 중 8 · 수수료 계약 7건</span></h3>' +
       '<div class="tablewrap"><table class="fin deckt"><thead><tr><th>구분</th><th>딜</th><th>협업·파트너</th><th class="num">기본수수료</th>' +
@@ -3649,7 +3658,8 @@
       '<td class="num">' + edHTML('dkptot:fee', '12.9억', 'ed-sm') + '</td><td class="num">' + edHTML('dkptot:rev', '11.55억', 'ed-sm') + '</td><td>—</td>' +
       '<td>' + edHTML('dkptot:note', '가능성 상2·중6·하7 · 마케팅 8.0억 · 신규 수임 4.9억', 'ed-note') + ' ' + edRowBadge('dkptot:') + '</td></tr></tbody></table></div>' +
       '<p class="kv-note">시사점(덱 5쪽) — “수수료가 걸린 7건에 인력을 집중하되, 발굴 8건 중 ‘중’ 5건은 1분기 안에 자문계약 전환을 시도한다.” ' +
-      '일본 골프장은 덱 5쪽에서 파트너가 비고 칸에 적혀 있어 협업·파트너 칸에도 그대로 옮겨 적었습니다.</p></div>';
+      '일본 골프장은 덱 5쪽에서 파트너가 비고 칸에 적혀 있어 협업·파트너 칸에도 그대로 옮겨 적었습니다. ' +
+      '부산 와이즈파크는 덱 원문 1.5억·0.75억이나, 2026-12-24 사용자 정정(요율: 670억 미만 0.5% · 670~700억 이하 0.6% · 700억 초과 0.7%, 최소 650억 가정 → 3.25억을 3.2억으로 반영)으로 사이트 수익표는 3.2억·1.6억입니다 — 사이트 합계 14.6억·12.4억(덱 합계 12.9억·11.55억 대비 +1.7억·+0.85억).</p></div>';
     /* 2) 발굴 중 8건 — 한 눈에 */
     var cand = DECK_PIPE[2].rows;
     h += '<div class="dsec"><h3>발굴 중 8건 — 덱 5쪽 <span class="sub2">기본수수료·수익인식 미정(—) · 가능성 중 5 · 하 3 · 기본수수료 —</span></h3>' +
@@ -3660,7 +3670,7 @@
       h += '<tr data-edrow="' + esc(pfx2) + '"><td class="nm"><b>' + edHTML(pfx2 + 'deal', r.deal, 'ed-nm') + '</b> ' + edRowBadge(pfx2) + '</td><td>' + edHTML(pfx2 + 'partner', r.partner || '—', 'ed-partner') + '</td>' +
         '<td class="poss poss-' + esc(pv2) + '">' + possSelect(pfx2 + 'poss', pv2, r.poss, '') + '</td><td class="tx st">' + edMulti(pfx2 + 'note', r.note, 'ed-note') + '</td></tr>';
     });
-    h += '</tbody></table></div><p class="kv-note">이 8건은 탭 12개 항목(p1~p12)에 딜 이름이 없습니다 — 덱 대조의 「덱에 있으나 탭에 없는 것」에 이 목록이 그대로 잡힙니다. 프로젝트 스테이터스의 Opportunity (발굴 중) 그룹에도 같은 8건이 들어가 있습니다.</p></div>';
+    h += '</tbody></table></div><p class="kv-note">이 8건은 탭 13개 항목(p1~p12 · 호텔 사전검토 분리)에 딜 이름이 없습니다 — 덱 대조의 「덱에 있으나 탭에 없는 것」에 이 목록이 그대로 잡힙니다. 프로젝트 스테이터스의 Opportunity (발굴 중) 그룹에도 같은 8건이 들어가 있습니다.</p></div>';
     /* 3) 덱 6쪽 추가 5건 */
     h += '<div class="dsec"><h3>추가 파이프라인 5건 — 덱 6쪽 <span class="sub2">기본수수료·수익인식 미정</span></h3>' +
       '<div class="tablewrap"><table class="fin deckt"><thead><tr><th>구분</th><th>딜</th><th>대상 자산 · 규모</th><th>진행 상태 · 비고</th></tr></thead><tbody>';
@@ -3672,10 +3682,10 @@
     h += '</tbody></table></div><p class="kv-note">시사점(덱 6쪽) — “추가 5건의 기본수수료·수익인식은 미정 — 자산·규모와 검토 단계를 기준으로 2027년 수임 전환을 관리한다.” ' +
       '덱 6쪽 각주 — 수치는 각 산출물 기준일 기준(양산·용산 2026.12.18, 베스타스 2026.12.16~17, 센터플레이스 2026.12.13, 라스트마일 2026.12.17).</p></div>';
     /* 4) 덱 대조 */
-    h += '<div class="dsec"><h3>덱 대조 — 탭 12개 항목(분기) vs 덱 8쪽 분기 실행과제 · 10쪽 TFT <span class="sub2">탭 항목 ' + lang(DECK_CMP.length) + '건(3Q·4Q·상시 포함, p3 섹터 분할 포함)</span></h3>' +
+    h += '<div class="dsec"><h3>덱 대조 — 탭 13개 항목(분기) vs 덱 8쪽 분기 실행과제 · 10쪽 TFT <span class="sub2">탭 항목 ' + lang(DECK_CMP.length) + '건(3Q·4Q·상시 포함, p3 섹터 분할 포함)</span></h3>' +
       '<ul class="deckcmp-sum">' +
       '<li><b>탭에 있으나 덱에 없는 것</b> — 1건: 1Q 물류 예상매물 사전검토(덱 8쪽 1Q에는 오피스 사전검토만 있음).</li>' +
-      '<li><b>덱에 있으나 탭에 없는 것</b> — 덱 8쪽 실행과제 3건(1Q 타겟 리스트 정리 · 3Q TFT 트랙레코드 점검 · 4Q 차년도 수임 목표·인력 배분)과 덱 10쪽 TFT 세부, 그리고 파이프라인 <b>발굴 중 8건</b>·<b>덱 6쪽 추가 5건</b> — 딜 이름은 탭 12개 항목에 하나도 없습니다.</li>' +
+      '<li><b>덱에 있으나 탭에 없는 것</b> — 덱 8쪽 실행과제 3건(1Q 타겟 리스트 정리 · 3Q TFT 트랙레코드 점검 · 4Q 차년도 수임 목표·인력 배분)과 덱 10쪽 TFT 세부, 그리고 파이프라인 <b>발굴 중 8건</b>·<b>덱 6쪽 추가 5건</b> — 딜 이름은 탭 13개 항목에 하나도 없습니다.</li>' +
       '<li><b>분기·문구가 다른 것</b> — 8건: 분기 1건(호텔 덱 2Q → 탭 1Q) · 문구 축약 7건(오피스·물류·DC·자문사·LP·AM·상시 2건 — 대상 물건명·협업 파트너는 협업 칸으로 분리).</li></ul>' +
       '<div class="tablewrap"><table class="fin deckt"><thead><tr><th>대조 결과</th><th>탭 항목 (분기 · 이름)</th><th>덱 (쪽 · 분기 · 과제)</th><th>비고</th></tr></thead><tbody>';
     var DKC_OPTS = ['일치', '문구 다름', '탭에만 있음', '분기 다름'];
@@ -3817,8 +3827,8 @@
     var live = ALLP.filter(function (p) { return !planDel(p.id); });
     var del = ALLP.filter(function (p) { return planDel(p.id); });
     var h = '<div class="phead"><div><h1>2027 사업계획 진행</h1>' +
-      '<p class="lead">덱 실행과제 12건이 기준입니다. 위 「2027 수익·손익」은 프로젝트별로 NAI 전체 수익 × 가져오는 비율 = CM팀 수익으로 자동 계산됩니다. 항목·목록·표의 글자를 눌러 그 자리에서 고치고(이 브라우저에 저장), 「기본값 복원」으로 덱 기준 초기값으로 되돌립니다.</p></div>' +
-      '<span class="sp"></span><div class="asof">기준 ' + esc((XM.asOf || '2026-12-15')) + '<br>덱 7·11쪽 · 진행 기록</div></div>';
+      '<p class="lead">덱 8쪽 실행과제를 기준으로 13개 항목(핵심 액션 플랜 6 · 보조 항목 7 — 호텔 예상매물 사전검토를 섹터 항목으로 분리)으로 정리했습니다. 위 「2027 수익·손익」은 프로젝트별로 기본수수료(NAI 전체 수익) × 가져오는 비율 = 수익인식(CM팀 수익)으로 자동 계산됩니다. 항목·목록·표의 글자를 눌러 그 자리에서 고치고(이 브라우저에 저장), 「기본값 복원」으로 덱 기준 초기값으로 되돌립니다.</p></div>' +
+      '<span class="sp"></span><div class="asof">기준 ' + esc((XM.asOf || '2026-12-15')) + '<br>덱 8·10·11쪽 · 진행 기록</div></div>';
     h += '<div class="sumline"><div><b>' + lang(live.length) + '</b>항목</div>' +
       '<div><b>' + lang(live.filter(function (p) { return planSt(p.id, p.status) === '진행 중'; }).length) + '</b>진행 중</div>' +
       '<div><b>' + lang(live.filter(function (p) { return planSt(p.id, p.status) === '보류'; }).length) + '</b>보류</div>' +
@@ -3843,10 +3853,10 @@
       var b = Number(String(planAmt(p.id, 'budget') || '').replace(/,/g, ''));
       if (isFinite(b) && b) sumBud += b;
     });
-    h += '<div class="sumline pl-sum" id="planRevSum"><div><b>' + lang(revN) + '건</b>수익 인식 입력</div>' +
-      '<div><b>' + nf.format(Math.round(sumRev * 100) / 100) + '억</b>수익 인식 합계</div>' +
+    h += '<div class="sumline pl-sum" id="planRevSum"><div><b>' + lang(revN) + '건</b>보조 항목 수익 인식 입력</div>' +
+      '<div><b>' + nf.format(Math.round(sumRev * 100) / 100) + '억</b>보조 항목 입력 합계(참고)</div>' +
       '<div class="ex"><b>' + nf.format(Math.round(sumBud)) + '억</b>예산 합계</div></div>' +
-      '<p class="kv-note">맨 아래 합계 줄은 보조 항목의 수익 인식 금액을 자동으로 합산합니다(핵심 액션 플랜 제외). 각 항목을 펼쳐 금액을 넣고 「금액 저장」을 누르면 바로 반영됩니다.</p></div>';
+      '<p class="kv-note">이 줄은 보조 항목(핵심 액션 플랜 제외)에 직접 입력한 수익 인식 금액만 합산한 참고값입니다 — 덱 5쪽 수익인식 합계(사이트 반영 12.4억 · 12-18 덱 원문 11.55억)는 맨 위 「2027 수익·손익」 표의 수익인식 합계를 봅니다. 각 항목을 펼쳐 금액을 넣고 「금액 저장」을 누르면 바로 반영됩니다.</p></div>';
 
     /* 덱과의 비교 — 접힌 블록(파이프라인 15건 · 발굴 중 8건 · 추가 5건 · 덱 대조) */
     h += deckBlockHTML();
