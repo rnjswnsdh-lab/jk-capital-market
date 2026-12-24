@@ -1692,7 +1692,7 @@
     var out = [];
     Object.keys(XCT).forEach(function (own) {
       if (!ownCard(own)) return;
-      (XCT[own] || []).forEach(function (c) { out.push({ o: own, c: c }); });
+      (XCT[own] || []).forEach(function (c) { if (ctShow(c)) out.push({ o: own, c: c }); });
     });
     return out;
   }
@@ -1737,12 +1737,14 @@
   }
   /* 목록에는 주소를 쓰지 않습니다. 담당자를 누르면 메일 쓰기 창에만 채워집니다. */
   var CTF = { team: 'ALL' };
+  /* 관리자 전용 담당자(via:'rm')는 관리자 모드에서만 씁니다. 팀원 화면에는 기존 담당자만 보입니다. */
+  function ctShow(c) { return !(c && c.via === 'rm') || isAdminMode(); }
   function isPrevCt(c, owner) { return !!(c.moved && c.cur && normOwn(c.cur) !== normOwn(owner)); }
   function ctRowHTML(c, ownerName, showOwner) {
     var team = c.team || teamOf(c);
     var has = !!(c.mail || c.hasMail);
     var meta = [c.t, c.dept].filter(Boolean).join(' · ') || '직급·부서 미기재';
-    var basis = [c.src, c.asof].filter(Boolean).join(' ');
+    var basis = c.via === 'rm' ? (isAdminMode() ? '리멤버 명함첩 ' + (c.asof || '') : '') : [c.src, c.asof].filter(Boolean).join(' ');
     var ce = !ctInternal() ? '<span class="sub">연락처 비공개</span>'
       : (has ? '<span class="badge b-run">메일 연결</span><span class="sub">눌러서 메일 쓰기</span>'
              : '<span class="badge b-priv">메일 미확보</span><span class="sub">눌러서 메일 앱 열기</span>');
@@ -1754,7 +1756,8 @@
       '<div class="cs">' + esc(basis) + '</div></div>';
   }
   function ctTablePart(list, ownerName) {
-    if (!list || !list.length) {
+    list = (list || []).filter(ctShow);
+    if (!list.length) {
       return '<p class="kv-note">담당자 미확보 — 확인되는 대로 채웁니다.</p>';
     }
     var live = list.filter(function (c) { return !isPrevCt(c, ownerName); });
@@ -1832,7 +1835,7 @@
     PROPS.forEach(function (p) { ownKeys(p.owner).forEach(function (k) { add(k, p); }); });
     Object.keys(XO).forEach(function (k) { if (ownCard(k)) add(k, null); });
     return Object.keys(m).map(function (k) {
-      var o = m[k], cts = XCT[k] || [];
+      var o = m[k], cts = (XCT[k] || []).filter(ctShow);
       o.cts = cts; o.ctn = cts.length;
       o.prevn = cts.filter(function (c) { return isPrevCt(c, k); }).length;
       o.mailn = cts.filter(function (c) { return (c.mail || c.hasMail) && !isPrevCt(c, k); }).length;
@@ -2016,6 +2019,7 @@
     Object.keys(XCT).forEach(function (own) {
       if (normOwn(own) !== k) return;
       (XCT[own] || []).forEach(function (r) {
+        if (!ctShow(r)) return;
         out.push({ n: r.n, t: r.t, d: r.dept, mail: '', p: '', team: r.team || teamOf({ dept: r.dept, t: r.t }),
           src: r.src || '', asof: r.asof || '' });
       });
@@ -2091,6 +2095,16 @@
       src: c.ct.src, asof: c.ct.asof, team: c.ct.team || teamOf({ t: c.ct.t }) });
     (c.cts || []).forEach(function (x) { cts.push({ n: x.n, t: x.t, dept: x.dept, typ: '', mail: x.mail || '', phone: x.phone || '',
       src: '', asof: '2026-11-26', team: x.team || teamOf(x) }); });
+    if (isAdminMode()) {
+      /* 관리자 모드 — 기업명에 연결된 담당자 중 관리자 전용(via:'rm')만 보탬 */
+      var xk = XCT[c.name] ? c.name : '';
+      if (!xk) { var xnn = normOwn(c.name); Object.keys(XCT).forEach(function (kk) { if (!xk && normOwn(kk) === xnn) xk = kk; }); }
+      (xk ? (XCT[xk] || []) : []).forEach(function (x) {
+        if (x.via !== 'rm') return;
+        if (cts.some(function (y) { return normN(y.n) === normN(x.n); })) return;
+        cts.push({ n: x.n, t: x.t, dept: x.dept, typ: '', mail: '', phone: '', src: '', asof: x.asof, team: x.team || teamOf(x), via: 'rm' });
+      });
+    }
     h += ctTablePart(cts, c.name);
     h += siCandHTML(c);
     h += '<p class="kv-note">컨택이 비어 있으면 <b>명부 후보</b>에서 고를 수 있습니다(자동 확정 아님). 출처·기준일을 보고 고르십시오.</p></div>';
