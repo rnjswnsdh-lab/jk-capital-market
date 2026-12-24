@@ -5012,6 +5012,32 @@
       '<div class="droom-body" id="droombody-' + esc(p.id) + '">' + drTabHTML(mod, cur) + '</div></div>';
   }
 
+  /* 🏭 등록 창고업체 현황 — 국가물류통합정보센터(NLIC) 물류창고업 등록현황 주소 매칭 (2026-12-25) */
+  function nlicTenantsHTML(p) {
+    var T = window.JKCM_NLIC || {};
+    var rec = T.items && T.items[p.id];
+    if (!rec || !rec.t || !rec.t.length) return '';
+    function mf(v) { var n = Number(v) || 0; return n > 0 ? n.toLocaleString('ko-KR', { maximumFractionDigits: 1 }) : ''; }
+    var self = false;
+    rec.t.forEach(function (t) { if (t.rel === '소유·자가운영') self = true; });
+    var h = '<div class="dsec"><h3>🏭 등록 창고업체 현황 <span class="sub2">국가물류통합정보센터 기준</span></h3>';
+    h += '<p class="kv-note">' + esc(T.meta.source) + ' 물류창고업 등록현황 · 기준일 ' + esc(T.meta.as_of) + ' · 주소 ' + esc(rec.basis) + ' · 등록 ' + rec.t.length + '건 · ' +
+      (self ? '소유·자가운영 / ' : '') + '입주·임차(등록 기준, 실제 계약과 차이 가능)</p>';
+    h += '<ul style="list-style:none;margin:0;padding:0">';
+    rec.t.forEach(function (t) {
+      var area = [];
+      if (+t.gen > 0) area.push('상온 ' + mf(t.gen) + '㎡');
+      if (+t.cold > 0) area.push('저온 ' + mf(t.cold) + '㎡');
+      if (+t.other > 0) area.push((/관세/.test(t.law) ? '보세 ' : '타법률 ') + mf(t.other) + '㎡');
+      if (+t.store > 0) area.push('보관장소 ' + mf(t.store) + '㎡');
+      h += '<li style="padding:5px 0;border-bottom:1px dashed #e2e8f0;font-size:12.5px;line-height:1.45">' +
+        '<b>' + esc(t.name) + '</b>' + (t.rel === '소유·자가운영' ? ' <em style="font-style:normal;font-size:10.5px;color:#0b7a50;border:1px solid #a7d7c5;border-radius:3px;padding:0 3px">소유·자가운영</em>' : '') +
+        '<div style="color:#475569;font-size:11.5px">' + esc((area.join(' · ') || '면적 미기재') + (t.law ? ' · ' + t.law : '') + (t.reg ? ' · 등록 ' + t.reg : '')) + '</div></li>';
+    });
+    h += '</ul></div>';
+    return h;
+  }
+
   function assetDetailHTML(p) {
     var a = assetX(p.id), c = capOf(p);
     var h = '<div class="dsum">' +
@@ -5074,6 +5100,9 @@
         ? p.src.map(function (s) { return s.url ? '<a class="lnk" href="' + esc(s.url) + '" target="_blank" rel="noopener">' + esc(s.label || s.url) + '</a>' : esc(s.label || s); }).join(' · ')
         : esc(p.src || '-')) + '</dd>' +
       '</dl></div>';
+
+    /* 🏭 등록 창고업체 현황 — 물류 물건 상세에만 표시 (2026-12-25) */
+    if (p.sec === '물류' && window.JKCM_NLIC) { try { h += nlicTenantsHTML(p); } catch (eNlic) { /* noop */ } }
 
     /* 판단 층 — 딜브릿지 cm2027 과 같은 값. 2026-12-24 지시로 '수임 추진·보류·미정' 3개만 둡니다. */
     h += '<div class="dsec"><h3>② 판단 <span class="sub2">회의에서 정하는 값 · 이 브라우저에 저장</span></h3>' +
