@@ -1029,6 +1029,10 @@
         '<input type="checkbox"' + (on ? ' checked' : '') + '><span>' + s[1] + '</span></label>';
     }).join('') + '</div>';
   }
+  /* 권역 배지 — cm-exit.js regionOf 재사용(데이터 표기 그대로, 없으면 기존 판정) */
+  function regBadge(p) {
+    try { return (window.JKCM_EXIT && window.JKCM_EXIT.regionBadge) ? window.JKCM_EXIT.regionBadge(p) : ''; } catch (e) { return ''; }
+  }
   function propListHTML(rows) {
     if (!rows.length) return '<div class="nodata">조건에 맞는 물건이 없습니다. 필터를 풀어 보십시오.</div>';
     return '<div class="lst">' + rows.map(function (p) {
@@ -1038,7 +1042,7 @@
       return '<div class="liwrap' + (open ? ' open' : '') + (exg && exg.tone ? ' exgraywrap exgraywrap-' + exg.tone : '') + '" id="w-asset-' + esc(p.id) + '">' +
         '<div class="li asset" data-kind="asset" data-id="' + esc(p.id) + '">' +
           '<div class="c-sec">' + secTag(p.sec) + '</div>' +
-          '<div class="c-nm"><b>' + esc(p.name) + '</b>' +
+          '<div class="c-nm"><b>' + esc(p.name) + '</b> ' + regBadge(p) +
             '<span class="sub">' + esc(p.where || p.region || '-') +
             (advNames(p) ? ' · 자문사 ' + esc(advNames(p)) : (p.gap ? ' · 자문사 미선정' : '')) + '</span></div>' +
           '<div class="c-own"><span class="k">운용사</span>' + ownLink(p.owner) + '</div>' +
@@ -1059,7 +1063,7 @@
     if (!Array.isArray(rows)) rows = [rows];
     return rows.map(function (p) {
       return '<div class="row" data-kind="asset" data-id="' + esc(p.id) + '"><div class="l1"><span class="t">' + esc(p.name) + '</span>' +
-        secTag(p.sec) + '</div>' +
+        secTag(p.sec) + regBadge(p) + '</div>' +
         '<div class="l2">' + esc(zoneValOf(p, p.sec)) + ' · ' + esc(p.owner) + ' · 만기 ' + esc(fmtMat(p.mat)) + '</div>' +
         '<div class="l3">' + (p.area ? num(p.area) + '평 · ' : '') + (p.value ? num(p.value) + '억 · ' : '') + esc(p.status || '') +
         ' ' + pinBtn(p.id) + ' ' + mapBtn(p) + '</div></div>';
@@ -1086,7 +1090,7 @@
         var open = isOpen('asset', p.id), nx = nearestNext('asset', p.id);
         return '<div class="liwrap' + (open ? ' open' : '') + '" id="w-pin-' + esc(p.id) + '">' +
           '<div class="li pin" data-kind="asset" data-id="' + esc(p.id) + '">' + secTag(p.sec) +
-          '<div class="c-nm"><b>' + esc(p.name) + '</b><span class="sub">' + esc(fmtMat(p.mat)) + (p.area ? ' · ' + num(p.area) + '평' : '') + '</span></div>' +
+          '<div class="c-nm"><b>' + esc(p.name) + '</b> ' + regBadge(p) + '<span class="sub">' + esc(fmtMat(p.mat)) + (p.area ? ' · ' + num(p.area) + '평' : '') + '</span></div>' +
           '<div class="c-own"><span class="k">운용사</span>' + ownLink(p.owner) + '</div>' +
           '<div class="c-next"><span class="k">다음 액션</span>' + (nx ? (nx.overdue ? '<span class="badge b-priv">기한 지남</span> ' : '') + esc(nx.nd) + ' ' + esc(shortName(nx.next, 40)) : '<span class="mut">미정</span>') + '</div>' +
           '<div class="c-pin">' + pinBtn(p.id) + '</div></div>' +
@@ -1528,6 +1532,8 @@
   function assetsView(sub) {
     var st = fState('props');
     if (sub) st.sec = sub;
+    /* 2026-12-24 — Project GD · 종전부동산 목록에서 「역산 매각가 검토」로 넘어오면 '전체' 탭으로 되돌립니다. */
+    if (!sub && window.JKCM_GDGOV && window.JKCM_GDGOV.takeJumpAll && window.JKCM_GDGOV.takeJumpAll()) st.sec = 'ALL';
     fixZone(st);   /* 용도를 바꾸면 그 용도에 없는 권역 선택은 전체로 되돌립니다 */
     var pop = PROPS;
     var list = pop.filter(function (p) { return propMatch(p, st); });
@@ -4320,7 +4326,10 @@
 
     /* 2줄 — 권역 · 용도 · 면적(평) */
     var zone = zoneValOf(p, p.sec);
-    h += row('권역·용도', [zone ? esc(zone) : '', p.sec ? esc(p.sec) : '', p.area ? num(p.area) + '평' : ''].filter(Boolean).join(' · '));
+    var reg = '';
+    try { reg = (window.JKCM_EXIT && window.JKCM_EXIT.regionOf) ? window.JKCM_EXIT.regionOf(p) : ''; } catch (e0) { reg = ''; }
+    h += row('권역·용도', [reg ? esc(reg) : (zone ? esc(zone) : ''), p.sec ? esc(p.sec) : '', p.area ? num(p.area) + '평' : ''].filter(Boolean).join(' · '));
+    if (!(p.lat && p.lng)) h += '<p class="kv-note">좌표 미확인 — 지도에는 핀을 표시하지 않았고, 아래 단추로 상세를 열 수 있습니다.</p>';
 
     /* 3줄 — 운용사 · 만기 */
     h += row('운용사·만기', [p.owner ? esc(ownLabel(p.owner)) : '', p.mat ? esc(fmtMat(p.mat)) : ''].filter(Boolean).join(' · '));
@@ -4422,6 +4431,11 @@
     /* 종전부동산 탭에서 [📍 지도에서 보기]로 들어오면 그 기관·하위 부동산에 바로 포커스합니다. */
     if (govPend) st.sel = '';
     var explicit = !!selId;
+    /* 2026-12-24 버그 수정 — '#/map/<물건 id>' 처럼 물건 id로 명시 진입하면 남아 있던 섹터·운용사·검색어
+       필터를 풀어, 그 물건이 항상 목록·핀·선택 카드에 나오게 합니다(필터 때문에 핀이 안 보이던 문제). */
+    if (explicit && PROPS.some(function (p) { return p.id === selId; })) {
+      st.sec = 'ALL'; st.own = ''; st.q = '';
+    }
     if (selId) st.sel = selId;
     if (ownArg !== undefined) st.own = ownArg || '';
     var base = PROPS.filter(function (p) {
@@ -4590,6 +4604,8 @@
     h += row('현황', esc(b.status));
     /* 카카오 로드뷰는 2D 지도(카카오 SDK)에서만 엽니다 — 3D(MapLibre)에서는 버튼을 두지 않습니다. */
     if (GNST.mode !== '3d' && b.lat && b.lng) h += '<div class="mc-act"><button class="btn sm map-rv-btn" type="button" data-gnroadview="' + esc(b.no) + '" title="이 블록의 카카오 로드뷰를 엽니다">📷 로드뷰</button></div>';
+    /* 2026-12-24 — 물건 분석(역산 매각가 표) Project GD 탭으로 바로 넘어가 그 블록을 펼칩니다. */
+    h += '<div class="mc-act"><button class="btn sm" type="button" data-gdgov-jump="gd|' + esc(b.no) + '" title="이 블록의 개발(신축) 역산 매각가 검토를 물건 분석 표로 엽니다">📈 개발 검토 — 역산 매각가</button></div>';
     return h + '</div>';
   }
 
@@ -4918,6 +4934,7 @@
           '<div class="gmv-detail"><div class="gmv-detail-act">' +
           (govHasCoord(r) ? '<button class="btn sm" type="button" data-gov-map="' + esc(r.id) + '">📍 지도에서 보기</button>'
             : '<span class="gmv-nocoord">좌표 미확인 — 지도에 표시하지 않습니다</span>') +
+          '<button class="btn sm" type="button" data-gdgov-jump="gov|' + esc(r.id) + '" title="이 종전부동산의 실물·개발 기준 역산 매각가 검토를 물건 분석 표로 엽니다">📈 실물·개발 검토 — 역산 매각가</button>' +
           '</div>' +
           govSubListHTML(r, { tab: true }) +
           '</div></div></td></tr>';

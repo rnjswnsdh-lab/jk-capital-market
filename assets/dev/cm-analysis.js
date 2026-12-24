@@ -1414,6 +1414,7 @@
     showTabFor: showTabFor,
     refresh: refresh,
     sector: sectorKey,
+    regionKey: regionKey,
     use: useOf,
     useLabel: function (k) { return USE_LABEL[k] || k; },
     showTab: null   /* app.js 가 물건 상세 탭 전환 함수를 꽂습니다 */

@@ -1,0 +1,541 @@
+/* =============================================================================
+   JK 캐피탈마켓 — Project GD 18블록 · 종전부동산 276건 역산 검토 (cm-gdgov.js · 2026-12-24)
+   -----------------------------------------------------------------------------
+   2026-12-24 지시(원문):
+     "물건 리스트를 다 분석을 지금 하고 있잖아. 수익률이나 이런 것들 기준으로 해가지고.
+      프로젝트 GD랑 종전부동산 같은 경우도 이렇게 좀 검토를 해달라는 거지."
+     "이거를 물건 분석 안에 넣어가지고, 지금 만기 대상 물건들 외에도. 프로젝트 GD를 눌렀을 때,
+      이렇게 해서 그 부지별로, 개발 과정이나. 지금 뭐 렌트로는 아직 못 받았으니까. 일단 개발
+      과정으로 해가지고, 어느 정도 가격을 뽑을 수 있을지를 돌려달라는 거고. 종전 부동산도 역시."
+     "그 부분에 대해서는 실물로 한번 검토는 당연히 하는데, 개발 과정으로 해서도 똑같이.
+      그러니까 지금 기존의 만기 물건 리스트처럼 그렇게 해서 풀어달라는 얘기야."
+
+   · 화면 위치: 물건 탭 '전체' 의 [📈 역산 매각가 · 매도인 IRR 우선순위] 블록의 섹터 탭에
+     'Project GD'(18) · '종전부동산'(276) 탭을 더합니다. 기존 166건 표·순위·체크박스·가정 수정은
+     건드리지 않고, 두 탭을 눌렀을 때만 이 모듈이 같은 형식(같은 컬럼)의 표를 그립니다.
+   · Project GD (18블록 · 대지 8,538.7평) — **개발(신축) 과정 기준**
+       입력(자료에 있는 값 그대로): 대지면적(평) · 용도지역 · 현황 · 주소(강남구 → GBD).
+       용도지역 → 법정 기준 용적률·건폐율(window.JKCM_ZONE_MASS · 개략 매스와 같은 표, 지구단위계획 미반영).
+       연면적 = 대지면적 × 기준 용적률. 임대면적 100%(사이트 관행과 동일).
+       시장 임대료·공실 = RSquare 2026 Q3 GBD × 규모(연면적 평 기준) · Exit Cap = 2026 3Q 권역 기준 Cap
+                       (GBD 4.1% 등 cm-score.js marketOf 와 같은 값)
+                       (cm-score.js marketOf 와 같은 데이터를 그대로 씀).
+       개발비: 공사비 = 연면적 × 830만원/평 — 범CM 「건축물 유형별 공사비」 2026.02 업무시설 일반형
+               상한 8,300천원/평(설계·감리 제외 · 간접비 포함) · 설계·감리 = 공사비 5%(가정).
+               취득 부대비용 6.4%(오피스 가정) · 매각 부대비용 0.5% · 공사기간 3년(인허가·설계 1년 +
+               공사 2년 가정) · LTV 60% · 금리 5.7% · 목표 밸류애드 IRR = 역산 매각가 표의 VA IRR(기본 12.0%).
+       역산 매각가(토지 지불 가능가) = 매각대금 ÷ 가중계수 − (공사비 + 설계·감리), 여기서 취득 부대비용
+               회수: 가중계수 = (1−LTV)(1+VA IRR)^3 + LTV(1+금리)^3 — 레버드 IRR 이 목표에 닿는 최대
+               총사업비를 구한 뒤 공사비를 빼고, 토지가의 취득 부대비용 6.4% 를 떼어 냅니다.
+               (연도별 균등 지출·안정화 즉시 매각을 가정한 보수적 단순식 — 가정이며 확정 매각가가 아님)
+       Core/Core+ 열 = 같은 연면적의 '개발 후 안정화 자산'을 기존 역산 엔진(JKCM_EXIT.evalOf · Core/Core+
+               IRR 7.0% · CoC 5.5% 보수 · 보유 5년 · LTV 60% · 금리 5.7%)으로 산출한 역산 매각가(참고).
+   · 종전부동산 (276건) — **실물 기준 + 개발 과정 기준 동시 검토**
+       입력: 공개 자료에 적힌 대지면적(site) · 연면적(floor) 문자열만 파싱해 씁니다(없으면 미확인).
+       실물(Core/Core+) = 연면적이 확인된 건만 기존 역산 엔진으로 산출(시장 임대료 가정 · 서울 주소만 —
+               서울 외 지역은 RSquare 서울 지표를 쓸 수 없어 '근거 없음'으로 둡니다).
+       개발(Value-Add) = 연면적이 확인된 서울 건만, 현황 연면적과 같은 규모로 재건축한다고 보고 같은
+               개발 잔여법(위와 동일 가정)으로 토지 지불 가능가를 산출합니다. 용도지역 필드가 데이터에
+               없어 법정 상한 용적률은 적용하지 않았습니다(→ 용도지역을 채우면 상한 기준으로 다시 산출).
+       매도인 매입원본·매도인 IRR = 두 데이터 모두 매입가·매입시점 필드가 없어 '원본 미확인'입니다.
+       매입·매각 금액이 원문 비고에 적힌 건(캠코 매입→매각 등)은 상태 칸 아래에 원문 그대로 병기합니다.
+   · 값이 없는 항목은 추정하지 않고 '미확인 / 산출 불가(사유)'로 그대로 둡니다.
+   ============================================================================= */
+(function () {
+  'use strict';
+
+  /* ── 가정 상수 (화면에 그대로 표시) ─────────────────────────────────── */
+  var A = {
+    constrPerPy: 830,        /* 만원/평 — 범CM 2026.02 업무시설 일반형 상한 8,300천원/평 */
+    constrSrc: '범CM 「건축물 유형별 공사비」 2026.02 · 업무시설 일반형 7,600~8,300천원/평 중 상한(설계·감리 제외 · 간접비 포함)',
+    designPct: 5,            /* 설계·감리 = 공사비 5% (가정) */
+    opexPct: 5,              /* 오피스 순 OPEX 5% (잠대 v2와 동일) */
+    acqPct: 6.4,             /* 취득 부대비용 6.4% (오피스 가정) */
+    exitCostPct: 0.5,        /* 매각 부대비용 0.5% */
+    devYears: 3,             /* 인허가·설계 1년 + 공사 2년 (가정) */
+    floorM: 4.0
+  };
+  var PY_M2 = 3.305785;
+  var GD_TAB = 'Project GD', GOV_TAB = '종전부동산';
+  var OPEN = {};             /* 펼친 상세 key ('gd|01', 'gov|gm-38') */
+  var PENDING_ALL = false;   /* 목록(지도·종전부동산 탭)에서 넘어올 때 '전체' 탭으로 되돌리는 표시 */
+  var CACHE = {}, CACHE_SIG = '';
+
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]; }); }
+  function num(v) { var n = Number(v); return isFinite(n) ? n : 0; }
+  function comma(n) { if (n == null || !isFinite(n)) return '—'; return Math.round(Number(n)).toLocaleString('ko-KR'); }
+  function c1(v) { return (v == null || !isFinite(v)) ? '—' : (Math.round(v * 10) / 10).toFixed(1); }
+  function c2(v) { return (v == null || !isFinite(v)) ? '—' : (Math.round(v * 100) / 100).toFixed(2); }
+  function px(n) { return comma(n) + '만원'; }
+
+  function exMod() { return window.JKCM_EXIT || null; }
+  function profNow() {
+    var E = exMod();
+    if (E && E.profile) { try { return E.profile(); } catch (e) { /* noop */ } }
+    return { coreIrr: 7.0, coreCoc: 5.5, vaIrr: 12.0 };
+  }
+  function adjNow() {
+    var E = exMod();
+    if (E && E.exitAdj) { try { return E.exitAdj(); } catch (e) { /* noop */ } }
+    return { coreIrr: 7.0, coreCoc: 5.5, vaIrr: 12.0, ltv: 60, rate: 5.7, hold: 5, capOffice: null, capLog: null, capHotel: null, capAdj: 0 };
+  }
+  function isAdm() { var E = exMod(); try { return !!(E && E.isAdmin && E.isAdmin()); } catch (e) { return false; } }
+  function sigNow() {
+    var p = profNow(), a = adjNow();
+    return [p.coreIrr, p.coreCoc, p.vaIrr, a.ltv, a.rate, a.hold, a.capOffice, a.capAdj].join('|');
+  }
+  function ensureCache() {
+    var s = sigNow();
+    if (s !== CACHE_SIG) { CACHE = {}; CACHE_SIG = s; }
+  }
+
+  /* ── 면적 문자열 파싱 (예: "12,277.88㎡ (약 3,714평)" → 평) ───────────── */
+  function parseArea(txt) {
+    var t = String(txt == null ? '' : txt).trim();
+    if (!t || /미확인/.test(t)) return null;
+    var m = t.match(/([\d,]+(?:\.\d+)?)\s*(?:㎡|m2|m²)/i);
+    if (m) {
+      var m2 = Number(m[1].replace(/,/g, ''));
+      if (m2 > 0) return { py: Math.round(m2 / PY_M2 * 10) / 10, m2: m2, raw: t, approx: /약|반올림|천/.test(t) };
+    }
+    var p = t.match(/([\d,]+(?:\.\d+)?)\s*평/);
+    if (p) { var py = Number(p[1].replace(/,/g, '')); if (py > 0) return { py: py, m2: Math.round(py * PY_M2 * 10) / 10, raw: t, approx: /약/.test(t) }; }
+    return null;
+  }
+
+  /* ── 기존 역산 엔진 호출 — 시장 임대료 가정·Core/Core+ 역산 ───────────── */
+  function pseudoOffice(id, name, areaPy, where) {
+    return { id: id, name: name, sec: '오피스', area: areaPy, where: where, region: '', owner: '', status: '', src: [] };
+  }
+  function officeMarket(areaPy, where) {
+    var S = window.JKCM_SCORE;
+    if (!S || !S.marketOf) return null;
+    try {
+      var p = pseudoOffice('gdgov-mk-' + Math.round(areaPy) + '-' + String(where || '').length, 'mk', areaPy, where);
+      var mk = S.marketOf(p);
+      if (!mk || mk.blocked) return null;
+      return mk;
+    } catch (e) { return null; }
+  }
+  function coreOfPseudo(pseudo) {
+    var E = exMod();
+    if (!E || !E.evalOf) return { price: null, reason: '계산 모듈을 불러오지 못했습니다' };
+    if (CACHE['core:' + pseudo.id]) return CACHE['core:' + pseudo.id];
+    var o;
+    try {
+      var r = E.evalOf(pseudo);
+      var c = (r && r.core) || {};
+      o = { price: (c.price != null ? c.price : null), reason: c.reason || '', which: c.which || '', irr: c.irr, coc: c.coc, mk: c.mk || null, exitCap: c.exitCap, hold: c.hold };
+    } catch (e) { o = { price: null, reason: '계산 오류' }; }
+    CACHE['core:' + pseudo.id] = o;
+    return o;
+  }
+
+  /* ── 개발(신축) 잔여법 — 토지 지불 가능가 (레버드 IRR = 목표 VA IRR) ───── */
+  function devResidual(gfaPy, where, label) {
+    if (!(gfaPy > 0)) return { ok: false, reason: '연면적 미확인' };
+    if (!/서울/.test(String(where || ''))) return { ok: false, reason: '서울 외 권역 — 시장 임대료·Exit Cap 근거 없음' };
+    var mk = officeMarket(gfaPy, where);
+    if (!mk) return { ok: false, reason: '시장 임대료·공실·Cap 근거 없음' };
+    var prof = profNow(), ex = adjNow();
+    var rent = num(mk.rentWon), vac = num(mk.vacPct);
+    var noi = gfaPy * rent * 12 / 1e8 * (1 - vac / 100) * (1 - A.opexPct / 100);
+    var capBase = (ex.capOffice != null) ? num(ex.capOffice) : num(mk.capPct);
+    var cap = Math.max(0.2, Math.round((capBase + num(ex.capAdj)) * 100) / 100);
+    var value = noi / (cap / 100);
+    var exitNet = value * (1 - A.exitCostPct / 100);
+    var constr = gfaPy * A.constrPerPy / 1e4;
+    var design = constr * A.designPct / 100;
+    var C = constr + design;
+    var ltv = Math.max(0, Math.min(95, num(ex.ltv)));
+    var rate = num(ex.rate) / 100, tgt = num(prof.vaIrr) / 100, T = A.devYears;
+    var w = (1 - ltv / 100) * Math.pow(1 + tgt, T) + (ltv / 100) * Math.pow(1 + rate, T);
+    var totalMax = exitNet / w;
+    var landL = totalMax - C;
+    var P = landL / (1 + A.acqPct / 100);
+    var o = {
+      ok: P > 0, price: P > 0 ? P : null, reason: '', value: value, noi: noi, exitNet: exitNet,
+      constr: constr, design: design, C: C, totalMax: totalMax, cap: cap, capBase: capBase,
+      rent: rent, vac: vac, regionLabel: mk.regionLabel || '', sizeClass: mk.sizeClass || '',
+      rentBasis: mk.rentBasis || '', capBasis: mk.capBasis || '', src: mk.src || '',
+      ltv: ltv, rate: num(ex.rate), tgt: num(prof.vaIrr), T: T, w: w, gfa: gfaPy, label: label || ''
+    };
+    if (!(P > 0)) o.reason = '산출 불가 — 총사업비 상한 ' + c1(totalMax) + '억 < 공사비·설계 ' + c1(C) + '억';
+    return o;
+  }
+
+  function sizeClassOf(a) {
+    a = num(a);
+    if (a >= 20000) return '초대형';
+    if (a >= 10000) return '대형';
+    if (a >= 5000) return '중대형';
+    if (a >= 3000) return '중형';
+    return '소형';
+  }
+  /* 권역 표시 — 기존 cm-exit.js regionOf 재사용(데이터 표기 그대로 · 없으면 기존 권역 판정) */
+  function regOf(p) {
+    try { return (window.JKCM_EXIT && window.JKCM_EXIT.regionOf) ? window.JKCM_EXIT.regionOf(p) : ''; } catch (e) { return ''; }
+  }
+  function regBadge(r) {
+    return r ? '<span class="exreg" title="권역">' + esc(r) + '</span>' : '';
+  }
+
+  /* ── Project GD 18블록 ─────────────────────────────────────────────── */
+  function gdRows() {
+    ensureCache();
+    var blocks = (window.JKCM_GN18 && window.JKCM_GN18.blocks) || [];
+    var out = blocks.map(function (b) {
+      var py = num(b.py);
+      var zm = window.JKCM_ZONE_MASS ? window.JKCM_ZONE_MASS(b.zone) : null;
+      var gfa = zm ? Math.round(py * zm.far / 100 * 10) / 10 : null;
+      var core = null, dev = null;
+      if (gfa) {
+        core = coreOfPseudo(pseudoOffice('gd18-' + b.no + '-core', b.name, gfa, b.address));
+        dev = devResidual(gfa, b.address, b.name);
+      } else {
+        dev = { ok: false, reason: '용도지역 미확인 — 법정 기준 용적률 산출 불가' };
+      }
+      var devPrice = dev.ok ? dev.price : null;
+      var perPy = (devPrice != null && py > 0) ? devPrice * 10000 / py : null;
+      return {
+        key: 'gd|' + b.no, kind: 'GD', b: b, py: py, zm: zm, gfa: gfa, core: core, dev: dev,
+        corePrice: (core && core.price != null) ? core.price : null,
+        appPrice: devPrice, appLabel: devPrice != null ? '개발(신축) 잔여법' : '',
+        perPy: perPy, sizeClass: gfa ? sizeClassOf(gfa) : '',
+        reg: regOf({ sec: '오피스', where: b.address, region: '', zone: '' })
+      };
+    });
+    out.sort(function (x, y) {
+      var a = x.perPy == null ? -1 : x.perPy, c = y.perPy == null ? -1 : y.perPy;
+      if (c !== a) return c - a;
+      return String(x.b.no).localeCompare(String(y.b.no));
+    });
+    return out;
+  }
+
+  /* ── 종전부동산 276건 ──────────────────────────────────────────────── */
+  function dealNoteOf(r) {
+    /* 원문 비고에 적힌 매입→매각 금액만 그대로 뽑습니다(지어내지 않음). */
+    var t = String(r.note || '') + ' ' + String(r.areaNote || '') + ' ' + String(r.gradeBasis || '');
+    var m = t.match(/매입\s*([\d,]+(?:\.\d+)?)\s*억원?\s*[→\-~]\s*매각\s*([\d,]+(?:\.\d+)?)\s*억원?/);
+    if (m) return '캠코 매입 ' + m[1] + '억 → 매각 ' + m[2] + '억(원문)';
+    return '';
+  }
+  function govRows() {
+    ensureCache();
+    var list = window.JKCM_GOVMOVE || [];
+    var out = list.map(function (r) {
+      var site = parseArea(r.site), floor = parseArea(r.floor);
+      var seoul = /서울/.test(String(r.address || ''));
+      var core, dev;
+      if (floor && floor.py > 0) {
+        if (seoul) {
+          core = coreOfPseudo(pseudoOffice('gov-' + r.id + '-core', r.org, floor.py, r.address));
+          dev = devResidual(floor.py, r.address, r.org);
+        } else {
+          core = { price: null, reason: '서울 외 권역 — 시장 임대료·Exit Cap 근거 없음' };
+          dev = { ok: false, reason: '서울 외 권역 — 시장 임대료·Exit Cap 근거 없음' };
+        }
+      } else {
+        core = { price: null, reason: '연면적 미확인 — 실물 역산 불가' };
+        dev = { ok: false, reason: site && site.py > 0 ? '연면적 미확인 — 개발 규모 산정 불가(용도지역 필드 없음)' : '대지·연면적 미확인' };
+      }
+      var corePrice = (core && core.price != null) ? core.price : null;
+      var devPrice = dev.ok ? dev.price : null;
+      var appPrice = null, appLabel = '';
+      if (corePrice != null && (devPrice == null || corePrice >= devPrice)) { appPrice = corePrice; appLabel = '실물 Core/Core+'; }
+      if (devPrice != null && (corePrice == null || devPrice > corePrice)) { appPrice = devPrice; appLabel = '개발(재건축) 잔여법'; }
+      return {
+        key: 'gov|' + r.id, kind: 'GOV', r: r, site: site, floor: floor, seoul: seoul,
+        core: core, dev: dev, corePrice: corePrice, devPrice: devPrice,
+        appPrice: appPrice, appLabel: appLabel, deal: dealNoteOf(r),
+        reg: regOf({ sec: '오피스', where: (r.address && r.address !== '미확인') ? r.address : '', region: (r.region || ''), zone: '' })
+      };
+    });
+    out.sort(function (x, y) {
+      var a = x.appPrice == null ? -1 : x.appPrice, c = y.appPrice == null ? -1 : y.appPrice;
+      if (c !== a) return c - a;
+      return String(x.r.id).localeCompare(String(y.r.id));
+    });
+    return out;
+  }
+
+  /* ── 셀 HTML ───────────────────────────────────────────────────────── */
+  function mut(txt) { return '<span class="exmut">' + esc(txt) + '</span>'; }
+  function sub(txt) { return '<span class="scoremut">' + esc(txt) + '</span>'; }
+
+  function gdRowHTML(x, rank) {
+    var b = x.b;
+    var coreCell2;
+    if (x.corePrice != null) {
+      coreCell2 = '<td class="num exprice"><b>' + comma(x.corePrice) + '억</b>' +
+        (x.gfa ? sub('평당 ' + px(Math.round(x.corePrice * 10000 / x.gfa))) : '') +
+        sub('개발 후 안정화 자산 · Core/Core+ 기준') + '</td>';
+    } else {
+      coreCell2 = '<td class="num">' + mut('—') + sub((x.core && x.core.reason) || '산출 불가') + '</td>';
+    }
+    var vaCell2;
+    if (x.dev.ok) {
+      vaCell2 = '<td class="num exprice"><b>' + comma(x.dev.price) + '억</b>' +
+        (x.perPy != null ? sub('대지 평당 ' + px(x.perPy)) : '') +
+        sub('개발(신축) 잔여법 · VA IRR ' + c1(x.dev.tgt) + '% · 연면적 ' + comma(x.gfa) + '평') + '</td>';
+    } else {
+      vaCell2 = '<td class="num">' + mut('—') + sub(x.dev.reason || '산출 불가') + '</td>';
+    }
+    var on = !!OPEN[x.key];
+    var h = '<tr class="exrow gdgov-row" data-gdgov-row="' + esc(x.key) + '">' +
+      '<td class="num exrank"><b>' + rank + '</b>' + sub(x.perPy != null ? '평당 지불가능가 순' : '산출 불가') + '</td>' +
+      '<td class="exname"><span class="scorename"><button type="button" class="lnk" data-gdgov-open="' + esc(x.key) + '" aria-expanded="' + (on ? 'true' : 'false') + '">' + esc(b.no + '. ' + b.name) + '</button> ' + regBadge(x.reg) + '</span>' +
+      sub('Project GD · ' + b.cluster + ' · ' + b.parcels + '필지') +
+      sub('대지 ' + comma(b.py) + '평 · ' + b.zone + (x.zm ? ' · 법정 용적률 ' + x.zm.far + '%' : '')) + '</td>' +
+      '<td class="num exprice">' + mut('원본 미확인') + sub('매도인 매입가·매입시점 공개 자료 없음') + '</td>' +
+      coreCell2 +
+      '<td class="num exshare">' + mut('미확인') + sub('셰어딜 가정 없음') + '</td>' +
+      vaCell2 +
+      '<td class="exstrategy">' + (x.appLabel ? '<b>' + esc(x.appLabel) + '</b>' + sub(comma(x.appPrice) + '억') : mut('—')) +
+      (x.gfa ? sub((x.zm ? '업무시설 신축 · 기준 용적률 ' + x.zm.far + '% · ' : '') + '연면적 ' + comma(x.gfa) + '평') : '') + '</td>' +
+      '<td class="num exirr">' + mut('원본 미확인') + sub('매입원본 없어 IRR 산출 불가') + '</td>' +
+      '<td class="exst">' + sub(b.status || '미기재') + '</td></tr>';
+    if (on) h += '<tr class="gdgov-drow"><td colspan="9">' + gdDetailHTML(x) + '</td></tr>';
+    return h;
+  }
+
+  function govRowHTML(x, rank) {
+    var r = x.r;
+    var coreCell2, vaCell2;
+    if (x.corePrice != null) {
+      coreCell2 = '<td class="num exprice"><b>' + comma(x.corePrice) + '억</b>' +
+        (x.floor ? sub('평당 ' + px(Math.round(x.corePrice * 10000 / x.floor.py))) : '') +
+        sub('실물 기준 · 연면적 ' + comma(x.floor.py) + '평 · 시장 임대료 가정') + '</td>';
+    } else {
+      coreCell2 = '<td class="num">' + mut('—') + sub((x.core && x.core.reason) || '산출 불가') + '</td>';
+    }
+    if (x.dev.ok) {
+      vaCell2 = '<td class="num exprice"><b>' + comma(x.dev.price) + '억</b>' +
+        (x.site && x.site.py > 0 ? sub('대지 평당 ' + px(Math.round(x.dev.price * 10000 / x.site.py))) : sub('대지면적 미확인 — 평당 산출 불가')) +
+        sub('개발(재건축) 잔여법 · 현황 연면적 ' + comma(x.floor.py) + '평 기준') + '</td>';
+    } else {
+      vaCell2 = '<td class="num">' + mut('—') + sub(x.dev.reason || '산출 불가') + '</td>';
+    }
+    var on = !!OPEN[x.key];
+    var addr = (r.address && r.address !== '미확인') ? r.address : '주소 미확인';
+    var h = '<tr class="exrow gdgov-row" data-gdgov-row="' + esc(x.key) + '">' +
+      '<td class="num exrank"><b>' + rank + '</b>' + sub(x.appPrice != null ? '적용 매각가 순' : '산출 불가') + '</td>' +
+      '<td class="exname"><span class="scorename"><button type="button" class="lnk" data-gdgov-open="' + esc(x.key) + '" aria-expanded="' + (on ? 'true' : 'false') + '">' + esc(r.org) + ' · ' + esc(r.building) + '</button> ' + regBadge(x.reg) + '</span>' +
+      sub('종전부동산 · ' + (r.category || '') + ' · ' + (r.region || '') + ' · ' + (r.grade || '')) +
+      sub(addr + (r.jibun && r.jibun !== '미확인' ? ' (' + r.jibun + ')' : '') + (x.floor ? ' · 연면적 ' + comma(x.floor.py) + '평' : ' · 연면적 미확인') + (x.site && x.site.py > 0 ? ' · 대지 ' + comma(x.site.py) + '평' : '')) + '</td>' +
+      '<td class="num exprice">' + mut('원본 미확인') + sub('매도인 매입가·매입시점 공개 자료 없음' + (x.deal ? ' · ' + x.deal : '')) + '</td>' +
+      coreCell2 +
+      '<td class="num exshare">' + mut('미확인') + sub('셰어딜 가정 없음') + '</td>' +
+      vaCell2 +
+      '<td class="exstrategy">' + (x.appLabel ? '<b>' + esc(x.appLabel) + '</b>' + sub(comma(x.appPrice) + '억') : mut('—')) + sub(x.seoul ? '서울' : '서울 외') + '</td>' +
+      '<td class="num exirr">' + mut('원본 미확인') + sub('매입원본 없어 IRR 산출 불가') + '</td>' +
+      '<td class="exst">' + sub((r.stage || '미기재') + (r.timing ? ' · ' + r.timing : '')) + (x.deal ? sub(x.deal) : '') + '</td></tr>';
+    if (on) h += '<tr class="gdgov-drow"><td colspan="9">' + govDetailHTML(x) + '</td></tr>';
+    return h;
+  }
+
+  /* ── 상세(펼침) ─────────────────────────────────────────────────────── */
+  function kv(k, v) { return '<tr><th>' + esc(k) + '</th><td>' + v + '</td></tr>'; }
+
+  function devStepsHTML(x, dev, gfaPy) {
+    if (!dev || !dev.ok) {
+      return '<p class="ananote">개발(신축·재건축) 산출 불가 — ' + esc((dev && dev.reason) || '입력 없음') + '</p>';
+    }
+    return '<div class="scorewrap"><table class="anat excft"><thead><tr><th>개발 잔여법 단계</th><th class="num">값</th><th>근거 · 가정</th></tr></thead><tbody>' +
+      '<tr><th>연면적</th><td class="num">' + comma(gfaPy) + '평</td><td>임대면적 100% 가정(사이트 관행 동일)</td></tr>' +
+      '<tr><th>시장 임대료</th><td class="num">' + comma(dev.rent) + '원/평·월</td><td>' + esc(dev.rentBasis) + '</td></tr>' +
+      '<tr><th>공실 · 순 OPEX</th><td class="num">' + c1(dev.vac) + '% · ' + A.opexPct + '%</td><td>RSquare 2026 Q3 ' + esc(dev.regionLabel) + ' ' + esc(dev.sizeClass) + ' 공실 · 순 OPEX 오피스 5%</td></tr>' +
+      '<tr><th>안정화 NOI</th><td class="num">' + c1(dev.noi) + '억</td><td>연면적 × 임대료 × 12 × (1−공실) × (1−OPEX)</td></tr>' +
+      '<tr><th>Exit Cap</th><td class="num">' + c2(dev.cap) + '%</td><td>' + esc(dev.capBasis || ('권역 기준 ' + c2(dev.capBase) + '%')) + (num(adjNow().capAdj) ? ' + 전체 보정 ' + c1(adjNow().capAdj) + '%p' : '') + '</td></tr>' +
+      '<tr><th>개발 후 가치</th><td class="num">' + c1(dev.value) + '억</td><td>NOI ÷ Exit Cap · 매각 부대비용 ' + A.exitCostPct + '% 반영 매각대금 ' + c1(dev.exitNet) + '억</td></tr>' +
+      '<tr><th>공사비</th><td class="num">' + c1(dev.constr) + '억</td><td>' + comma(A.constrPerPy) + '만원/평 × 연면적 — ' + esc(A.constrSrc) + '</td></tr>' +
+      '<tr><th>설계·감리</th><td class="num">' + c1(dev.design) + '억</td><td>공사비 × ' + A.designPct + '% (가정)</td></tr>' +
+      '<tr><th>총사업비 상한</th><td class="num">' + c1(dev.totalMax) + '억</td><td>매각대금 ÷ 가중계수 ' + c2(dev.w) + ' — (1−LTV ' + c1(dev.ltv) + '%)(1+VA IRR ' + c1(dev.tgt) + '%)^' + dev.T + ' + LTV(1+금리 ' + c1(dev.rate) + '%)^' + dev.T + '</td></tr>' +
+      '<tr><th><b>토지 지불 가능가(역산 매각가)</b></th><td class="num"><b>' + comma(dev.price) + '억</b></td><td>총사업비 상한 − 공사비·설계 − 취득 부대비용 ' + A.acqPct + '%(토지가 기준) · 공사기간 ' + dev.T + '년 가정</td></tr>' +
+      '</tbody></table></div>' +
+      '<p class="ananote">개발 잔여법은 입력(대지면적·용도지역·공사비 단가·시장 임대료·Exit Cap)에 따라 크게 달라지는 참고치입니다. 지구단위계획·일조·사선 등 실제 허용 용적률은 반영하지 않았습니다.</p>';
+  }
+
+  function gdDetailHTML(x) {
+    var b = x.b, dev = x.dev;
+    var h = '<div class="gdgov-det exvzbox"><b>🏗️ ' + esc(b.no + '. ' + b.name) + ' — 개발(신축) 검토</b> ' +
+      '<span class="exvz ' + (dev.ok ? 'exvz-ok' : 'exvz-yes') + '">' + (dev.ok ? '역산 산출' : '산출 불가') + '</span>';
+    h += '<table class="anat exvzt"><tbody>' +
+      kv('주소', esc(b.address) + ' ' + regBadge(x.reg)) +
+      kv('대지면적', comma(b.py) + '평 (' + esc(b.areaM2 || '') + ') · ' + esc(b.parcels) + '필지 · ' + esc(b.cluster)) +
+      kv('용도지역', esc(b.zone) + (x.zm ? ' → 법정 기준 용적률 ' + x.zm.far + '% · 건폐율 ' + x.zm.bcr + '% (개략 매스와 같은 표 · 지구단위계획 미반영)' : ' — 법정 용적률 미확인')) +
+      kv('산출 연면적', x.gfa ? comma(x.gfa) + '평 (대지 ' + comma(b.py) + '평 × 기준 용적률 ' + x.zm.far + '%)' : '—') +
+      kv('현황', esc(b.status || '미기재')) +
+      kv('Core/Core+ (개발 후 안정화 자산)', x.corePrice != null ? '<b>' + comma(x.corePrice) + '억</b> (' + px(Math.round(x.corePrice * 10000 / x.gfa)) + '/' + c1(profNow().coreIrr) + '% IRR · CoC ' + c1(profNow().coreCoc) + '% 보수 · 보유 ' + adjNow().hold + '년)' : esc((x.core && x.core.reason) || '산출 불가')) +
+      '</tbody></table>';
+    h += devStepsHTML(x, dev, x.gfa);
+    h += '<p class="kv-note">가정: ' + esc(A.constrSrc) + ' · 설계·감리 ' + A.designPct + '% · 취득 부대비 ' + A.acqPct + '% · 매각 부대비 ' + A.exitCostPct + '% · 공사기간 ' + A.devYears + '년 · LTV ' + c1(adjNow().ltv) + '% · 금리 ' + c1(adjNow().rate) + '% · 목표 밸류애드 IRR ' + c1(profNow().vaIrr) + '% (역산 매각가 표와 같은 값 · ✏️ 가정 수정이 관리자에게 적용되면 이 값도 함께 바뀝니다).</p>';
+    h += '</div>';
+    return h;
+  }
+
+  function govDetailHTML(x) {
+    var r = x.r;
+    var h = '<div class="gdgov-det exvzbox"><b>🏢 ' + esc(r.org) + ' · ' + esc(r.building) + ' — 실물·개발 검토</b> ' +
+      '<span class="exvz ' + (x.appPrice != null ? 'exvz-ok' : 'exvz-yes') + '">' + (x.appPrice != null ? '역산 산출' : '입력 없음') + '</span>';
+    h += '<table class="anat exvzt"><tbody>' +
+      kv('주소', esc(r.address || '미확인') + (r.jibun && r.jibun !== '미확인' ? ' (' + esc(r.jibun) + ')' : '') + ' ' + regBadge(x.reg)) +
+      kv('구분 · 단계', esc(r.category || '—') + ' · ' + esc(r.stage || '미확인') + (r.timing ? ' · ' + esc(r.timing) : '') + ' · 등급 ' + esc(r.grade || '미확인')) +
+      kv('대지면적', x.site ? comma(x.site.py) + '평 — 원문 "' + esc(x.site.raw) + '"' : '미확인') +
+      kv('연면적', x.floor ? comma(x.floor.py) + '평 — 원문 "' + esc(x.floor.raw) + '"' : '미확인') +
+      kv('소유 · 처분', esc(r.tenure || '미확인') + ' · ' + esc(r.dest || '미확인')) +
+      kv('실물 Core/Core+', x.corePrice != null ? '<b>' + comma(x.corePrice) + '억</b> (' + px(Math.round(x.corePrice * 10000 / x.floor.py)) + '/평 · 시장 임대료·공실 가정 · Core/Core+ IRR ' + c1(profNow().coreIrr) + '% · CoC ' + c1(profNow().coreCoc) + '% 보수 · 보유 ' + adjNow().hold + '년)' : esc((x.core && x.core.reason) || '산출 불가')) +
+      kv('개발(재건축) 역산', x.dev.ok ? '<b>' + comma(x.dev.price) + '억</b>' + (x.site && x.site.py > 0 ? ' (' + px(Math.round(x.dev.price * 10000 / x.site.py)) + '/대지평)' : '') + ' — 현황 연면적 ' + comma(x.floor.py) + '평 동일 규모 재건축 가정(용도지역 필드가 없어 법정 상한 용적률은 미적용)' : esc((x.dev && x.dev.reason) || '산출 불가')) +
+      (r.areaNote ? kv('면적 비고', esc(r.areaNote)) : '') +
+      (r.note ? kv('비고', esc(r.note)) : '') +
+      '</tbody></table>';
+    h += devStepsHTML(x, x.dev, x.floor ? x.floor.py : null);
+    var subs = r.sub_assets || [];
+    if (subs.length) {
+      h += '<div class="scorewrap"><table class="anat excft"><thead><tr><th>하위 보유·개발 부동산</th><th>면적</th><th>상태</th><th>금액·비고</th></tr></thead><tbody>' +
+        subs.map(function (s) {
+          return '<tr><th>' + esc(s.name || '') + (s.address ? '<br><span class="scoremut">' + esc(s.address) + '</span>' : '') + '</th><td>' + esc(s.area || '미확인') + '</td><td>' + esc(s.status || '') + '</td><td>' + esc([s.deal_type, s.amount, s.note].filter(Boolean).join(' · ')) + '</td></tr>';
+        }).join('') + '</tbody></table></div>';
+    }
+    if (r.sources && r.sources.length) {
+      h += '<p class="kv-note">출처: ' + r.sources.map(function (s) {
+        return s.url ? '<a class="lnk" href="' + esc(s.url) + '" target="_blank" rel="noopener">' + esc(s.name || s.url) + '</a>' + (s.date ? ' (' + esc(s.date) + ')' : '') : esc(s.name || '');
+      }).join(' · ') + '</p>';
+    }
+    h += '</div>';
+    return h;
+  }
+
+  /* ── 요약 타일 ──────────────────────────────────────────────────────── */
+  function tile(n, l) { return '<div class="exsumc"><b>' + n + '</b><span>' + l + '</span></div>'; }
+
+  /* ── 메인 블록 ──────────────────────────────────────────────────────── */
+  function blockHTML(sec) {
+    ensureCache();
+    var isGD = (sec === GD_TAB || sec === 'GD');
+    var rows = isGD ? gdRows() : govRows();
+    var adm = isAdm();
+    var prof = profNow(), adj = adjNow();
+    var tabs = (exMod() && exMod().sectorTabsHTML) ? exMod().sectorTabsHTML() : '';
+    var headTxt = isGD ? ('<b>Project GD</b> ' + rows.length + '블록') : ('<b>종전부동산</b> ' + rows.length + '건');
+    var h = '<div class="block scorerank exitrank gdgovrank" id="exitRankAll">' +
+      '<h2>📈 역산 매각가 · 매도인 IRR 우선순위 — ' + headTxt + ' <span>' +
+      (isGD ? ('개발(신축) 잔여법 · VA IRR ' + c1(prof.vaIrr) + '% · LTV ' + c1(adj.ltv) + '% · 금리 ' + c1(adj.rate) + '% · 평당 지불가능가 높은 순')
+            : ('실물 Core/Core+ + 개발(재건축) 잔여법 · VA IRR ' + c1(prof.vaIrr) + '% · 적용 매각가 높은 순 · 매입원본 미확인')) +
+      '</span></h2>' + tabs;
+
+    if (isGD) {
+      var nDev = 0, nCore = 0; rows.forEach(function (x) { if (x.dev.ok) nDev++; if (x.corePrice != null) nCore++; });
+      var totPy = 0; rows.forEach(function (x) { totPy += num(x.py); });
+      h += '<div class="exsum">' + tile(rows.length, '대상 블록') + tile(comma(totPy), '대지면적 합계(평)') +
+        tile(nDev, '개발(신축) 역산 산출') + tile(nCore, '개발 후 안정화 Core 산출') +
+        tile(rows.length, '매입원본 미확인(원본 없음)') + tile(rows.length - nDev, '산출 불가(사유 표시)') + '</div>';
+      h += '<div class="exctl"><span class="exlegend">Project GD 18블록(강남 대치동·삼성동 · 44필지 · 대지 8,538.7평)은 임대 중인 자산이 아니라 <b>개발(신축) 과정</b> 기준으로 토지 지불 가능가(역산 매각가)를 산출했습니다. 블록 이름을 누르면 산출 단계가 펼쳐집니다.</span></div>';
+      h += '<div class="scorewrap exitwrap"><table class="anat scoret exitt"><thead><tr>' +
+        '<th>순위<br><span class="exthsub">평당 지불가능가 순</span></th><th>물건</th><th class="num">매도인 매입원본<br>(부대비용 포함)</th>' +
+        '<th class="num">Core/Core+ 역산 매각가<br>(개발 후 안정화 자산 기준)</th>' +
+        '<th class="num">쉐어딜 기준 역산 매각가<br>(대출 승계 · 고정금리 · 만기)</th>' +
+        '<th class="num">Value-Add 역산 매각가<br>(개발(신축) 잔여법 · IRR ' + c1(prof.vaIrr) + '% 기준)</th>' +
+        '<th>적용 전략</th><th class="num">매도인 IRR<br>(매입원본 → 매각가)</th><th>상태 · 실거래</th></tr></thead><tbody>' +
+        rows.map(function (x, i) { return gdRowHTML(x, i + 1); }).join('') + '</tbody></table></div>';
+      h += '<p class="ananote"><b>읽는 법</b> — Project GD 는 <b>개발(신축) 잔여법</b> 기준입니다. 연면적 = 대지면적 × 용도지역 법정 기준 용적률(지구단위계획·일조·사선 미반영), 시장 임대료·공실 = RSquare 2026 Q3 GBD×규모, Exit Cap = 2026 3Q 권역 기준 Cap(GBD 4.1% · cm-score.js marketOf 와 같은 값), 공사비 = 업무시설 일반형 상한 ' + comma(A.constrPerPy) + '만원/평(범CM 2026.02) + 설계·감리 ' + A.designPct + '%, LTV ' + c1(adj.ltv) + '% · 금리 ' + c1(adj.rate) + '% · 공사기간 ' + A.devYears + '년 · 목표 VA IRR ' + c1(prof.vaIrr) + '%. ' +
+        '<b>역산 매각가(토지 지불 가능가)</b> = 매각대금 ÷ [(1−LTV)(1+VA IRR)^' + A.devYears + ' + LTV(1+금리)^' + A.devYears + '] − 공사비·설계 − 취득 부대비용 ' + A.acqPct + '%(토지가 기준). ' +
+        '매도인 매입원본·매입시점은 자료에 없어 <b>원본 미확인</b>(매도인 IRR 산출 불가)으로 두었습니다. ' +
+        '<b>Core/Core+ 열</b>은 같은 연면적의 완성 자산을 기존 역산 엔진(Core/Core+ IRR ' + c1(prof.coreIrr) + '%·CoC ' + c1(prof.coreCoc) + '% 보수 · 보유 ' + adj.hold + '년)으로 산출한 참고값입니다. ' +
+        '값은 가정에 기반한 내부 역산 참고치이며 실제 매각·분양가·공사비 견적으로 대체하십시오.</p>';
+    } else {
+      var nCore = 0, nDev = 0, nApp = 0, nNone = 0;
+      rows.forEach(function (x) { if (x.corePrice != null) nCore++; if (x.dev.ok) nDev++; if (x.appPrice != null) nApp++; if (!x.floor || !x.seoul) nNone++; });
+      h += '<div class="exsum">' + tile(rows.length, '대상 기관·청사') + tile(nCore, '실물(Core/Core+) 역산 산출') +
+        tile(nDev, '개발(재건축) 역산 산출') + tile(nApp, '적용 매각가 산출') +
+        tile(rows.length - nApp, '입력 없음·산출 불가') + tile(rows.length, '매입원본 미확인') + '</div>';
+      h += '<div class="exctl"><span class="exlegend">종전부동산 276건은 공개 자료에 면적이 적힌 건만 실물(Core/Core+)과 개발(재건축) 기준으로 산출했습니다. 연면적·대지면적이 없는 건은 추정하지 않고 사유를 그대로 둡니다. 기관명을 누르면 산출 단계와 하위 부동산·출처가 펼쳐집니다.</span></div>';
+      h += '<div class="scorewrap exitwrap"><table class="anat scoret exitt"><thead><tr>' +
+        '<th>순위<br><span class="exthsub">적용 매각가 순</span></th><th>물건</th><th class="num">매도인 매입원본<br>(부대비용 포함)</th>' +
+        '<th class="num">Core/Core+ 역산 매각가<br>(실물 기준 · 시장 임대료 가정)</th>' +
+        '<th class="num">쉐어딜 기준 역산 매각가<br>(대출 승계 · 고정금리 · 만기)</th>' +
+        '<th class="num">Value-Add 역산 매각가<br>(개발(재건축) 잔여법 · IRR ' + c1(prof.vaIrr) + '% 기준)</th>' +
+        '<th>적용 전략</th><th class="num">매도인 IRR<br>(매입원본 → 매각가)</th><th>상태 · 실거래</th></tr></thead><tbody>' +
+        rows.map(function (x, i) { return govRowHTML(x, i + 1); }).join('') + '</tbody></table></div>';
+      h += '<p class="ananote"><b>읽는 법</b> — 종전부동산은 <b>실물 기준</b>과 <b>개발(재건축) 기준</b>을 같은 표에서 함께 봅니다. ' +
+        '<b>실물(Core/Core+)</b> = 공개 자료에 적힌 연면적을 임대면적 100%로 보고, 주소 권역의 시장 임대료·공실(RSquare 2026 Q3)과 Exit Cap(26.3Q), LTV ' + c1(adj.ltv) + '% · 금리 ' + c1(adj.rate) + '% · 보유 ' + adj.hold + '년 · Core/Core+ IRR ' + c1(prof.coreIrr) + '%·CoC ' + c1(prof.coreCoc) + '% 보수로 기존 역산 엔진(JKCM_EXIT)이 계산합니다. ' +
+        '<b>개발(재건축)</b> = 현황 연면적과 같은 규모로 재건축한다고 보고 위 Project GD 와 같은 잔여법(공사비 ' + comma(A.constrPerPy) + '만원/평 · 설계·감리 ' + A.designPct + '% · 공사기간 ' + A.devYears + '년 · VA IRR ' + c1(prof.vaIrr) + '%)으로 토지 지불 가능가를 산출합니다 — 데이터에 용도지역 필드가 없어 법정 상한 용적률은 적용하지 못했습니다. ' +
+        '서울 외 지역은 RSquare 서울 지표만 있어 <b>근거 없음</b>으로 두었고, 연면적이 없는 건은 <b>입력 없음</b>입니다. 매도인 매입원본·매입시점은 자료에 없어 원본 미확인이며, 원문 비고에 매입→매각 금액이 적힌 건은 상태 칸에 병기했습니다.</p>';
+    }
+    h += '<p class="anawarn">추정·가정에 기반한 내부 역산 참고치입니다 — 확인되지 않은 값은 지어내지 않고 사유를 그대로 두었습니다. 실제 매각가·임대차·공사비 견적으로 대체하십시오.</p>';
+    h += '</div>';
+    return h;
+  }
+
+  /* ── 다시 그리기 ────────────────────────────────────────────────────── */
+  function rerenderBlock() {
+    if (window.JKCM_APP_RERENDER && !document.getElementById('exitRankAll')) { window.JKCM_APP_RERENDER(); return; }
+    var box = document.getElementById('exitRankAll');
+    if (!box) return;
+    var sec = (exMod() && exMod().sector) ? exMod().sector() : GD_TAB;
+    if (sec !== GD_TAB && sec !== GOV_TAB) return;
+    var tmp = document.createElement('div');
+    tmp.innerHTML = blockHTML(sec);
+    var nw = tmp.firstElementChild || tmp.firstChild;
+    if (nw && nw.outerHTML) box.outerHTML = nw.outerHTML;
+    var openEl = document.querySelector('.gdgov-drow');
+    if (openEl && openEl.scrollIntoView) { try { openEl.scrollIntoView({ block: 'nearest' }); } catch (e) { /* noop */ } }
+  }
+
+  function counts() {
+    var gd = (window.JKCM_GN18 && window.JKCM_GN18.blocks) || [];
+    var gv = window.JKCM_GOVMOVE || [];
+    return { gd: gd.length, gov: gv.length };
+  }
+
+  /* ── 이벤트 (문서 위임) ─────────────────────────────────────────────── */
+  if (typeof document !== 'undefined' && document.addEventListener) {
+    document.addEventListener('click', function (e) {
+      var t = e && e.target;
+      if (!t || !t.closest) return;
+      var op = t.closest('[data-gdgov-open]');
+      if (op) {
+        e.preventDefault();
+        var key = op.getAttribute('data-gdgov-open');
+        OPEN[key] = !OPEN[key];
+        rerenderBlock();
+        return;
+      }
+      var jp = t.closest('[data-gdgov-jump]');
+      if (jp) {
+        e.preventDefault();
+        var v = String(jp.getAttribute('data-gdgov-jump') || '').split('|');
+        var k = v[0] + '|' + v[1];
+        OPEN = {}; OPEN[k] = true;
+        var tab = (v[0] === 'gd') ? GD_TAB : GOV_TAB;
+        if (exMod() && exMod().sector) { try { exMod().sector(tab); } catch (e1) { /* noop */ } }
+        PENDING_ALL = true;
+        var hh = (location.hash || '').replace(/^#\/?/, '').split('?')[0];
+        if (hh === 'assets' || hh === '') {
+          if (window.JKCM_APP_RERENDER) { PENDING_ALL = true; window.JKCM_APP_RERENDER(); }
+          else rerenderBlock();
+        } else {
+          location.hash = '#/assets';
+        }
+        setTimeout(function () {
+          var el = document.querySelector('.gdgov-drow');
+          if (el && el.scrollIntoView) { try { el.scrollIntoView({ block: 'center' }); } catch (e2) { /* noop */ } }
+        }, 120);
+        return;
+      }
+    });
+  }
+
+  window.JKCM_GDGOV = {
+    VER: 'v1',
+    counts: counts,
+    blockHTML: blockHTML,
+    gdRows: gdRows,
+    govRows: govRows,
+    open: function (k) { OPEN[k] = true; },
+    close: function () { OPEN = {}; },
+    takeJumpAll: function () { var x = PENDING_ALL; PENDING_ALL = false; return x; },
+    _clear: function () { CACHE = {}; CACHE_SIG = ''; }
+  };
+})();

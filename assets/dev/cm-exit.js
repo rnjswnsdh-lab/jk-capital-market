@@ -1633,9 +1633,13 @@
   /* 2026-12-24 지시 — 역산 매각가 표에 섹터 탭(전체·오피스·물류·호텔·데이터센터·골프).
      탭을 누르면 그 섹터 물건만 남기고 순위를 그 섹터 안에서 1…N으로 다시 매깁니다.
      상태는 모듈 변수(EXIT_SEC)로 들고 있어 화면을 다시 그려도 유지됩니다(다른 필터와 함께 동작). */
-  var EXIT_SECS = ['전체', '오피스', '물류', '호텔', '데이터센터', '골프'];
+  /* 2026-12-24 지시 — 섹터 탭에 Project GD(18블록) · 종전부동산(276건) 탭을 더합니다.
+     두 탭은 이 파일의 산식을 그대로 쓰지 않고 assets/dev/cm-gdgov.js 가 같은 컬럼 형식으로 그립니다
+     (GD = 개발(신축) 잔여법 · 종전부동산 = 실물 Core/Core+ + 개발(재건축) 잔여법). */
+  var EXIT_SECS = ['전체', '오피스', '물류', '호텔', '데이터센터', '골프', 'Project GD', '종전부동산'];
   var EXIT_SEC = '전체';
   var EXIT_HIDEGRAY = false;
+  function isGdGovSec(s) { return s === 'Project GD' || s === '종전부동산'; }
   function exitSectorList(pool) {
     var all = pool || propsAll();
     var seen = {}, list = EXIT_SECS.slice();
@@ -1646,6 +1650,8 @@
   function exitSectorCounts(pool) {
     var all = pool || propsAll(), cnt = { '전체': all.length };
     all.forEach(function (p) { var s = String(p.sec || ''); if (s) cnt[s] = (cnt[s] || 0) + 1; });
+    var G = window.JKCM_GDGOV;
+    if (G && G.counts) { try { var c2 = G.counts(); cnt['Project GD'] = c2.gd; cnt['종전부동산'] = c2.gov; } catch (e) { /* noop */ } }
     return cnt;
   }
   function exitSectorTabsHTML(pool) {
@@ -1660,7 +1666,7 @@
     if (RANK) return RANK;
     RANK = {};
     var arr = allRows();
-    if (EXIT_SEC !== '전체') arr = arr.filter(function (r) { return String(r.p.sec) === EXIT_SEC; });
+    if (EXIT_SEC !== '전체' && !isGdGovSec(EXIT_SEC)) arr = arr.filter(function (r) { return String(r.p.sec) === EXIT_SEC; });
     arr.forEach(function (r, i) { RANK[r.id] = { rank: i + 1, total: arr.length }; });
     return RANK;
   }
@@ -1852,6 +1858,29 @@
       '<span class="scoremut">대출 ' + comma(s.loan) + '억 승계 · ' + n1(s.rate) + '% · ' + esc(s.mat) + ' 만기</span>' +
       '<span class="scoremut">' + esc(sd.rateNote || '') + ' · ' + s.hold + '년 · LTV ' + n1(s.ltvAt) + '%' + (s.which === 'coc' ? ' · CoC 기준' : ' · IRR 기준') + '</span></td>';
   }
+  /* 권역 표시 — 기존 데이터 표기(p.zone)를 그대로 쓰고, '기타'·빈값만 기존 판정(officeRegion · regionKey)을
+     다시 거칩니다. 새 판정 로직은 만들지 않습니다(2026-12-24 지시 — '중남권' 같은 없는 표기는 쓰지 않음). */
+  function regionOf(p) {
+    if (!p) return '';
+    var z = String(p.zone || '').trim();
+    if (z && z !== '기타') return z;
+    var S = SC();
+    if (p.sec === '오피스' && S && S.region && /서울/.test(String(p.where || ''))) {
+      try { var rr = S.region(p); if (rr && rr !== '서울 전체') return (rr === 'Others' ? '기타' : rr); } catch (e) { /* noop */ }
+    }
+    var A = window.JKCM_ANALYSIS;
+    if (A && A.regionKey) {
+      try { var k = A.regionKey(p); if (k && k !== '서울 전체') return k; } catch (e2) { /* noop */ }
+    }
+    var rg = String(p.region || '').trim();
+    if (rg && rg !== '서울 전체') return rg;
+    return '미확인';
+  }
+  function regionBadge(p) {
+    var r = regionOf(p);
+    if (!r) return '';
+    return '<span class="exreg" title="권역">' + esc(r) + '</span>';
+  }
   function tableHead(adm, prof) {
     return '<thead><tr>' +
       '<th>순위<br><span class="exthsub">수임 추진 · 보류</span></th><th>물건</th><th class="num">매도인 매입원본<br>(부대비용 포함)</th>' +
@@ -1898,7 +1927,7 @@
     var nm = '<button type="button" class="lnk" data-kind="asset" data-id="' + esc(p.id) + '">' + esc(p.name) + '</button>';
     return '<tr class="' + cls + '" data-exrow="' + esc(p.id) + '">' +
       '<td class="num exrank"><b>' + rank + '</b>' + (r.gray.tone ? '<span class="exmut">' + esc(r.gray.label) + '</span>' : '') + rankJudgeChips(p) + '</td>' +
-      '<td class="exname"><span class="scorename">' + nm + '</span><span class="scoremut">' + esc(p.sec + ' · ' + r.owner) + '</span>' +
+      '<td class="exname"><span class="scorename">' + nm + ' ' + regionBadge(p) + '</span><span class="scoremut">' + esc(p.sec + ' · ' + r.owner) + '</span>' +
       (areaTxtOf(p) ? '<span class="scoremut exarea">' + esc(areaTxtOf(p)) + '</span>' : '') + '</td>' +
       buyCell(r) + coreCell(r, adm) + shareCell(r, adm) + vaCell(r, adm) +
       '<td class="exstrategy">' + (r.appLabel ? '<b>' + esc(r.appLabel) + '</b><span class="scoremut">' + comma(r.appPrice) + '억</span>' + (perPyTxt(r.appPrice, p) ? '<span class="scoremut">' + perPyTxt(r.appPrice, p) + '</span>' : '') : '<span class="exmut">—</span>') + '</td>' +
@@ -1967,14 +1996,18 @@
   }
 
   function rankBlockHTML(list) {
+    /* Project GD · 종전부동산 탭 — cm-gdgov.js 가 같은 컬럼 형식의 표를 그립니다(기존 166건 표는 그대로). */
+    if (isGdGovSec(EXIT_SEC) && window.JKCM_GDGOV && window.JKCM_GDGOV.blockHTML) {
+      try { return window.JKCM_GDGOV.blockHTML(EXIT_SEC); } catch (eG) { /* 실패하면 아래 기존 표로 되돌아감 */ }
+    }
     var adm = isAdminMode();
     var pool = list || propsAll();
     var all = allRows(pool);
-    var arr = EXIT_SEC === '전체' ? all : all.filter(function (r) { return String(r.p.sec) === EXIT_SEC; });
+    var arr = (EXIT_SEC === '전체' || isGdGovSec(EXIT_SEC)) ? all : all.filter(function (r) { return String(r.p.sec) === EXIT_SEC; });
     var c = summaryOf(arr);
     var rows = arr.map(function (r, i) { return rowHTML(r, i + 1, adm); }).join('');
     var prof = profile();
-    var headTxt = EXIT_SEC === '전체' ? (arr.length + '건 전체') : ('<b>' + esc(EXIT_SEC) + '</b> ' + arr.length + '건 / 전체 ' + all.length + '건');
+    var headTxt = (EXIT_SEC === '전체' || isGdGovSec(EXIT_SEC)) ? (arr.length + '건 전체') : ('<b>' + esc(EXIT_SEC) + '</b> ' + arr.length + '건 / 전체 ' + all.length + '건');
     var h = '<div class="block scorerank exitrank' + (EXIT_HIDEGRAY ? ' exhidegray' : '') + '" id="exitRankAll">' +
       '<h2>📈 역산 매각가 · 매도인 IRR 우선순위 — ' + headTxt + ' <span>' + (adm ? ('Core/Core+ ' + n1(prof.coreIrr) + '%·CoC ' + n1(prof.coreCoc) + ' · Value-Add IRR ' + n1(prof.vaIrr) + '% · ') : '') + '매도인 매입원본(부대비용 포함) 대비 역산 매각가 IRR 높은 순</span></h2>' +
       exadjBarHTML(adm) +
@@ -2257,7 +2290,7 @@
     if (B && B.stakeWarn) { var sw0 = B.stakeWarn(p); if (sw0) wlines.push(sw0); }
     if (B && B.scopeWarn) { var scw0 = B.scopeWarn(p); if (scw0) wlines.push(scw0); }
     var h = '<div class="dsec exitcard' + (r.gray.tone ? ' exgraycard exgraycard-' + r.gray.tone : '') + '" id="exitcard-' + esc(p.id) + '">' +
-      '<h3>📈 역산 매각가 · 매도인 IRR <span class="sub2">' + (rank ? ('우선순위 ' + rank + '위 / ' + (rankTotal || propsAll().length) + '건' + (EXIT_SEC !== '전체' ? ' (' + esc(EXIT_SEC) + ')' : '')) : '') + (adm ? (' · Core/Core+ IRR ' + n1(prof.coreIrr) + '%·CoC ' + n1(prof.coreCoc) + ' · Value-Add IRR ' + n1(prof.vaIrr) + '%') : '') + '</span> ' + grayBadge(r.gray) + ' ' + vzBadgeHTML(vzOf(p.id), false) + '</h3>';
+      '<h3>📈 역산 매각가 · 매도인 IRR <span class="sub2">' + (rank ? ('우선순위 ' + rank + '위 / ' + (rankTotal || propsAll().length) + '건' + ((EXIT_SEC !== '전체' && !isGdGovSec(EXIT_SEC)) ? ' (' + esc(EXIT_SEC) + ')' : '')) : '') + (adm ? (' · Core/Core+ IRR ' + n1(prof.coreIrr) + '%·CoC ' + n1(prof.coreCoc) + ' · Value-Add IRR ' + n1(prof.vaIrr) + '%') : '') + '</span> ' + grayBadge(r.gray) + ' ' + vzBadgeHTML(vzOf(p.id), false) + '</h3>';
     h += exitKpisHTML(r, prof, adm);
     if (r.gray.tone === 'done') {
       var soD = saleOf(p);
@@ -2455,6 +2488,9 @@
     hotelAdjReset: hadjReset,
     hotelStepsHTML: function (p) { var r = evalOf(typeof p === 'string' ? propById(p) : p); return (r && r.va.hotel && r.va.hotel.calc) ? hotelStepsHTML(typeof p === 'string' ? propById(p) : p, r.va.hotel) : ''; },
     sector: function (s) { if (s === undefined) return EXIT_SEC; if (exitSectorList().indexOf(s) >= 0) { EXIT_SEC = s; RANK = null; } return EXIT_SEC; },
+    sectorTabsHTML: function () { return exitSectorTabsHTML(propsAll()); },
+    regionOf: regionOf,
+    regionBadge: regionBadge,
     _clear: function () { MEMO = {}; RANK = null; HADJ_CACHE = {}; }
   };
 })();

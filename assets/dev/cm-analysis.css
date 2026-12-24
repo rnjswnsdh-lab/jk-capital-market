@@ -402,3 +402,8 @@ table.exitt td.exrank .jchk input{width:13px;height:13px}
 .exsales b{color:#1d5e3a!important}
 .exsaleline{margin:2px 0 6px}
 @media(max-width:700px){.exadjpanel .exhgrid2{grid-template-columns:repeat(2,minmax(0,1fr))}}
+/* 2026-12-24 — 권역 배지(역산 매각가 표 · 물건 목록 · 상세) · Project GD·종전부동산 상세 행 */
+.exreg{display:inline-block;font-size:10px;font-weight:700;letter-spacing:.02em;line-height:1.35;padding:1px 5px;border:1px solid #c9d3df;border-radius:3px;color:#28435e;background:#f1f5f9;white-space:nowrap;vertical-align:1px;margin-left:3px}
+.gdgov-drow>td{padding:0 8px 10px;background:#fbfcfd}
+.gdgov-det{margin-top:4px}
+.gdgov-rank .exname .lnk{text-align:left}
