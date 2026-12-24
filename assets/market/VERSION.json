@@ -14,25 +14,25 @@
       "market_report_2026q3.js"
     ]
   },
-  "generatedAt": "2026-12-24 07:44:18 +0900",
+  "generatedAt": "2026-12-24 18:14:00 +0900",
   "data": {
     "sectors": 6,
-    "series": 12,
-    "comps": 284,
-    "asOf": "2026-12-22"
+    "series": 15,
+    "comps": 297,
+    "asOf": "2026-12-24"
   },
   "files": {
     "market-analytics.js": {
-      "sha256": "83f4eea5bac4ecd3351f030170c98385e7ce4cdfd24e145f91b54cc3ca28b1dc",
-      "bytes": 21050
+      "sha256": "f9600ae83e41e18acef0f1a99ccaf06fcd9128580bc04c342a08f4a58e214c36",
+      "bytes": 21243
     },
     "market-analytics.css": {
       "sha256": "489e9d106e07ad4db68832325d291db1e3ef185d74dd9becc17c58efd161ef02",
       "bytes": 8833
     },
     "market_dash_2026q3.js": {
-      "sha256": "7dc67a56db5462a0e4f7682c2a0a935d4f0a76a8ab5762cd5741c129d8c6db93",
-      "bytes": 139864
+      "sha256": "4a787c7881e1ebda4fe5d57cdd937db1c14473dfdaaa68c2df15cee870191aef",
+      "bytes": 156388
     },
     "market_report_2026q3.js": {
       "sha256": "0e391322984cacc50ad4c95b20b2db8bd8ca4527f1cb43706431edd5c53e126f",
