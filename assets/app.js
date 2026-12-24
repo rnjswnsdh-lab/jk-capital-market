@@ -1517,7 +1517,7 @@
     else { document.title = '종전부동산 · 물건 · JK 캐피탈마켓'; govView(); }
     view.className = 'wrap mapwide';
     var tb = document.createElement('div');
-    tb.innerHTML = assetsSubTabBar(which);
+    tb.innerHTML = assetsSubTabBar(which === 'gn18' ? 'Project GD' : '종전부동산');
     if (view.firstChild) view.insertBefore(tb.firstChild, view.firstChild); else view.appendChild(tb.firstChild);
     window.scrollTo(0, 0);
     setTimeout(mountOpenAna, 30);
