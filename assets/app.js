@@ -2312,11 +2312,13 @@
       push({ id: 'p3-' + i, q: '1Q', task: sec + ' 예상매물 사전검토', owner: '권준오 상무',
         status: '미착수', next: '', block: '', main: true, due: '2027-01 말', pred: '① 이후',
         src: '덱 7쪽 1Q · 덱 11쪽', seed: sec === '오피스', precheck: sec,
+        partner: sec === '호텔' ? '딜로이트 강동남 상무' : '',
         memo: sec === '호텔' ? '보조 항목의 「호텔 예상매물 사전검토」를 이 항목으로 통합했습니다(2026-12-22). 호텔 전환이 가능한 물건만 물건 상세의 「호텔 전환」으로 지정합니다.' : (sec === '오피스' ? PLAN_MEMO.p3 : '물류 섹터 물건은 아래 「물건분석 사전검토 후보」에 자동으로 올라갑니다(2026-12-24).') });
     });
     /* ⑤ 물류 화주 TFT — ②~④ 뒤 · NBL 진행 상황 연결 */
     push({ id: 'p4', q: '1Q', task: '물류 화주 TFT 출범 · 파일럿 딜 3~5건', owner: '권준오 상무(TFT 총괄)',
       status: '진행 중', next: '', block: '', main: true, due: '2027-02 말', pred: '②~④ 이후', nbl: true,
+      partner: '최병록 이사 · 박태현(캘빈) 이사 · 서호섭 이사 (TFT)',
       src: '덱 9·10쪽 · NBL 배포 2026-12-11 · NBL 2026-12-20 갱신', memo: 'NBL(NAI 비스킷 로지스틱스) 진행 상황을 아래에 연결해 표시합니다.' });
     /* 보조 항목 — 덱의 나머지 (호텔 사전검토 p6 는 핵심 항목 p3-2 로 통합해 뺐습니다) */
     PLAN.forEach(function (p) {
@@ -2326,7 +2328,8 @@
       task = task.replace(/\s*\(신한L타워·오투타워\)\s*/, '').replace(/\s*—\s*페블스톤 인천 원창동·켄달스퀘어 2~3건\s*/, ' ').replace(/\s*\(KPMG 협업\)\s*/, '').replace(/\s*—\s*딜로이트 강동남 상무 협업체계\s*/, '');
       var o = { id: p.id, q: p.q, task: task, owner: p.owner, status: p.status, next: p.next,
         block: p.block, src: p.src, last: p.last, memo: PLAN_MEMO[p.id] || '', due: p.q === '1Q' ? '2027-03 말' : (p.q === '상시' ? '상시' : '2027-12 말'), pred: '', main: false };
-      if (p.id === 'p7') { o.precheck = 'DC'; o.memo = '물건 상세의 [사전검토 후보]에서 「데이터센터 전환」으로 지정한 물건이 여기로 올라옵니다.'; }
+      if (p.id === 'p5') { o.partner = 'KPMG'; }
+      if (p.id === 'p7') { o.precheck = 'DC'; o.partner = 'KPMG 윤승구 상무'; o.memo = '물건 상세의 [사전검토 후보]에서 「데이터센터 전환」으로 지정한 물건이 여기로 올라옵니다.'; }
       if (p.id === 'p8') { o.advisors = true; o.rev = true; o.memo = '자문사 협업 기록(기 만남·예정)과 LP 예상매물 선점 계획을 이 자리에 씁니다. LP 는 아직 만난 곳이 없어 계획으로만 입력합니다.'; }
       if (p.id === 'p9') { o.rev = true; o.closing = true; }
       if (p.id === 'p11') { o.exec = true; o.memo = '예산이 아니라 실행 기록 칸입니다 — 앞 항목들과 연결해 일정을 잡고 무엇을 어떻게 실행했는지 적습니다. 같은 직급·연배 고객·자문사 정기 만남은 주니어 팀원 실행 영역으로 AI 활용도 제고와 연계합니다.'; }
@@ -2389,6 +2392,20 @@
   function planSt(id, dflt) { ST.planSt = ST.planSt || {}; return ST.planSt[id] || dflt || '진행 중'; }
   function planDel(id) { ST.planDel = ST.planDel || {}; return !!ST.planDel[id]; }
   function planAmt(id, k) { ST.planAmt = ST.planAmt || {}; return (ST.planAmt[id] || {})[k] || ''; }
+  /* 협업 — 누구와 협업하는지. 덱이 이름을 밝힌 항목만 초기값(p.partner)을 두고, 사용자가 저장한 값(ST.planPartner[id])이 있으면 그것을 씁니다.
+     빈 문자열로 저장하면 '사용자가 지움'이라 초기값으로 되돌리지 않고 '미기재'로 보입니다. */
+  function planPartner(id, dflt) {
+    var s = ST.planPartner || {};
+    if (Object.prototype.hasOwnProperty.call(s, id)) return String(s[id] == null ? '' : s[id]);
+    return dflt || '';
+  }
+  function partnerBlockHTML(p) {
+    var cur = planPartner(p.id, p.partner);
+    return '<div class="dsec pl-partner"><h3>협업 <span class="sub2">누구와 협업하는지 — 비우면 미기재</span></h3>' +
+      '<div class="actform"><label class="fld wide"><span>협업 파트너</span><input type="text" class="pl-pt" value="' + esc(cur) + '" placeholder="예: KPMG"></label>' +
+      '<button class="btn sm" type="button" data-ppartner="' + esc(p.id) + '">협업 저장</button></div>' +
+      (p.partner ? '<p class="kv-note">덱이 이름을 밝힌 초기값입니다 — 고치거나 비우면 이 브라우저에 저장됩니다.</p>' : '') + '</div>';
+  }
   function planHist(push) {
     ST.planHist = ST.planHist || [];
     if (push) { ST.planHist.push(push); save(); }
@@ -2407,7 +2424,8 @@
     return '<div class="liwrap' + (open ? ' open' : '') + '" id="w-plan-' + esc(p.id) + '">' +
       '<div class="li plan" data-kind="plan" data-id="' + esc(p.id) + '">' +
       '<div class="c-nm"><b>' + esc(p.task) + ' <span class="pst">(' + esc(st) + ')</span></b>' +
-      '<span class="sub">기한 ' + esc(p.due || '2027-01 말') + (p.pred ? ' · 선행 ' + esc(p.pred) : '') + ' · 담당 ' + esc(own || '담당 미기재') + '</span></div>' +
+      '<span class="sub">기한 ' + esc(p.due || '2027-01 말') + (p.pred ? ' · 선행 ' + esc(p.pred) : '') + ' · 담당 ' + esc(own || '담당 미기재') +
+      (planPartner(p.id, p.partner) ? ' · 협업 ' + esc(planPartner(p.id, p.partner)) : '') + '</span></div>' +
       '<div class="c-num">' + numHTML + '</div>' +
       '<div class="c-next"><span class="k">다음</span>' + esc(shortName(p.next || '미기재', 46)) + '</div>' +
       '<div class="c-pin"><span class="chev">' + (open ? '닫기' : '상세') + '</span></div></div>' +
@@ -2558,6 +2576,7 @@
       (p.pred ? '<dt>선행 항목</dt><dd>' + esc(p.pred) + '</dd>' : '') +
       (p.memo ? '<dt>비고</dt><dd>' + esc(p.memo) + '</dd>' : '') +
       '<dt>출처</dt><dd class="srcq">' + esc(p.src || '미기재') + '</dd></dl></div>';
+    h += partnerBlockHTML(p);
     if (p.main) {
       h += '<div class="dsec"><h3>수익 인식 금액 <span class="sub2">핵심 액션 플랜에는 넣지 않습니다</span></h3>' +
         '<p class="kv-note">핵심 액션 플랜은 활동 기록(누구를 어디서 만났는지·어떤 협의를 했는지)만 적습니다. 수익 인식 금액은 아래 보조 항목에서 적고 맨 아래 합계 줄로 합산합니다.</p></div>';
@@ -2875,6 +2894,49 @@
     if (!rows.length) h += '<tr><td colspan="10" class="empty">조건에 맞는 프로젝트가 없습니다.</td></tr>';
     return h + '</tbody></table></div>';
   }
+  /* ── Opportunity (발굴 중) — 2027 사업계획 덱에서 온 별도 그룹 (2026-12-24 지시) ──
+     · 덱 5쪽 「발굴 중」 8건: kind '발굴 중' — 덱 원문 그대로(딜명·파트너·가능성·진행 상태·비고)
+     · 덱 6쪽 「추가 파이프라인」 5건: kind '신규 후보' — 기본수수료·수익인식 미정, 가능성·수수료는 덱에 없어 '—'
+     · On-going Deal 상태값(제안서 작성 중~)은 부여하지 않고 발굴 단계로만 둡니다. 기본수수료는 '미정'.
+     · 원본 스냅샷 assets/cm-projects.js 는 손대지 않습니다. */
+  var PJ_OPP = [
+    { kind: '발굴 중', name: '명동 호텔 개발 투자유치', partner: '', poss: '중', note: '인허가·국공유지 매입 이슈 처리 후 진행', spec: '', fee: '미정' },
+    { kind: '발굴 중', name: '천안 물류센터 개발부지 매각', partner: '', poss: '하', note: '선마케팅 후 자문계약', spec: '', fee: '미정' },
+    { kind: '발굴 중', name: '일본 골프장 매각·매입자문', partner: 'st골프 심재훈 대표 · 소노인터내셔널아시아', poss: '중', note: 'st골프 심재훈 대표 · 소노인터내셔널아시아', spec: '', fee: '미정' },
+    { kind: '발굴 중', name: '양평동 오피스 매입·매각자문', partner: '/w 홍석현 이사', poss: '중', note: '발굴 단계', spec: '', fee: '미정' },
+    { kind: '발굴 중', name: '이천 설성 물류센터 매각자문', partner: '', poss: '하', note: "'27 자문사 선정 예정 · 사전 마케팅 후 참여 결정", spec: '', fee: '미정' },
+    { kind: '발굴 중', name: '포항MBC 매각자문', partner: '', poss: '하', note: '현금 매각 단일안 정리 완료', spec: '', fee: '미정' },
+    { kind: '발굴 중', name: '광희동 부지 HBU컨설팅·매각자문', partner: '/w 딜로이트 강동남 상무', poss: '중', note: 'RFP 작성 지원 중 · 1월 중 예상', spec: '', fee: '미정' },
+    { kind: '발굴 중', name: '삼성·대치 부동산 매각자문', partner: '/w 바른법무법인', poss: '중', note: '매각자문', spec: '', fee: '미정' },
+    { kind: '신규 후보', name: '양산공장(DC) 매각자문 (삼양패키징)', partner: '', poss: '—', note: '매수인 롱리스트 44곳 · 한전 사전문의 · 익명 티저 (12/18)', spec: '경남 양산 북정동 872-1 외 2필지 · 대지 6,779평 · 연면적 3,285평 · 매도 희망 169억 원 · 154kV 20~30MW DC 전환 검토', fee: '미정' },
+    { kind: '신규 후보', name: '용산 오피스 선매각(임차)자문 (블리츠자산운용)', partner: '', poss: '—', note: '특계7·8 투자 IM 작성 완료 (12/18)', spec: '용산 전자상가 특별계획구역 7 · 연면적 8,873평 · 업무 7,776평 선임차 · 특별계획구역 8 · 연면적 47,006평 · 2031.05 준공 목표', fee: '미정' },
+    { kind: '신규 후보', name: '물류센터(부지) 인수자문 (V사) (베스타스자산운용)', partner: '', poss: '—', note: '12/16 미팅 · 신축 수지·역산 매입가 분석 (12/17)', spec: '용인·오산·화성·수원 3만 평급 물류센터 · 후보 5건 · 개발·매입 후 리모델링 인수 검토', fee: '미정' },
+    { kind: '신규 후보', name: '센터플레이스 매각자문 (HL리츠운용)', partner: '', poss: '—', note: 'NAI·젠스타메이트 컨소시엄 예정', spec: '서울 중구 다동 155 · 연면적 42,541.7㎡(12,869평) · 운용면적 32,718㎡(9,897평) · 매입가 2,513억 원 · 리츠 만기 2027.3Q', fee: '미정' },
+    { kind: '신규 후보', name: '라스트마일 물류센터 부지 거래자문 (쿠팡 CLS · KB자산운용)', partner: '', poss: '—', note: '시흥 정왕동 1256(A안 7,000평) 1순위 · 12/17 KB운용 미팅', spec: '수도권 4개 권역(안양·시흥·광명·의정부) · 5,000~10,000평급 · 검토 부지 8곳 (라스트마일 5건 · 내부 DB 2건 · 보거스 부천공장)', fee: '미정' }
+  ];
+  function pjOppHTML() {
+    var nC = 0, nN = 0;
+    PJ_OPP.forEach(function (o) { if (o.kind === '신규 후보') nN++; else nC++; });
+    var h = '<div class="dsec2 pjopp" id="pjopp"><h4>Opportunity (발굴 중) ' + lang(PJ_OPP.length) + '건 ' +
+      '<span class="sub2">덱 5쪽 발굴 중 ' + lang(nC) + '건 · 덱 6쪽 추가 파이프라인 ' + lang(nN) + '건(신규 후보) — 덱 원문 그대로, On-going 상태값 없음</span></h4>' +
+      '<div class="tablewrap"><table class="fin pj opp"><thead><tr><th>구분</th><th>딜</th><th>협업·파트너</th><th>가능성</th>' +
+      '<th>진행 상태·비고</th><th>대상 자산·규모</th><th>기본수수료</th></tr></thead><tbody>';
+    PJ_OPP.forEach(function (o) {
+      h += '<tr class="opprow opp-' + esc(o.kind === '신규 후보' ? 'new' : 'cand') + '">' +
+        '<td><span class="badge ' + (o.kind === '신규 후보' ? 'oppb-new' : 'oppb-cand') + '">Opportunity · ' + esc(o.kind) + '</span></td>' +
+        '<td class="nm"><b>' + esc(o.name) + '</b></td>' +
+        '<td>' + (o.partner ? esc(o.partner) : '<span class="mut">—</span>') + '</td>' +
+        '<td class="poss poss-' + esc(o.poss) + '">' + esc(o.poss) + '</td>' +
+        '<td class="tx st">' + esc(o.note) + '</td>' +
+        '<td class="tx">' + (o.spec ? esc(o.spec) : '<span class="mut">—</span>') + '</td>' +
+        '<td>' + esc(o.fee) + '</td></tr>';
+    });
+    h += '</tbody></table></div>' +
+      '<p class="kv-note">발굴 중 8건은 덱 5쪽 원문 — 기본수수료·수익인식은 「—」로 두었습니다(0으로 채우지 않음). 가능성은 덱 5쪽 값(중 5 · 하 3)이고, 신규 후보 5건은 덱 6쪽에 가능성·기본수수료가 없어 「—」·미정입니다. ' +
+      '덱 6쪽 각주 — 추가 파이프라인 5건의 기본수수료·수익인식은 미정, 수치는 산출물 기준일 기준(양산·용산 2026.12.18, 베스타스 2026.12.16~17, 센터플레이스 2026.12.13, 라스트마일 2026.12.17). ' +
+      'Opportunity는 상태 칩·용도 필터 대상이 아닙니다(On-going Deal 전용).</p></div>';
+    return h;
+  }
   function pjSectionHTML() {
     if (!PJSRC.projects || !PJSRC.projects.length) {
       return '<div class="dsec"><h3>프로젝트 스테이터스 (On-going Deal)</h3>' +
@@ -2882,6 +2944,8 @@
     }
     ST.pjF = ST.pjF || {};
     var f = ST.pjF, live = pjRows(), gone = pjGone();
+    var scope = ST.pjScope || 'all';
+    var showOg = scope !== 'opp', showOpp = scope !== 'og';
     var cnt = {}, order = [];
     live.forEach(function (r) {
       var s = r.status || '미기재';
@@ -2895,8 +2959,14 @@
       if (f.use && r.use !== f.use) return false;
       return true;
     });
-    var h = '<div class="dsec" id="pjsec"><h3>프로젝트 스테이터스 (On-going Deal) ' + lang(live.length) + '건' +
-      ' <span class="sub2">원본 기준 ' + esc(PJM.asOf || '미상') + ' · ' + esc(PJM.src || 'Capital Markets Project Status') + '</span></h3>';
+    var h = '<div class="dsec" id="pjsec"><h3>프로젝트 스테이터스 — On-going Deal ' + lang(live.length) + '건 · Opportunity (발굴 중) ' + lang(PJ_OPP.length) + '건' +
+      ' <span class="sub2">On-going 원본 기준 ' + esc(PJM.asOf || '미상') + ' · ' + esc(PJM.src || 'Capital Markets Project Status') + ' · Opportunity 덱 5·6쪽 (2026-12-22)</span></h3>' +
+      '<div class="chips wrap pjscope">' +
+      '<button type="button" class="chip' + (scope === 'all' ? ' on' : '') + '" data-pjscope="all">전체 <span class="n">' + lang(live.length + PJ_OPP.length) + '</span></button>' +
+      '<button type="button" class="chip' + (scope === 'og' ? ' on' : '') + '" data-pjscope="og">On-going Deal <span class="n">' + lang(live.length) + '</span></button>' +
+      '<button type="button" class="chip' + (scope === 'opp' ? ' on' : '') + '" data-pjscope="opp">Opportunity (발굴 중) <span class="n">' + lang(PJ_OPP.length) + '</span></button>' +
+      '</div>';
+    if (showOg) {
     /* 요약 — 상태별 건수 */
     h += '<div class="pjsum"><div class="chips wrap">' +
       '<button type="button" class="chip' + (f.st ? '' : ' on') + '" data-pjsf="">전체 <span class="n">' + lang(live.length) + '</span></button>' +
@@ -2948,6 +3018,9 @@
         '이 표는 금액·수수료 칸을 두지 않습니다 — 진행은 상태·날짜·건수만 봅니다. ' +
         '엑셀을 다시 받아도 이 브라우저에서 고친 칸은 그대로 남습니다(수정 우선).</p>';
     }
+    }
+    if (showOpp) h += pjOppHTML();
+    if (showOg) {
     if (gone.length) {
       h += '<details class="block"><summary>삭제한 프로젝트 ' + lang(gone.length) + '건 — 되돌리기</summary><div class="acts">' +
         gone.map(function (r) {
@@ -2961,9 +3034,15 @@
       h += '<details class="block"><summary>변경 이력 ' + lang(ST.pjHist.length) + '건 — 누가·언제·옛값→새값</summary><div class="acts">' +
         (ST.pjHist || []).slice(-40).reverse().map(pjHistLine).join('') + '</div></details>';
     }
+    }
     return h + '</div>';
   }
   function pjBind() {
+    document.querySelectorAll('[data-pjscope]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        ST.pjScope = b.getAttribute('data-pjscope') || 'all'; save(); planView();
+      });
+    });
     document.querySelectorAll('[data-pjopen]').forEach(function (b) {
       b.addEventListener('click', function () {
         ST.pjOpen = !ST.pjOpen; if (!ST.pjOpen) { ST.pjStatusPick = ''; ST.pjForm = null; }
@@ -3092,19 +3171,189 @@
     save();
   }
 
+  /* ── 2027 수익·손익 — NAI · CM팀 2행 (2026-12-24 지시) ─────────────────────
+     값은 이 브라우저에만 저장(ST.plAmt = { nai:{rev,cost,pnl,src,d,at}, cm:{...} }).
+     수익·비용·손익은 확인된 것만 기입 — 비어 있으면 '미기입'이고 0으로 채우지 않습니다.
+     손익 칸은 비우면 수익−비용 자동, 직접 입력하면 그 값이 우선입니다.
+     덱 기준 숫자(CM팀 참고)는 입력칸과 구분되는 회색 참고 표시로만 병기합니다. */
+  var PNL_ROWS = [
+    { k: 'nai', lab: 'NAI', sub: 'NAI Korea — 회사 전체', ref: '' },
+    { k: 'cm', lab: 'CM팀', sub: 'Capital Markets', ref: '덱 3쪽 참고 — 기본수수료 12.9억 · 수익인식 기준 11.55억 (파이프라인 15건)' }
+  ];
+  function pnlNum(v) {
+    var s = String(v == null ? '' : v).replace(/,/g, '').trim();
+    if (!s) return null;
+    var n = Number(s);
+    return isFinite(n) ? n : null;
+  }
+  function pnlFmt(n) { return nf.format(Math.round(n * 100) / 100); }
+  function pnlRowVal(a) {
+    var p = pnlNum(a.pnl); if (p != null) return p;
+    var r = pnlNum(a.rev), c = pnlNum(a.cost);
+    if (r != null && c != null) return Math.round((r - c) * 100) / 100;
+    return null;
+  }
+  function pnlBlockHTML() {
+    var A = ST.plAmt || {}, sum = 0, nIn = 0;
+    var h = '<div class="dsec" id="pnlsec"><h3>2027 수익·손익 <span class="sub2">NAI · CM팀 2행 — 수익·손익은 확인된 것만 기입(미기입은 0으로 채우지 않음)</span></h3>' +
+      '<div class="tablewrap pnlwrap"><table class="fin pnl"><thead><tr><th>구분</th>' +
+      '<th class="num">수익(억)</th><th class="num">비용(억)</th><th class="num">손익(억)</th>' +
+      '<th>근거·출처</th><th>기준일</th><th class="pin"></th></tr></thead><tbody>';
+    PNL_ROWS.forEach(function (r) {
+      var a = A[r.k] || {};
+      var rv = pnlNum(a.rev), cs = pnlNum(a.cost);
+      var auto = (rv != null && cs != null) ? Math.round((rv - cs) * 100) / 100 : null;
+      var v = pnlRowVal(a);
+      if (v != null) { sum += v; nIn++; }
+      h += '<tr class="plamt-row" id="plamt-' + esc(r.k) + '"><td class="nm"><b>' + esc(r.lab) + '</b><span class="sub">' + esc(r.sub) + '</span>' +
+        (r.ref ? '<span class="pl-ref">' + esc(r.ref) + '</span>' : '') + '</td>' +
+        '<td class="num"><input type="text" class="pl-rev" inputmode="decimal" value="' + esc(a.rev || '') + '" placeholder="미기입"></td>' +
+        '<td class="num"><input type="text" class="pl-cost" inputmode="decimal" value="' + esc(a.cost || '') + '" placeholder="미기입"></td>' +
+        '<td class="num"><input type="text" class="pl-pnl" inputmode="decimal" value="' + esc(a.pnl || '') + '" placeholder="' + (auto != null ? '자동 ' + pnlFmt(auto) + '억' : '자동') + '">' +
+        (auto != null && pnlNum(a.pnl) == null ? '<span class="pl-auto">계산 ' + pnlFmt(auto) + '억 (자동)</span>' : '') + '</td>' +
+        '<td><input type="text" class="pl-src" value="' + esc(a.src || '') + '" placeholder="근거·출처"></td>' +
+        '<td><input type="date" class="pl-d" value="' + esc(a.d || '') + '"></td>' +
+        '<td class="pinc"><button class="btn sm" type="button" data-plamt="' + esc(r.k) + '">저장</button>' +
+        (a.at ? '<span class="pl-at">' + esc(a.at) + '</span>' : '') + '</td></tr>';
+    });
+    h += '</tbody></table></div>' +
+      '<div class="pnlsum"><span class="k">손익 합계</span>' +
+      (nIn ? '<b>' + pnlFmt(sum) + '억</b><span class="sub2">2행 중 ' + lang(nIn) + '행 입력</span>' : '<b>미기입</b><span class="sub2">두 행 모두 손익 미기입</span>') +
+      '</div>' +
+      '<p class="kv-note">손익 칸을 비우면 수익−비용으로 자동 계산하고, 직접 입력하면 그 값이 우선합니다. 금액은 덱·회계 자료에서 확인된 것만 넣습니다(추정 금지). ' +
+      'CM팀 행의 회색 참고는 덱 3쪽 숫자이며 입력칸에 미리 채우지 않았습니다.</p></div>';
+    return h;
+  }
+
+  /* ── 2027 사업계획 덱 대조 — 2027_사업계획_팀워크샵_20261222.pptx (덱 3·4·5·6·8·10쪽) 원문 그대로 ── */
+  var DECK_PIPE = [
+    { g: '진행 중', rows: [
+      { deal: '청담빌딩 매각', partner: '', fee: '2.0억', rev: '2.0억', poss: '하', note: "마케팅 진행 중 · 용역기간 '27.06.30까지 연장" },
+      { deal: '호텔 카푸치노 · 용인 연수원부지 매각', partner: '/w 조형래 전무', fee: '4.0억', rev: '4.0억', poss: '상', note: '12/20 SPA 예정 · 1월 중 거래종결 예정' },
+      { deal: '분당 이노베이션센터 매각자문', partner: '', fee: '2.0억', rev: '2.0억', poss: '하', note: '마케팅 진행 중' }
+    ] },
+    { g: '신규 수임', rows: [
+      { deal: '종로플레이스 매각자문 (캐피탈랜드투자운용)', partner: '', fee: '2.4억', rev: '2.4억', poss: '상', note: '12/4 제안서 PT 완료' },
+      { deal: '부산 와이즈파크 매각자문', partner: '/w 최은미 이사', fee: '1.5억', rev: '0.75억', poss: '하', note: '수익인식 50%' },
+      { deal: '김포 KMTC 물류센터 매각자문', partner: '/w 김헌수 팀장', fee: '1.0억', rev: '0.40억', poss: '중', note: '자문사 선정 완료 · 수익인식 40%' },
+      { deal: '용산 포르쉐타워 매각·임대자문', partner: '/w 최은미 이사', fee: '협의', rev: '—', poss: '하', note: '선마케팅 후 협의' }
+    ] },
+    { g: '발굴 중', rows: [
+      { deal: '명동 호텔 개발 투자유치', partner: '', fee: '—', rev: '—', poss: '중', note: '인허가·국공유지 매입 이슈 처리 후 진행' },
+      { deal: '천안 물류센터 개발부지 매각', partner: '', fee: '—', rev: '—', poss: '하', note: '선마케팅 후 자문계약' },
+      { deal: '일본 골프장 매각·매입자문', partner: 'st골프 심재훈 대표 · 소노인터내셔널아시아', fee: '—', rev: '—', poss: '중', note: 'st골프 심재훈 대표 · 소노인터내셔널아시아' },
+      { deal: '양평동 오피스 매입·매각자문', partner: '/w 홍석현 이사', fee: '—', rev: '—', poss: '중', note: '발굴 단계' },
+      { deal: '이천 설성 물류센터 매각자문', partner: '', fee: '—', rev: '—', poss: '하', note: "'27 자문사 선정 예정 · 사전 마케팅 후 참여 결정" },
+      { deal: '포항MBC 매각자문', partner: '', fee: '—', rev: '—', poss: '하', note: '현금 매각 단일안 정리 완료' },
+      { deal: '광희동 부지 HBU컨설팅·매각자문', partner: '/w 딜로이트 강동남 상무', fee: '—', rev: '—', poss: '중', note: 'RFP 작성 지원 중 · 1월 중 예상' },
+      { deal: '삼성·대치 부동산 매각자문', partner: '/w 바른법무법인', fee: '—', rev: '—', poss: '중', note: '매각자문' }
+    ] }
+  ];
+  var DECK_ADD = [
+    { kind: 'DC', deal: '양산공장(DC) 매각자문 (삼양패키징)', spec: '경남 양산 북정동 872-1 외 2필지 · 대지 6,779평 · 연면적 3,285평 · 매도 희망 169억 원 · 154kV 20~30MW DC 전환 검토', note: '매수인 롱리스트 44곳 · 한전 사전문의 · 익명 티저 (12/18)' },
+    { kind: '오피스', deal: '용산 오피스 선매각(임차)자문 (블리츠자산운용)', spec: '용산 전자상가 특별계획구역 7 · 연면적 8,873평 · 업무 7,776평 선임차 · 특별계획구역 8 · 연면적 47,006평 · 2031.05 준공 목표', note: '특계7·8 투자 IM 작성 완료 (12/18)' },
+    { kind: '물류', deal: '물류센터(부지) 인수자문 (V사) (베스타스자산운용)', spec: '용인·오산·화성·수원 3만 평급 물류센터 · 후보 5건 · 개발·매입 후 리모델링 인수 검토', note: '12/16 미팅 · 신축 수지·역산 매입가 분석 (12/17)' },
+    { kind: '오피스', deal: '센터플레이스 매각자문 (HL리츠운용)', spec: '서울 중구 다동 155 · 연면적 42,541.7㎡(12,869평) · 운용면적 32,718㎡(9,897평) · 매입가 2,513억 원 · 리츠 만기 2027.3Q', note: 'NAI·젠스타메이트 컨소시엄 예정' },
+    { kind: '물류', deal: '라스트마일 물류센터 부지 거래자문 (쿠팡 CLS · KB자산운용)', spec: '수도권 4개 권역(안양·시흥·광명·의정부) · 5,000~10,000평급 · 검토 부지 8곳 (라스트마일 5건 · 내부 DB 2건 · 보거스 부천공장)', note: '시흥 정왕동 1256(A안 7,000평) 1순위 · 12/17 KB운용 미팅' }
+  ];
+  /* 탭 항목(분기·이름) vs 덱 8쪽 분기 실행과제·10쪽 TFT */
+  var DECK_CMP = [
+    { cls: '문구 다름', tab: '1Q · AM 네트워크 접촉 개시 (손일성 상무 합류)', deck: '8쪽 1Q · 손일성 상무 합류 → AM팀 접촉 개시', res: '분기 같음 — 제목을 「AM 네트워크 접촉 개시」로 바꾸고 「손일성 상무 합류」를 괄호로 옮김' },
+    { cls: '일치', tab: '1Q · 회사소개서·섹터별 전략 Material 작성', deck: '8쪽 1Q · 회사소개·섹터별 전략 Material 작성', res: '같음(제목에 「서」 한 글자 추가)' },
+    { cls: '문구 다름', tab: '1Q · 오피스 예상매물 사전검토', deck: '8쪽 1Q · 오피스 예상매물 사전검토 — 신한L타워·오투타워', res: '분기 같음 — 대상 물건명 제외' },
+    { cls: '탭에만 있음', tab: '1Q · 물류 예상매물 사전검토', deck: '— (덱은 2Q 「물류 2만평 이상」)', res: '덱 8쪽 1Q 과제에 없음 — 탭에서 1Q 물류 사전검토 항목을 새로 둠' },
+    { cls: '분기 다름', tab: '1Q · 호텔 예상매물 사전검토', deck: '8쪽 2Q · 호텔 — 딜로이트 강동남 상무 협업체계 구축', res: '덱 2Q → 탭 1Q로 앞당김 — 이름을 「호텔 예상매물 사전검토」로 바꾸고 덱의 호텔 항목(p6)을 여기에 통합' },
+    { cls: '일치', tab: '1Q · 물류 화주 TFT 출범 · 파일럿 딜 3~5건', deck: '8쪽 1Q · 물류 화주 TFT 출범 · 파일럿 딜 3~5건 (10쪽 TFT 설계)', res: '같음 — 덱 10쪽 TFT 설계(3 Tracks·운영 리듬·로드맵)는 탭 항목 p4 하나에 묶임' },
+    { cls: '문구 다름', tab: '2Q · 물류 2만평급 예상매물 사전검토', deck: '8쪽 2Q · 물류 2만평 이상 — 페블스톤 인천 원창동·켄달스퀘어 2~3건 (KPMG 협업)', res: '분기 같음 — 물건명 제외, 「KPMG 협업」은 협업 칸으로 분리' },
+    { cls: '문구 다름', tab: '2Q · 데이터센터 지방 포함 177건 선제 수임', deck: '8쪽 2Q · 데이터센터 — 지방 포함 177건 선제 수임 (KPMG 윤승구 상무 · 변전소 736건 제외)', res: '분기 같음 — 괄호의 협업·제외 조건을 협업 칸으로 분리' },
+    { cls: '문구 다름', tab: '2Q · 자문사·LP 예상매물 선점', deck: '8쪽 2Q · 자문사·LP와 예상매물 선점 — 연기금·공제회·해외투자사·SI', res: '분기 같음 — 대상(연기금·공제회·해외투자사·SI) 제외' },
+    { cls: '일치', tab: '3Q · 진행 딜 클로징 목표 관리 (기본수수료 12.9억 중 클로징분)', deck: '8쪽 3Q · 1·2분기 진행 중인 딜 클로징 목표 — 12.9억 중 클로징분 진척 점검', res: '같음(요약)' },
+    { cls: '일치', tab: '4Q · 고객 초청 세미나 · 2028 예상매물 리스트', deck: '8쪽 4Q · 고객사 초청 세미나 — 실시간 매칭 시연·시장 전망 / 2028년 예상매물 리스트 확정', res: '덱 4Q 두 과제를 한 항목으로 묶음' },
+    { cls: '문구 다름', tab: '상시 · AI 활용도 제고 — AI와 협업하는 업무 모델', deck: '8쪽 상시 ① · AI 활용도 제고 — 생으로 오래 붙잡지 말고 AI와 협업하는 모델 구축, 검증·체크 병행', res: '같음(요약)' },
+    { cls: '문구 다름', tab: '상시 · 관계 활동 — 같은 직급·연배 고객·자문사 정기 만남', deck: '8쪽 상시 ② · 시간을 비우고 같은 직급·연배 고객·자문사와 자주 만나는 관계 활동', res: '같음(요약)' }
+  ];
+  var DECK_MISS = [
+    { q: '1Q', task: '손 상무 출근 후 주요 타겟 리스트 정리', src: '덱 8쪽 1Q' },
+    { q: '3Q', task: 'TFT 트랙레코드·데이터 퍼포먼스 점검', src: '덱 8쪽 3Q' },
+    { q: '4Q', task: '차년도 수임 목표·인력 배분 확정', src: '덱 8쪽 4Q' },
+    { q: '10쪽', task: '물류 화주 TFT 세부 — 화주 전담(TR)·자산·개발 전담(LM/Dev) 3 Tracks, 운영 리듬(주간·월간·분기), 추진 로드맵 3단계', src: '덱 10~11쪽 (탭 p4 항목 하나에 묶임)' }
+  ];
+  function deckBlockHTML() {
+    var h = '<details class="block deckblk" id="deckblk"><summary>2027 파이프라인 — 덱 3·4·5쪽 (15건) · 덱 6쪽 추가 5건 · 덱 대조</summary>' +
+      '<p class="kv-note">원문: 2027년 사업계획 팀워크샵 덱(0-2027_사업계획_팀워크샵_20261222.pptx) — 덱 3·4·5·6·8·10쪽 셀 값 그대로입니다. 금액 단위는 억 원입니다.</p>';
+    /* 1) 파이프라인 15건 */
+    h += '<div class="dsec"><h3>파이프라인 15건 — 덱 5쪽 <span class="sub2">진행 중 3 · 신규 수임 4 · 발굴 중 8 · 수수료 계약 7건</span></h3>' +
+      '<div class="tablewrap"><table class="fin deckt"><thead><tr><th>구분</th><th>딜</th><th>협업·파트너</th><th class="num">기본수수료</th>' +
+      '<th class="num">수익인식</th><th>가능성</th><th>진행 상태·비고</th></tr></thead><tbody>';
+    DECK_PIPE.forEach(function (g) {
+      g.rows.forEach(function (r, i) {
+        h += '<tr class="pipe-' + esc(g.g) + '">' +
+          (i === 0 ? '<td rowspan="' + g.rows.length + '"><b>' + esc(g.g) + '</b><span class="sub">' + lang(g.rows.length) + '건</span></td>' : '') +
+          '<td class="nm"><b>' + esc(r.deal) + '</b></td>' +
+          '<td>' + (r.partner ? esc(r.partner) : '<span class="mut">—</span>') + '</td>' +
+          '<td class="num">' + esc(r.fee) + '</td><td class="num">' + esc(r.rev) + '</td>' +
+          '<td class="poss poss-' + esc(r.poss) + '">' + esc(r.poss) + '</td>' +
+          '<td class="tx st">' + esc(r.note) + '</td></tr>';
+      });
+    });
+    h += '<tr class="tot"><td colspan="2"><b>합계</b> — 수수료 계약 7건 (포르쉐타워 금액 미정)</td><td>—</td>' +
+      '<td class="num">12.9억</td><td class="num">11.55억</td><td>—</td>' +
+      '<td>가능성 상2·중6·하7 · 마케팅 8.0억 · 신규 수임 4.9억</td></tr></tbody></table></div>' +
+      '<p class="kv-note">시사점(덱 5쪽) — “수수료가 걸린 7건에 인력을 집중하되, 발굴 8건 중 ‘중’ 5건은 1분기 안에 자문계약 전환을 시도한다.” ' +
+      '일본 골프장은 덱 5쪽에서 파트너가 비고 칸에 적혀 있어 협업·파트너 칸에도 그대로 옮겨 적었습니다.</p></div>';
+    /* 2) 발굴 중 8건 — 한 눈에 */
+    var cand = DECK_PIPE[2].rows;
+    h += '<div class="dsec"><h3>발굴 중 8건 — 덱 5쪽 <span class="sub2">기본수수료·수익인식 미정(—) · 가능성 중 5 · 하 3 · 기본수수료 —</span></h3>' +
+      '<div class="tablewrap"><table class="fin deckt"><thead><tr><th>딜</th><th>협업·파트너</th><th>가능성</th><th>진행 상태·비고</th></tr></thead><tbody>';
+    cand.forEach(function (r) {
+      h += '<tr><td class="nm"><b>' + esc(r.deal) + '</b></td><td>' + (r.partner ? esc(r.partner) : '<span class="mut">—</span>') + '</td>' +
+        '<td class="poss poss-' + esc(r.poss) + '">' + esc(r.poss) + '</td><td class="tx st">' + esc(r.note) + '</td></tr>';
+    });
+    h += '</tbody></table></div><p class="kv-note">이 8건은 탭 12개 항목(p1~p12)에 딜 이름이 없습니다 — 덱 대조의 「덱에 있으나 탭에 없는 것」에 이 목록이 그대로 잡힙니다. 프로젝트 스테이터스의 Opportunity (발굴 중) 그룹에도 같은 8건이 들어가 있습니다.</p></div>';
+    /* 3) 덱 6쪽 추가 5건 */
+    h += '<div class="dsec"><h3>추가 파이프라인 5건 — 덱 6쪽 <span class="sub2">기본수수료·수익인식 미정</span></h3>' +
+      '<div class="tablewrap"><table class="fin deckt"><thead><tr><th>구분</th><th>딜</th><th>대상 자산 · 규모</th><th>진행 상태 · 비고</th></tr></thead><tbody>';
+    DECK_ADD.forEach(function (r) {
+      h += '<tr><td>' + esc(r.kind) + '</td><td class="nm"><b>' + esc(r.deal) + '</b></td><td class="tx">' + esc(r.spec) + '</td><td class="tx st">' + esc(r.note) + '</td></tr>';
+    });
+    h += '</tbody></table></div><p class="kv-note">시사점(덱 6쪽) — “추가 5건의 기본수수료·수익인식은 미정 — 자산·규모와 검토 단계를 기준으로 2027년 수임 전환을 관리한다.” ' +
+      '덱 6쪽 각주 — 수치는 각 산출물 기준일 기준(양산·용산 2026.12.18, 베스타스 2026.12.16~17, 센터플레이스 2026.12.13, 라스트마일 2026.12.17).</p></div>';
+    /* 4) 덱 대조 */
+    h += '<div class="dsec"><h3>덱 대조 — 탭 12개 항목(분기) vs 덱 8쪽 분기 실행과제 · 10쪽 TFT <span class="sub2">탭 항목 ' + lang(DECK_CMP.length) + '건(3Q·4Q·상시 포함, p3 섹터 분할 포함)</span></h3>' +
+      '<ul class="deckcmp-sum">' +
+      '<li><b>탭에 있으나 덱에 없는 것</b> — 1건: 1Q 물류 예상매물 사전검토(덱 8쪽 1Q에는 오피스 사전검토만 있음).</li>' +
+      '<li><b>덱에 있으나 탭에 없는 것</b> — 덱 8쪽 실행과제 3건(1Q 타겟 리스트 정리 · 3Q TFT 트랙레코드 점검 · 4Q 차년도 수임 목표·인력 배분)과 덱 10쪽 TFT 세부, 그리고 파이프라인 <b>발굴 중 8건</b>·<b>덱 6쪽 추가 5건</b> — 딜 이름은 탭 12개 항목에 하나도 없습니다.</li>' +
+      '<li><b>분기·문구가 다른 것</b> — 8건: 분기 1건(호텔 덱 2Q → 탭 1Q) · 문구 축약 7건(오피스·물류·DC·자문사·LP·AM·상시 2건 — 대상 물건명·협업 파트너는 협업 칸으로 분리).</li></ul>' +
+      '<div class="tablewrap"><table class="fin deckt"><thead><tr><th>대조 결과</th><th>탭 항목 (분기 · 이름)</th><th>덱 (쪽 · 분기 · 과제)</th><th>비고</th></tr></thead><tbody>';
+    DECK_CMP.forEach(function (c) {
+      var cl = c.cls === '일치' ? 'b-run' : (c.cls === '탭에만 있음' ? 'b-team' : (c.cls === '분기 다름' ? 'b-own' : 'b-hold'));
+      h += '<tr><td><span class="badge ' + cl + '">' + esc(c.cls) + '</span></td><td class="nm"><b>' + esc(c.tab) + '</b></td><td class="tx">' + esc(c.deck) + '</td><td class="tx st">' + esc(c.res) + '</td></tr>';
+    });
+    h += '</tbody></table></div>';
+    h += '<div class="dsec2"><h4>덱에 있으나 탭에 없는 실행과제 — 덱 8·10쪽</h4><div class="tablewrap"><table class="fin deckt"><thead><tr><th>분기</th><th>과제</th><th>출처</th></tr></thead><tbody>' +
+      DECK_MISS.map(function (m) { return '<tr><td>' + esc(m.q) + '</td><td class="nm"><b>' + esc(m.task) + '</b></td><td class="tx st">' + esc(m.src) + '</td></tr>'; }).join('') +
+      '</tbody></table></div>' +
+      '<p class="kv-note">탭에서는 호텔 항목(p6, 덱 2Q 「호텔 — 딜로이트 강동남 상무 협업체계 구축」)이 2026-12-22 호텔 예상매물 사전검토(p3-2)로 통합되어 화면에 단독 항목으로 나오지 않습니다 — p6의 협업은 p3-2의 협업 칸에 «딜로이트 강동남 상무»로 들어 있습니다. ' +
+      '탭의 항목별 예산·수익 인식 입력 칸(보조 항목)은 이 대조와 별개로 그대로 씁니다.</p></div></div>';
+    return h + '</details>';
+  }
+
   function planView() {
     var tab = ST.planTab || 'eng';
     var ALLP = planItems();
     var live = ALLP.filter(function (p) { return !planDel(p.id); });
     var del = ALLP.filter(function (p) { return planDel(p.id); });
     var h = '<div class="phead"><div><h1>2027 사업계획 진행</h1>' +
-      '<p class="lead">덱 실행과제 12건이 기준입니다. 항목 이름 뒤 괄호의 상태를 눌러 바꾸고, 예산·수익 인식 금액은 확인된 것만 적습니다.</p></div>' +
+      '<p class="lead">덱 실행과제 12건이 기준입니다. 항목 이름 뒤 괄호의 상태를 눌러 바꾸고, 예산·수익 인식 금액은 확인된 것만 적습니다. 위 「2027 수익·손익」 칸은 NAI·CM팀 2행의 수익·손익은 확인된 것만 기입하고, 항목마다 협업 칸에 누구와 협업하는지 적습니다.</p></div>' +
       '<span class="sp"></span><div class="asof">기준 ' + esc((XM.asOf || '2026-12-15')) + '<br>덱 7·11쪽 · 진행 기록</div></div>';
     h += '<div class="sumline"><div><b>' + lang(live.length) + '</b>항목</div>' +
       '<div><b>' + lang(live.filter(function (p) { return planSt(p.id, p.status) === '진행 중'; }).length) + '</b>진행 중</div>' +
       '<div><b>' + lang(live.filter(function (p) { return planSt(p.id, p.status) === '보류'; }).length) + '</b>보류</div>' +
       '<div class="ex"><b>' + lang(live.filter(function (p) { return planSt(p.id, p.status) === '완료'; }).length) + '</b>완료</div></div>';
     h += '<p class="kv-note">상태 — <b>진행 중</b>: 올해 하기로 하고 착수·진행 · <b>보류</b>: 지금은 손대지 않음(나중에 재개) · <b>완료</b>: 끝남.</p>';
+
+    /* 2027 수익·손익 — NAI·CM팀 2행(기입 가능). 위 인라인 sumline에는 얹지 않습니다. */
+    h += pnlBlockHTML();
 
     /* 진행 중인 딜 — 공식 프로젝트 스테이터스(On-going Deal). 위쪽에 요약으로 접어 두고 펼쳐서 고칩니다. */
     h += pjSectionHTML();
@@ -3125,6 +3374,9 @@
       '<div><b>' + nf.format(Math.round(sumRev * 100) / 100) + '억</b>수익 인식 합계</div>' +
       '<div class="ex"><b>' + nf.format(Math.round(sumBud)) + '억</b>예산 합계</div></div>' +
       '<p class="kv-note">맨 아래 합계 줄은 보조 항목의 수익 인식 금액을 자동으로 합산합니다(핵심 액션 플랜 제외). 각 항목을 펼쳐 금액을 넣고 「금액 저장」을 누르면 바로 반영됩니다.</p></div>';
+
+    /* 덱과의 비교 — 접힌 블록(파이프라인 15건 · 발굴 중 8건 · 추가 5건 · 덱 대조) */
+    h += deckBlockHTML();
 
     h += ownerBlockHTML();
     h += meetingBlockHTML();
@@ -3251,6 +3503,28 @@
         save();
         planHist({ at: nowStr(), d: todayStr(), what: id, from: prev, to: JSON.stringify(ST.planAmt[id]), kind: '금액' });
         planView();
+      });
+    });
+    /* 2027 수익·손익 2행 저장 — ST.plAmt[k] */
+    document.querySelectorAll('[data-plamt]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var k = b.getAttribute('data-plamt');
+        var row = document.getElementById('plamt-' + k);
+        function v(sel) { var e = row ? row.querySelector(sel) : null; return e ? String(e.value || '').trim() : ''; }
+        ST.plAmt = ST.plAmt || {};
+        ST.plAmt[k] = { rev: v('.pl-rev'), cost: v('.pl-cost'), pnl: v('.pl-pnl'), src: v('.pl-src'), d: v('.pl-d') || todayStr(), at: nowStr() };
+        save(); planView();
+      });
+    });
+    /* 협업 저장 — ST.planPartner[id] (빈 문자열도 저장: 사용자가 지운 값으로 봅니다) */
+    document.querySelectorAll('[data-ppartner]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var id = b.getAttribute('data-ppartner');
+        var box = document.getElementById('w-plan-' + id);
+        var e = box ? box.querySelector('.pl-pt') : null;
+        ST.planPartner = ST.planPartner || {};
+        ST.planPartner[id] = e ? String(e.value || '').trim() : '';
+        save(); planView();
       });
     });
     var ag = $('#amcGoalSave');

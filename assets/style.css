@@ -1307,3 +1307,49 @@ main.mapwide .mapbox>.kv-note{flex:0 0 auto;margin:4px 0 0;font-size:12px}
 .jchk.jc-pass.on{color:#6f6a63}
 /* 2026-12-24 — NAI가 자문·진행(했)던 물건 표기 (물건명 줄 앞 작은 배지) */
 .snai{display:inline-block;font-size:10px;font-weight:700;letter-spacing:.05em;line-height:1.5;padding:0 4px;margin:0 4px 1px 0;border-radius:2px;color:#7a3b22;background:#fbeee6;border:1px solid #ecd2c0;vertical-align:1px;white-space:nowrap}
+
+/* ── 2027 사업계획: 수익·손익 2행 · 협업 · 덱 대조 · Opportunity (2026-12-24) ── */
+.pnlwrap{max-height:none}
+table.pnl td.nm .sub{display:block;font-size:11.5px;color:var(--faint)}
+table.pnl input.pl-rev,table.pnl input.pl-cost,table.pnl input.pl-pnl{width:88px;text-align:right;font-variant-numeric:tabular-nums}
+table.pnl input.pl-src{width:100%;min-width:150px}
+table.pnl input.pl-d{font-size:12.5px}
+table.pnl .pl-ref{display:block;margin-top:4px;font-size:11.5px;color:#8a8378;background:#f4f1ec;border:1px solid #e6e1d8;border-radius:2px;padding:2px 6px;line-height:1.4}
+table.pnl .pl-auto{display:block;font-size:11px;color:var(--faint);margin-top:2px}
+table.pnl .pl-at{display:block;font-size:10.5px;color:var(--faint);margin-top:3px}
+.pnlsum{margin:8px 0 4px;font-size:13px;color:var(--muted);display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.pnlsum .k{font-size:12px;color:var(--faint);font-weight:700}
+.pnlsum b{font-size:16px;color:var(--ink);font-variant-numeric:tabular-nums}
+.pl-partner .actform{display:flex;align-items:flex-end;gap:8px;flex-wrap:wrap}
+.pl-partner .actform .fld.wide{flex:1 1 260px}
+.pjscope{margin:4px 0 10px}
+.pjopp{margin-top:14px;border-top:1px solid var(--line2);padding-top:10px}
+.pjopp>h4{margin:0 0 8px;font-size:14px;font-weight:700;color:var(--ink)}
+.pjopp .badge.oppb-cand{background:#e8f0fb;color:#26436e}
+.pjopp .badge.oppb-new{background:#efe9fa;color:#4c3a80}
+table.opp td.st{max-width:280px}
+table.opp td.tx{font-size:12.5px;line-height:1.45}
+table.deckt td.num{white-space:nowrap;text-align:right}
+table.deckt td.nm .sub{display:block;font-size:11px;color:var(--faint);font-weight:400}
+table.deckt tr.tot td{font-weight:700;background:#f7f5f1}
+table.deckt td.poss{text-align:center;font-weight:700;white-space:nowrap}
+table.deckt td.poss-상{color:#1f6b3f}
+table.deckt td.poss-중{color:#8a5a2b}
+table.deckt td.poss-하{color:#8c3a3a}
+/* 덱 대조·파이프라인 표 — 긴 문장은 줄바꿈해서 1440에서도 비고가 잘리지 않게 */
+table.deckt td.tx,table.deckt td.st{white-space:normal;line-height:1.45;min-width:180px}
+table.deckt td.nm{white-space:normal;min-width:170px}
+table.opp td{white-space:normal}
+table.opp th{white-space:nowrap}
+table.opp td.poss{white-space:nowrap;text-align:center}
+table.opp td.nm{min-width:190px}
+details.deckblk{margin-top:26px}
+details.deckblk>summary{cursor:pointer;font-size:14px;font-weight:700;color:var(--ink);padding:9px 0;border-top:1px solid var(--line2);border-bottom:1px solid var(--line2)}
+.deckcmp-sum{margin:6px 0 10px;padding-left:18px;font-size:13px;line-height:1.55;color:var(--ink2)}
+.deckcmp-sum li{margin-bottom:3px}
+@media (max-width:760px){
+  table.pnl input.pl-rev,table.pnl input.pl-cost,table.pnl input.pl-pnl{width:70px}
+  details.deckblk>summary{font-size:13px;line-height:1.4}
+  /* 좁은 화면에서 .li.plan 4열 고정 규격이 가로 스크롤을 만들던 것 — 1열로 */
+  .li.plan{grid-template-columns:1fr}
+}
