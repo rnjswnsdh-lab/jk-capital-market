@@ -19,13 +19,22 @@
        Value-Add   : 밸류애드 IRR 12.0% (같은 프로필) · 증축 · 데이터센터 컨버전은 valuation.js VA_STRAT
                      기본값을 그대로 씁니다. 호텔 컨버전은 2026-12-24 지시로 ADR 기반 4성급 호텔 모델
                      (HOTEL_M · 호텔 전용 현금흐름 · 같은 IRR 12%)로 별도 산출합니다.
-   · 매도인 IRR = (적용 매각가 ÷ 매도인 매입원본)^(1/보유연수) − 1
+   · 매도인 에쿼티 IRR (2026-12-25 지시 — 종전 비레버리지 가격차익 CAGR 에서 전환)
+       에쿼티 IRR = ((적용 매각가 − 대출금) ÷ (매입원본 − 대출금))^(1/보유연수) − 1
+         · 초기 에쿼티 = 매입원본 − 대출금 · 운영수익(NOI)·이자 정산 제외 — 매각차익 기준 레버드 IRR.
+         · 대출금 = ① 자본구조 기록(자산 cap 우선 · 물건 cap) 중 등급 A·B(공시·보도·당사 확인)의
+                      대출금(loan) → ② 같은 기록의 LTV×매입가 → ③ 전역 가정 LTV(exitAdj().ltv · 기본 60%).
+                      등급 C(추정)·X(미확인)는 기록으로 쓰지 않고 가정으로 둡니다(셀에 '가정' 표시).
+         · 금리 = 기록 고정금리(숫자 · 범위는 중간값) · CD지수 연동 등 변동금리는 기준금리 상수가 없어
+                  전역 가정 금리(exitAdj().rate · 기본 5.7%)로 대체하고 '가정'으로 표시(계산에는 미사용 · 기록 표시용).
+         · 가드 = 대출금 ÷ 매입가 ≥ 95% 이거나 초기 에쿼티 ≤ 0 → 비레버리지로 되돌림 · 적용 매각가 ≤ 대출금 → 에쿼티 전손(−100%).
+         · 셀에는 에쿼티 IRR(굵게) 아래 '비레버 X% · LTV Y% (가정/기록)' 와 '×배수 · 보유연수'를 함께 보여 줍니다.
+         · 괄호의 비레버리지 = 종전 매도인 IRR = (적용 매각가 ÷ 매입원본)^(1/보유연수) − 1.
        매입원본(부대비용 포함) = 매입가 × (1 + 취득 부대비율) — 부대비율은 사이트 밸류에이션
        관행(오피스 6.4% · 물류 4.6% 가정)이며 그 외 섹터는 가정이 없어 미반영(0%).
        보유연수 = 매입시점 → 2026.4Q(현재) · 분기 단위(연도만 확인된 건 2분기 기준).
-       운영 현금흐름 제외 — '가격 차익 기준 연환산'임을 화면에 그대로 씁니다.
    · 적용 매각가 = 산출 가능한 전략(Core/Core+ · Value-Add 각 전략) 중 가장 높은 역산 매각가.
-   · 정렬 = 매도인 IRR 높은 순 1위 → N위 · 매입시점이 없어 IRR 산출 불가 → 뒤로(시점 미확인),
+   · 정렬 = 매도인 에쿼티 IRR 높은 순 1위 → N위 · 매입시점이 없어 IRR 산출 불가 → 뒤로(시점 미확인),
      매입원본 자체가 없는 물건 → 맨 뒤(원본 미확인).
    · 회색톤 = 거래 완료(매각 완료·종결) 또는 자문사 선정·매각 주관 진행(티저·마케팅 이후 단계).
        목록 행·카드·배지는 grayscale·저채도로 낮추고 상태 배지를 붙입니다. 클릭·상세·자료실은 그대로.
@@ -2126,6 +2135,95 @@
     return o;
   }
 
+  /* ─────────────── 매도인 에쿼티 IRR — 자본구조 기록 (2026-12-25 지시) ───────────────
+     매도인 IRR 을 비레버리지 단순 가격차익 CAGR 에서 레버드 에쿼티 IRR 로 바꿉니다.
+       에쿼티 IRR = ((적용 매각가 − 대출금) ÷ (매입원본 − 대출금))^(1/보유연수) − 1
+       · 운영수익(NOI)·이자 정산 제외 — 매각차익 기준 에쿼티 IRR. 초기 에쿼티 = 매입원본 − 대출금.
+       · 대출금 = ① 자본구조 기록(자산 cap 우선 · 물건 cap) 중 등급 A·B(공시·보도·당사 확인)의 대출금(loan)
+                    ② 없으면 같은 기록의 LTV(ltv) × 매입가  ③ 없으면 전역 가정 LTV(exitAdj().ltv · 기본 60%).
+                    등급 C(추정)·X(미확인) 기록은 쓰지 않고 가정으로 둡니다.
+       · 금리 = 기록의 고정 금리(rate)가 숫자면 그 값(범위는 중간값) · CD 91일물 연동 등 변동금리 문구는
+                기준금리 상수가 없어 전역 가정 금리(exitAdj().rate · 기본 5.7%)로 대체하고 '가정'으로 표시.
+                순수 매각차익 산식이라 금리는 계산에 쓰지 않고 기록·표시 전용입니다.
+       · 가드 — 대출금 ÷ 매입가 ≥ 95% 이거나 초기 에쿼티 ≤ 0 이면 레버리지 없이 비레버리지 IRR 로 되돌림.
+       · 적용 매각가 ≤ 대출금 이면 에쿼티 전액 손실(−100%).
+       · 정렬 = 에쿼티 IRR 높은 순(동률이면 기존과 같은 이름순). */
+  function capGradeOK(c) { return /^[AB]/.test(String((c && (c.grade || c.conf)) || '').trim()); }
+  function capRecOf(p) {
+    var a = assetOf(p.id), ca = (a && a.cap) || null, cp = (p && p.cap) || null;
+    if (ca && capGradeOK(ca)) return ca;
+    if (cp && capGradeOK(cp)) return cp;
+    return ca || cp || null;
+  }
+  function capLeadNum(s) {
+    var m = String(s == null ? '' : s).match(/^\s*(?:약\s*)?([\d,]+(?:\.\d+)?)/);
+    return m ? Number(m[1].replace(/,/g, '')) : null;
+  }
+  function capLoanOf(c) {
+    var v = capLeadNum(c && c.loan);
+    if (v > 0) return v;
+    var t = String((c && c.txt) || '');
+    var m = t.match(/(?:기존\s*)?(?:차입|담보대출|대출)\s*(?:약\s*)?([\d,]+(?:\.\d+)?)\s*(?:억)?/)
+      || t.match(/선순위\s*(?:약\s*)?([\d,]+(?:\.\d+)?)\s*억/);
+    if (m) { var w = Number(m[1].replace(/,/g, '')); if (w > 0) return w; }
+    return null;
+  }
+  function capLtvOf(c) { var v = capLeadNum(c && c.ltv); return (v > 0 && v < 100) ? v : null; }
+  function capRateOf(c) {
+    var r = String((c && c.rate) || '').trim(), fromTxt = false;
+    if (!r) { r = String((c && c.txt) || ''); fromTxt = true; }
+    if (!r) return null;
+    if (/CD|변동|연동|비공개/.test(r)) return null;   /* 변동금리 — 기준금리 상수 없음 → 가정 금리 */
+    if (fromTxt) {
+      var mt = r.match(/고정\s*([\d.]+)\s*%/);
+      var tv = mt ? Number(mt[1]) : NaN;
+      return (tv > 0 && tv < 30) ? tv : null;
+    }
+    var m = r.match(/(\d+(?:\.\d+)?)\s*(?:[~∼]\s*(\d+(?:\.\d+)?))?/);
+    if (!m) return null;
+    var v = m[2] ? (Number(m[1]) + Number(m[2])) / 2 : Number(m[1]);
+    return (v > 0 && v < 30) ? v : null;
+  }
+  function sellerFinOf(p, buyV) {
+    var c = capRecOf(p), ver = !!(c && capGradeOK(c));
+    var D = null, ltv = null, rate = null, src = '가정', rateSrc = '가정', grade = '';
+    if (ver) {
+      grade = String(c.grade || c.conf || '').charAt(0);
+      var ln = capLoanOf(c);
+      if (ln) { D = ln; src = '기록'; }
+      else {
+        var lv = capLtvOf(c);
+        if (lv) { ltv = lv; D = buyV * lv / 100; src = '기록'; }
+      }
+      var rt = capRateOf(c);
+      if (rt != null) { rate = rt; rateSrc = '기록'; }
+    }
+    if (D == null) { ltv = exitAdj().ltv; D = buyV * ltv / 100; }
+    if (rate == null) rate = exitAdj().rate;
+    return { D: D, ltv: ltv, rate: rate, src: src, rateSrc: rateSrc, grade: grade };
+  }
+  function sellerLoanTxt(s) {
+    if (!s) return '';
+    return s.loanSrc === '기록'
+      ? ('대출 ' + comma1(s.loan) + '억(기록' + (s.capGrade ? ' ' + s.capGrade + '등급' : '') + ') · LTV ' + n1(s.ltvUsed) + '%')
+      : ('LTV ' + n1(s.ltvUsed) + '% 가정 · 대출 ' + comma1(s.loan) + '억');
+  }
+  function sellerKpiSub(s) {
+    if (!s) return '';
+    var a = s.mode === 'wipe' ? '매각가 < 대출 → 에쿼티 전액 손실 · '
+      : (s.mode === 'guard' ? '대출 ' + comma1(s.loan) + '억 = LTV ' + n1(s.ltvUsed) + '% ≥ 95% → 비레버리지 · ' : '');
+    return a + '비레버 ' + sgn(s.irr, 1) + ' · ' + sellerLoanTxt(s) + ' · 금리 ' + n1(s.rate) + '%(' + (s.rateSrc === '기록' ? '기록' : '가정') + ')' +
+      ' · ×' + n2(s.mult) + ' · ' + n1(s.n) + '년 (매입시점 → 2026.4Q)';
+  }
+  function sellerTip(s) {
+    if (!s) return '';
+    return '에쿼티 IRR = ((적용 매각가 − 대출) ÷ (매입원본 − 대출))^(1/보유연수) − 1 · 운영수익(NOI)·이자 정산 제외한 매각차익 기준' +
+      ' · ' + sellerLoanTxt(s) + (s.loanSrc === '기록' ? '' : ' (전역 가정)') +
+      ' · 초기 에쿼티 ' + comma1(s.e0) + '억 · 금리 ' + n1(s.rate) + '%(' + (s.rateSrc === '기록' ? '기록' : '가정') + ')' +
+      (s.eqMult != null ? ' · 에쿼티 배수 ×' + n2(s.eqMult) : '') +
+      ' · 비레버리지 IRR ' + sgn(s.irr, 1) + ' ( (적용 매각가 ÷ 매입원본)^(1/보유연수) − 1 )';
+  }
+
   /* ─────────────── 물건 1건 종합 ─────────────── */
   var MEMO = {};
   function evalOf(p) {
@@ -2161,7 +2259,17 @@
       var n = (NOW_POS - qpos(b.when)) / 4;
       if (!(n > 0.25)) n = 0.25;
       var mult = r.appPrice / r.basisTotal;
-      r.seller = { n: n, mult: mult, irr: (Math.pow(mult, 1 / n) - 1) * 100, appPrice: r.appPrice };
+      var irrU = (Math.pow(mult, 1 / n) - 1) * 100;   /* 비레버리지 — 종전 매도인 IRR */
+      var fin = sellerFinOf(p, b.v);
+      var ltvUsed = (b.v > 0) ? (fin.D / b.v * 100) : null;
+      var e0 = r.basisTotal - fin.D;
+      var eqIrr = irrU, eqMult = null, mode = 'guard';
+      if (ltvUsed != null && ltvUsed < 95 && e0 > 0) {
+        if (r.appPrice - fin.D <= 0) { eqIrr = -100; mode = 'wipe'; }
+        else { eqMult = (r.appPrice - fin.D) / e0; eqIrr = (Math.pow(eqMult, 1 / n) - 1) * 100; mode = 'eq'; }
+      }
+      r.seller = { n: n, mult: mult, irr: irrU, eqIrr: eqIrr, eqMult: eqMult, mode: mode, appPrice: r.appPrice,
+        loan: fin.D, loanSrc: fin.src, ltvUsed: ltvUsed, rate: fin.rate, rateSrc: fin.rateSrc, capGrade: fin.grade, e0: e0 };
     }
     MEMO[p.id] = r;
     return r;
@@ -2176,7 +2284,7 @@
     arr.sort(function (a, b) {
       var ta = tierOf(a), tb = tierOf(b);
       if (ta !== tb) return ta - tb;
-      if (ta === 0) { if (b.seller.irr !== a.seller.irr) return b.seller.irr - a.seller.irr; }
+      if (ta === 0) { if (b.seller.eqIrr !== a.seller.eqIrr) return b.seller.eqIrr - a.seller.eqIrr; }
       else if (ta === 1) {
         var ma = multOf(a), mb = multOf(b);
         if (ma == null && mb != null) return 1;
@@ -2255,7 +2363,7 @@
     function cell(n, l, cls) { return '<div class="exsumc' + (cls ? ' ' + cls : '') + '"><b>' + n + '</b><span>' + l + '</span></div>'; }
     return '<div class="exsum">' +
       cell(c.n, '대상 전체') +
-      cell(c.irrN, '매도인 IRR 산출(우선순위)') +
+      cell(c.irrN, '매도인 에쿼티 IRR 산출(우선순위)') +
       cell(c.coreN, 'Core/Core+ 역산 가능') +
       cell(c.vaN, 'Value-Add 역산 가능(증축 ' + c.expN + ' · 호텔 ' + c.hotelN + ' · DC ' + c.dcN + ')') +
       cell(c.condN, 'Value-Add 조건부·참고(적용·순위 제외)', 'excondc') +
@@ -2342,9 +2450,15 @@
   }
   function sellerCell(r) {
     if (r.seller) {
-      var cls = r.seller.irr >= 10 ? 'scoregood' : (r.seller.irr < 0 ? 'scorebad' : '');
-      return '<td class="num exirr"><span class="' + cls + '">' + sgn(r.seller.irr, 1) + '</span>' +
-        '<span class="scoremut">×' + n2(r.seller.mult) + ' · ' + n1(r.seller.n) + '년</span></td>';
+      var s = r.seller;
+      var cls = s.eqIrr >= 10 ? 'scoregood' : (s.eqIrr < 0 ? 'scorebad' : '');
+      var sub = s.mode === 'guard'
+        ? ('LTV ' + n1(s.ltvUsed) + '% → 비레버')
+        : ('비레버 ' + sgn(s.irr, 1) + ' · LTV ' + n1(s.ltvUsed) + '% ' + (s.loanSrc === '가정' ? '가정' : '기록'));
+      var sub2 = (s.mode === 'wipe' ? '매각가<대출 · 에쿼티 전손 · ' : '') + '×' + n2(s.mult) + ' · ' + n1(s.n) + '년';
+      return '<td class="num exirr" title="' + esc(sellerTip(s)) + '"><span class="' + cls + '">' + sgn(s.eqIrr, 1) + '</span>' +
+        '<span class="scoremut">' + esc(sub) + '</span>' +
+        '<span class="scoremut">' + esc(sub2) + '</span></td>';
     }
     if (r.buy && !r.buy.when) {
       var m = multOf(r);
@@ -2524,7 +2638,7 @@
       '<th class="num">Core/Core+ 역산 매각가' + (adm ? '<br>(IRR ' + n1(prof.coreIrr) + '% · CoC ' + n1(prof.coreCoc) + '% 보수)' : '') + '</th>' +
       '<th class="num">쉐어딜 기준 역산 매각가<br>(Core 동일 기준 · 취득세 없음)</th>' +
       '<th class="num">Value-Add 역산 매각가' + (adm ? '<br>(IRR ' + n1(prof.vaIrr) + '% · 최적 전략)' : '') + '</th>' +
-      '<th>적용 전략</th><th class="num">매도인 IRR<br>(매입원본 → 매각가)</th><th>상태 · 실거래</th></tr></thead>';
+      '<th>적용 전략</th><th class="num">매도인 에쿼티 IRR<br>(매입원본 → 매각가 · 레버드)</th><th>상태 · 실거래</th></tr></thead>';
   }
   /* 2026-12-24 지시 — 물건명 아래에 면적(평) 표시 */
   function pyOf(p) {
@@ -2592,8 +2706,8 @@
         { k: 'coreIrr', l: 'Core/Core+ 레버드 IRR', u: '%', step: 0.1, min: 1, max: 40 },
         { k: 'coreCoc', l: 'Core/Core+ CoC', u: '%', step: 0.1, min: 1, max: 40 },
         { k: 'vaIrr', l: '밸류애드 IRR', u: '%', step: 0.1, min: 1, max: 60 },
-        { k: 'ltv', l: 'LTV', u: '%', step: 1, min: 0, max: 95 },
-        { k: 'rate', l: '금리', u: '%', step: 0.1, min: 0, max: 30 },
+        { k: 'ltv', l: 'LTV (에쿼티 IRR 가정 · 기록 없는 물건)', u: '%', step: 1, min: 0, max: 95 },
+        { k: 'rate', l: '금리 (에쿼티 IRR · 기록 없을 때)', u: '%', step: 0.1, min: 0, max: 30 },
         { k: 'hold', l: '보유기간', u: '년', step: 1, min: 1, max: 20 }
       ] },
       { g: 'Exit Cap — 기준 대비 보정 (호텔은 호텔 카드의 물건별 보정값이 우선)', items: [
@@ -2611,7 +2725,7 @@
   function exadjPanelHTML() {
     var A = exitAdj(), d = exadjDefaults();
     var h = '<div class="exhedit exadjpanel" id="exitAdjoint"' + (EXADJ_OPEN ? '' : ' hidden') + '>';
-    h += '<div class="exhedit-t">✏️ 가정 수정 — 숫자를 바꾸면 이 표와 물건 상세의 역산 매각가·순위·매도인 IRR·호텔 컨버전이 바로 다시 계산됩니다. 보정값은 이 브라우저 전체 공통(jkcm:exitadj:v1)으로 저장되고 관리자 모드에서만 적용됩니다. 일반(팀) 모드에서는 기본값 기준 결과가 보입니다.</div>';
+    h += '<div class="exhedit-t">✏️ 가정 수정 — 숫자를 바꾸면 이 표와 물건 상세의 역산 매각가·순위·매도인 에쿼티 IRR·호텔 컨버전이 바로 다시 계산됩니다. LTV·금리는 Core/Core+ 역산 매각가 입력이자, 매도인 에쿼티 IRR 에서 자본구조 기록(등급 A·B)이 없는 물건의 가정 대출·금리입니다(기록이 있는 물건은 기록 우선). 보정값은 이 브라우저 전체 공통(jkcm:exitadj:v1)으로 저장되고 관리자 모드에서만 적용됩니다. 일반(팀) 모드에서는 기본값 기준 결과가 보입니다.</div>';
     exadjFieldDefs().forEach(function (grp) {
       h += '<div class="exhfg"><h5>' + esc(grp.g) + '</h5><div class="exhgrid2">';
       grp.items.forEach(function (f) {
@@ -2659,7 +2773,7 @@
       ? ((secNow && secNow !== 'ALL' ? '<b>' + esc(secNow) + '</b> ' : '') + arr.length + '건' + (arr.length < totAll ? ' / 전체 ' + totAll + '건' : ' 전체'))
       : ((EXIT_SEC === '전체' || isGdGovSec(EXIT_SEC)) ? (arr.length + '건 전체') : ('<b>' + esc(EXIT_SEC) + '</b> ' + arr.length + '건 / 전체 ' + all.length + '건'));
     var h = '<div class="block scorerank exitrank' + (EXIT_HIDEGRAY ? ' exhidegray' : '') + '" id="exitRankAll">' +
-      '<h2>📈 역산 매각가 · 매도인 IRR 우선순위 — ' + headTxt + ' <span>' + (adm ? ('Core/Core+ ' + n1(prof.coreIrr) + '%·CoC ' + n1(prof.coreCoc) + ' · Value-Add IRR ' + n1(prof.vaIrr) + '% · ') : '') + '매도인 매입원본(부대비용 포함) 대비 역산 매각가 IRR 높은 순</span></h2>' +
+      '<h2>📈 역산 매각가 · 매도인 에쿼티 IRR 우선순위 — ' + headTxt + ' <span>' + (adm ? ('Core/Core+ ' + n1(prof.coreIrr) + '%·CoC ' + n1(prof.coreCoc) + ' · Value-Add IRR ' + n1(prof.vaIrr) + '% · ') : '') + '에쿼티 IRR(매각차익 기준 · 레버드) 높은 순 — 비레버리지 병기</span></h2>' +
       exadjBarHTML(adm) +
       exitSectorTabsHTML(pool) +
       sumHTML(c) +
@@ -2670,8 +2784,11 @@
       (pstCount() ? '<button type="button" class="btn sm" data-pst-resetall="1">↺ 기본값 복원</button>' : '') + '</div>' +
       '<div class="scorewrap exitwrap"><table class="anat scoret exitt">' + tableHead(adm, prof) + '<tbody>' + rows + '</tbody></table></div>' +
       '<p class="ananote"><b>읽는 법</b> — 역산 매각가 = 요구수익률' + (adm ? ('(Core/Core+ IRR ' + n1(prof.coreIrr) + '%·CoC ' + n1(prof.coreCoc) + '% / 밸류애드 IRR ' + n1(prof.vaIrr) + '%)') : '') + '을 맞추는 매수자의 <b>최대 매수 가능 가격</b>입니다. ' +
-      '적용 매각가 = 산출 가능한 전략(Core/Core+ · 증축 · 호텔 컨버전 · 데이터센터 컨버전) 중 가장 높은 역산 매각가입니다. <b>지구단위계획 고시 검증에서 숙박이 조건부·미확인인 오피스는 호텔 컨버전을 조건부·참고로만 표시하고 적용 매각가·순위·매도인 IRR에서 제외</b>했습니다. ' +
-      '매도인 IRR = (적용 매각가 ÷ 매도인 매입원본)^(1/보유연수) − 1 — <b>가격 차익 기준 연환산</b>(운영 현금흐름 제외) · 보유연수 = 매입시점 → 2026.4Q(현재) · 연도만 확인된 매입시점은 2분기 기준. ' +
+      '적용 매각가 = 산출 가능한 전략(Core/Core+ · 증축 · 호텔 컨버전 · 데이터센터 컨버전) 중 가장 높은 역산 매각가입니다. <b>지구단위계획 고시 검증에서 숙박이 조건부·미확인인 오피스는 호텔 컨버전을 조건부·참고로만 표시하고 적용 매각가·순위·매도인 에쿼티 IRR에서 제외</b>했습니다. ' +
+      '매도인 에쿼티 IRR = ((적용 매각가 − 대출) ÷ (매입원본 − 대출))^(1/보유연수) − 1 — <b>레버드 에쿼티 IRR(매각차익 기준)</b>으로 운영 현금흐름(NOI)·이자 정산은 제외했습니다. ' +
+      '대출 = 자본구조 기록(등급 A·B: 공시·보도·당사 확인)의 대출금 우선 · 없으면 같은 기록의 LTV×매입가 · 없으면 매입가×LTV ' + n1(exitAdj().ltv) + '% 가정(등급 C 추정·X 미확인과 기록 없는 물건 — 표의 ✏️ 가정 수정 반영). ' +
+      '금리 = 기록 고정금리(변동금리·미확인은 ' + n1(exitAdj().rate) + '% 가정) — 순수 매각차익 산식이라 금리는 계산에 쓰지 않고 기록·표시용입니다. ' +
+      '셀 아래 <b>비레버</b> = 종전 매도인 IRR (적용 매각가 ÷ 매입원본)^(1/보유연수) − 1 · 적용 매각가 ≤ 대출이면 에쿼티 전액 손실(−100%), 대출 ÷ 매입가 ≥ 95%면 비레버리지로 표시합니다. 보유연수 = 매입시점 → 2026.4Q(현재) · 연도만 확인된 매입시점은 2분기 기준. ' +
       '매입원본 = 매입가' + (adm ? ' + 취득 부대비용(오피스 6.4% · 물류 4.6% 가정, 그 외 섹터 미반영)' : ' (부대비용 포함 — 섹터별 가정)') + '. ' +
       '<b>매입가 옆에는 매입 시점을 병기</b>했고, 시점이 확인되지 않으면 ‘매입시점 미확인’으로 둡니다. ' +
       '<b>지분 일부 매각(예: 카카오 판교아지트 — 지분 49.9% 매각 4,800억)</b>은 건물 전체 거래가 아니므로 전체 환산값(추산)으로 계산하고 ⚠ 경고를 붙였습니다. ' +
@@ -2682,13 +2799,18 @@
       '<b>거래 완료(회색톤)</b> 행은 상태 칸에 실제 거래가와 평당 금액(매각가 ÷ 연면적)을 함께 표시합니다 — 확인되지 않으면 미확인으로 둡니다. ' +
       '순위 아래 체크박스는 <b>수임 추진 · 보류</b> 판단(물건 리스트 행·상세의 판단과 같은 상태)입니다. ' +
       '매입시점이 없어 IRR 산출이 안 되는 물건은 뒤로(시점 미확인), 매입원본이 없는 물건은 맨 뒤(원본 미확인)로 보냈습니다. ' +
-      '<b>지구단위계획 고시 검증</b> — 매도인 IRR 상위 오피스 20건은 2026-12-24 실제 지구단위계획·정비구역 고시, 숙박/데이터센터 허용 여부, 건축물대장 용적률(현황 vs 허용)을 확인해 반영(<b>🏛️ 고시 검증</b> 배지 · 상세 카드에 근거 표). 검증 결과 숙박 불허는 호텔 컨버전 비적합, <b>숙박 조건부·미확인은 조건부·참고(적용 매각가·순위 제외)</b>, 용적률 포화는 증축 비적합으로 반영했고, 20건 밖은 토지이음 조사본(JKCM_FAR) 상태에 따라 <b>고시 확인</b>·<b>고시 미확보 · 조례 적용</b>·<b>지구단위 미해당 · 조례 적용</b>·<b>지구단위 미조회</b>로 구분해 표시합니다. INNO88(off-061)의 케펠자산운용 CF 모델(2026-06-10)과 제안서·IM 원문 E.NOC 3종(312,147·303,106·319,762원)·렌트롤 실적, 제안서 vFFF(2025.10)·다온(idab) 2025.06 외부 가치추정은 상세 카드·밸류에이션 탭에 참고로 분리 병기했습니다.</p>' +
+      '<b>지구단위계획 고시 검증</b> — 우선순위 상위 오피스 20건(2026-12-24 검증 대상)은 2026-12-24 실제 지구단위계획·정비구역 고시, 숙박/데이터센터 허용 여부, 건축물대장 용적률(현황 vs 허용)을 확인해 반영(<b>🏛️ 고시 검증</b> 배지 · 상세 카드에 근거 표). 검증 결과 숙박 불허는 호텔 컨버전 비적합, <b>숙박 조건부·미확인은 조건부·참고(적용 매각가·순위 제외)</b>, 용적률 포화는 증축 비적합으로 반영했고, 20건 밖은 토지이음 조사본(JKCM_FAR) 상태에 따라 <b>고시 확인</b>·<b>고시 미확보 · 조례 적용</b>·<b>지구단위 미해당 · 조례 적용</b>·<b>지구단위 미조회</b>로 구분해 표시합니다. INNO88(off-061)의 케펠자산운용 CF 모델(2026-06-10)과 제안서·IM 원문 E.NOC 3종(312,147·303,106·319,762원)·렌트롤 실적, 제안서 vFFF(2025.10)·다온(idab) 2025.06 외부 가치추정은 상세 카드·밸류에이션 탭에 참고로 분리 병기했습니다.</p>' +
       (adm ? ('<details class="exassume"><summary>가정 · 산식 자세히 (공통 상수 · Value-Add 전략 가정 · 호텔 컨버전 ADR 모델)</summary>' +
       '<div class="exassumeb">' +
       '<p class="ananote"><b>Core/Core+</b> — 사내 요구수익률 프로필(VA_PROFILE · 코어 앤 코어플러스): 레버드 IRR ' + n1(prof.coreIrr) + '% · 평균 CoC ' + n1(prof.coreCoc) + '%. ' +
       '입력: 시장 임대료·공실·Exit Cap은 잣대 v2와 같음(오피스 RSquare 2026 Q3 권역×규모 명목임대료·공실 · BBD Cap 대용치 4.2% / 물류 CM DA1 2026 2Q · 3Q Cap), ' +
       '임대면적 = props.area(연면적) × 100%(계약면적≈연면적 — 종로플레이스 13,835평 확인, 70% 환산은 참고 토글), 임대면적 100% · 관리비 별도 수령 가정(순 OPEX 오피스 5%·물류 10% — 실측 보정, 잣대 v2 가정 상수 참조), 임대료 상승 2%/년, 보유 5년, 매각 부대비용 0.5%, 취득 부대비용 6.4%(오피스)/4.6%(물류), ' +
-      'LTV·금리·보유기간 = LTV ' + n1(exitAdj().ltv) + '% · 금리 ' + n1(exitAdj().rate) + '% · 보유 ' + exitAdj().hold + '년' + (exadjCount() ? ' (✏️ 가정 수정 보정 ' + exadjCount() + '개 적용)' : ' 일괄 가정') + '(전 물건 · 자본구조 기록 승계 안 함 — 기록 금리·LTV는 자본구조 카드의 기록으로만 남김). Exit Cap = 권역·섹터 기준 Cap(오피스 BBD 4.2% 등 · 물류 2026 3Q)에 ' + (exitAdj().capOffice != null ? '오피스 기준 ' + n1(exitAdj().capOffice) + '% · ' : '') + (exitAdj().capLog != null ? '물류 기준 ' + n1(exitAdj().capLog) + '% · ' : '') + '전체 보정 ' + (exitAdj().capAdj > 0 ? '+' : '') + n1(exitAdj().capAdj) + '%p 적용. IRR 기준(레버드 IRR ' + n1(prof.coreIrr) + '%)과 CoC 기준(평균 CoC ' + n1(prof.coreCoc) + '%)을 각각 역산해 <b>작은 값(보수적)</b>을 씁니다.</p>' +
+      'LTV·금리·보유기간 = LTV ' + n1(exitAdj().ltv) + '% · 금리 ' + n1(exitAdj().rate) + '% · 보유 ' + exitAdj().hold + '년' + (exadjCount() ? ' (✏️ 가정 수정 보정 ' + exadjCount() + '개 적용)' : ' 일괄 가정') + '(Core/Core+ 역산 매각가 산출에는 전 물건 일괄 가정 — 자본구조 기록 승계 안 함. 표의 매도인 에쿼티 IRR 은 자본구조 기록(A·B 등급)이 있는 물건은 그 대출금·금리를 우선 쓰고, 기록이 없을 때만 이 가정값을 씁니다). Exit Cap = 권역·섹터 기준 Cap(오피스 BBD 4.2% 등 · 물류 2026 3Q)에 ' + (exitAdj().capOffice != null ? '오피스 기준 ' + n1(exitAdj().capOffice) + '% · ' : '') + (exitAdj().capLog != null ? '물류 기준 ' + n1(exitAdj().capLog) + '% · ' : '') + '전체 보정 ' + (exitAdj().capAdj > 0 ? '+' : '') + n1(exitAdj().capAdj) + '%p 적용. IRR 기준(레버드 IRR ' + n1(prof.coreIrr) + '%)과 CoC 기준(평균 CoC ' + n1(prof.coreCoc) + '%)을 각각 역산해 <b>작은 값(보수적)</b>을 씁니다.</p>' +
+      '<p class="ananote"><b>매도인 에쿼티 IRR (2026-12-25 · 레버드)</b> — ((적용 매각가 − 대출금) ÷ (매입원본 − 대출금))^(1/보유연수) − 1 · 초기 에쿼티 = 매입원본 − 대출금 · 운영수익(NOI)·이자 정산은 제외한 <b>매각차익 기준</b>입니다. ' +
+      '대출금 = ① 자본구조 기록(자산 cap 우선 · 물건 cap) 중 등급 A·B(공시·보도·당사 확인)의 대출금(loan) → ② 같은 기록의 LTV×매입가 → ③ 없으면 이 전역 가정 LTV ' + n1(exitAdj().ltv) + '%(기본 60%) × 매입가. 등급 C(추정)·X(미확인)는 기록으로 쓰지 않고 가정으로 둡니다(셀에 ‘가정’ 표시). ' +
+      '금리 = 기록 고정금리(숫자 · 범위는 중간값) — CD 91일물 연동 등 변동금리는 기준금리 상수가 없어 전역 가정 금리 ' + n1(exitAdj().rate) + '%(기본 5.7%)로 대체하고 ‘가정’으로 표시합니다. 이 산식은 순수 매각차익 기준이라 금리는 계산에 쓰지 않고 기록·표시용입니다. ' +
+      '대출금 ÷ 매입가 ≥ 95% 또는 초기 에쿼티 ≤ 0 이면 비레버리지로 되돌리고, 적용 매각가 ≤ 대출금이면 에쿼티 전액 손실(−100%)로 표시합니다. ' +
+      '셀에는 에쿼티 IRR(굵게) + ‘비레버 X% · LTV Y%(가정/기록)’ + ‘×배수 · 보유연수’를 병기합니다 — 비레버리지 = 종전 매도인 IRR (적용 매각가 ÷ 매입원본)^(1/보유연수) − 1.</p>' +
       '<p class="ananote"><b>Value-Add</b> — 밸류애드 IRR ' + n1(prof.vaIrr) + '% · 전략 가정은 valuation.js 밸류애드 전략(VA_STRAT) 기본값 그대로: ' +
       '① 증축 = 임대료 +12% · 공실 −1%p · CapEx 700만원/평 · Exit Cap −0.2%p · 성장 2.3% ' +
       '② 데이터센터 컨버전 = 임대료 +150% · 공실 0 · CapEx 600만원/평(물류 650) · Exit Cap +0.5%p · 성장 3.5%. ' +
@@ -2772,7 +2894,7 @@
       }
       return '<div class="exvzbox' + (fi && /고시 확인/.test(String(fi.gosiStatus || '')) ? '' : ' exvzbox-no') + '"><b>🏛️ 지구단위계획·고시</b> ' + b2 +
         '<p class="kv-note">' + kv + '</p>' +
-        '<p class="kv-note">숙박/데이터센터 허용 여부·증축 여유는 매도인 IRR 상위 오피스 20건만 개별 고시로 검증했습니다 — 이 물건은 용도지역 조례·조사본 허용 용적률로 산출했습니다.</p></div>';
+        '<p class="kv-note">숙박/데이터센터 허용 여부·증축 여유는 우선순위 상위 오피스 20건만 개별 고시로 검증했습니다 — 이 물건은 용도지역 조례·조사본 허용 용적률로 산출했습니다.</p></div>';
     }
     var lod = vz.lodging || {}, dc = vz.dc || {};
     function sw(s) { return s || '미확인'; }
@@ -2906,7 +3028,7 @@
     var rows = sc.rows.map(function (x) { return '<tr><th>' + esc(x[0]) + '</th><td>' + esc(x[1]) + '</td></tr>'; }).join('');
     return '<div class="exvzbox exscbox" id="exsc-' + esc(p.id) + '"><b>🧭 ' + esc(sc.title) + '</b> <span class="exvz exvz-yes">' + esc(sc.grade) + ' · 적용 매각가 제외</span>' +
       '<table class="anat exvzt"><tbody>' + rows + '</tbody></table>' +
-      '<p class="ananote">검토 시나리오일 뿐 적용 매각가·순위·매도인 IRR 산정에는 넣지 않았습니다.</p></div>';
+      '<p class="ananote">검토 시나리오일 뿐 적용 매각가·순위·매도인 에쿼티 IRR 산정에는 넣지 않았습니다.</p></div>';
   }
   function vaBestOf(r) {
     var vb = null;
@@ -2933,7 +3055,7 @@
       '<div><span>쉐어딜 기준 역산 매각가' + shareLabHTML(r.share) + '</span><b>' + (r.share && r.share.price != null ? comma(r.share.price) + '억' : '미확인') + '</b><i>' + esc(shareKpiSub(r.share, adm)) + '</i></div>' +
       '<div><span>Value-Add 역산 매각가</span><b>' + (vaBest != null ? comma(vaBest) + '억' : '—') + '</b><i>' + (vaBest != null ? ('증축 · 호텔 · DC 중 최고(조건부 제외' + (vcb ? ' · 조건부·참고 ' + esc(vcb.label) + ' ' + comma(vcb.price) + '억' : '') + ')') : (vcb ? ('조건부·참고만 — ' + esc(vcb.label) + ' ' + comma(vcb.price) + '억(적용 제외)') : '산출 가능 전략 없음')) + '</i></div>' +
       '<div><span>적용 전략 · 매각가</span><b>' + (r.appLabel ? esc(r.appLabel) + ' ' + comma(r.appPrice) + '억' : '—') + '</b><i>산출 가능한 전략 중 최고(조건부·참고 제외)</i></div>' +
-      '<div><span>매도인 IRR (가격 차익)</span><b class="' + (r.seller && r.seller.irr >= 10 ? 'scoregood' : (r.seller && r.seller.irr < 0 ? 'scorebad' : '')) + '">' + (r.seller ? sgn(r.seller.irr, 1) : '—') + '</b><i>' + (r.seller ? ('×' + n2(r.seller.mult) + ' · ' + n1(r.seller.n) + '년 (매입시점 → 2026.4Q)') : (r.buy && !r.buy.when ? '매입시점 미확인' : (r.buy ? '매각가 미산출' : '매입원본 미확인'))) + '</i></div>' +
+      '<div><span>매도인 에쿼티 IRR (가격 차익 · 레버드)</span><b class="' + (r.seller && r.seller.eqIrr >= 10 ? 'scoregood' : (r.seller && r.seller.eqIrr < 0 ? 'scorebad' : '')) + '">' + (r.seller ? sgn(r.seller.eqIrr, 1) : '—') + '</b><i>' + (r.seller ? esc(sellerKpiSub(r.seller)) : (r.buy && !r.buy.when ? '매입시점 미확인' : (r.buy ? '매각가 미산출' : '매입원본 미확인'))) + '</i></div>' +
       (r.gray.tone === 'done' ? (function () { var so0 = saleOfEff(p, 'done'); return '<div class="exsales"><span>실제 거래가 (매각 완료)</span><b>' + (so0 ? comma(so0.amount) + '억' : '미확인') + '</b><i>' + esc(so0 ? ((so0.perPy ? '평당 ' + comma(so0.perPy) + '만원' : '평당 미확인(면적 미기재)') + (so0.date ? ' · 종결 ' + so0.date : '') + (so0.buyer ? ' · 매수자 ' + so0.buyer : '') + (so0.basis ? ' · ' + so0.basis : '')) : '실제 거래가 미확인') + '</i></div>'; })() : '') +
       '<div><span>상태 (회색톤)</span><b>' + (r.gray.tone ? esc(r.gray.label) : '우선 검토 대상') + '</b><i>' + esc(r.gray.tone ? (r.gray.note || '') : '자문사 선정 전 · 진행 전') + '</i></div>' +
       '</div>';
@@ -2952,7 +3074,7 @@
     if (B && B.stakeWarn) { var sw0 = B.stakeWarn(p); if (sw0) wlines.push(sw0); }
     if (B && B.scopeWarn) { var scw0 = B.scopeWarn(p); if (scw0) wlines.push(scw0); }
     var h = '<div class="dsec exitcard' + (r.gray.tone ? ' exgraycard exgraycard-' + r.gray.tone : '') + '" id="exitcard-' + esc(p.id) + '">' +
-      '<h3>📈 역산 매각가 · 매도인 IRR <span class="sub2">' + (rank ? ('우선순위 ' + rank + '위 / ' + (rankTotal || propsAll().length) + '건' + ((EXIT_SEC !== '전체' && !isGdGovSec(EXIT_SEC)) ? ' (' + esc(EXIT_SEC) + ')' : '')) : '') + (adm ? (' · Core/Core+ IRR ' + n1(prof.coreIrr) + '%·CoC ' + n1(prof.coreCoc) + ' · Value-Add IRR ' + n1(prof.vaIrr) + '%') : '') + '</span> ' + grayBadge(r.gray) + ' ' + vzBadgeHTML(vzOf(p.id), false) + '</h3>';
+      '<h3>📈 역산 매각가 · 매도인 에쿼티 IRR <span class="sub2">' + (rank ? ('우선순위 ' + rank + '위 / ' + (rankTotal || propsAll().length) + '건' + ((EXIT_SEC !== '전체' && !isGdGovSec(EXIT_SEC)) ? ' (' + esc(EXIT_SEC) + ')' : '')) : '') + (adm ? (' · Core/Core+ IRR ' + n1(prof.coreIrr) + '%·CoC ' + n1(prof.coreCoc) + ' · Value-Add IRR ' + n1(prof.vaIrr) + '%') : '') + '</span> ' + grayBadge(r.gray) + ' ' + vzBadgeHTML(vzOf(p.id), false) + '</h3>';
     h += exitKpisHTML(r, prof, adm);
     if (r.gray.tone === 'done' || pstOverrideStatus(p)) {
       var soD = saleOfEff(p, r.gray.tone);
@@ -2961,7 +3083,7 @@
         : '실제 거래가 미확인') + '</p>';
     }
     if (wlines.length) h += '<p class="kv-note buywarn"><b>' + wlines.map(esc).join('</b><br><b>') + '</b></p>';
-    if (vcb) h += '<p class="anawarn excondwarn"><b>⚠ ' + esc(vcb.obj.condGrade || '조건부') + ' · 참고 — 적용 매각가·순위 제외</b> — ' + esc(vcb.label) + ' ' + comma(vcb.price) + '억: ' + esc(vcb.obj.condNote || '조건부') + '. 적용 매각가·순위·매도인 IRR 산정에서 제외했습니다.</p>';
+    if (vcb) h += '<p class="anawarn excondwarn"><b>⚠ ' + esc(vcb.obj.condGrade || '조건부') + ' · 참고 — 적용 매각가·순위 제외</b> — ' + esc(vcb.label) + ' ' + comma(vcb.price) + '억: ' + esc(vcb.obj.condNote || '조건부') + '. 적용 매각가·순위·매도인 에쿼티 IRR 산정에서 제외했습니다.</p>';
     if (r.buy && p.buyNote) h += '<p class="kv-note">' + esc(p.buyNote) + '</p>';
     h += '<div class="scorewrap exitstrat"><table class="anat scoret exstratt"><thead><tr><th>전략</th><th class="num">역산 매각가</th><th>조건 · 가정 · 사유</th></tr></thead><tbody>' +
       '<tr class="' + (r.core.status === 'ok' ? 'exok' : 'exna') + '"><th>Core/Core+' + (adm ? (' (IRR ' + n1(prof.coreIrr) + '% · CoC ' + n1(prof.coreCoc) + '%)') : '') + '</th><td class="num">' +
@@ -2969,7 +3091,16 @@
       esc(r.core.price != null ? (adm ? (r.core.hotelCap ? ('호텔 entry cap ' + n2(r.core.entryCap) + '% → ' + n1(prof.coreIrr) + '% 기준 · ' + (r.core.src || '')) : ('IRR 기준 ' + comma(r.core.irr) + '억 · CoC 기준 ' + comma(r.core.coc) + '억 중 보수적 · ' + (r.core.mk ? r.core.mk.rentBasis + ' · ' + r.core.mk.vacBasis + ' · ' + r.core.mk.capBasis : ''))) : '') : (adm ? (r.core.reason || '') : '')) + '</td></tr>' +
       shareRowHTML(r, adm) + vaRowHTML(r.va.exp, adm) + vaRowHTML(r.va.hotel, adm) + vaRowHTML(r.va.dc, adm) +
       '</tbody></table></div>';
-    if (adm) h += '<p class="kv-note">매도인 IRR = (적용 매각가 ÷ 매도인 매입원본)^(1/보유연수) − 1 · 가격 차익 기준 연환산(운영 현금흐름 제외) · 보유연수 = 매입시점 → 2026.4Q. 부대비용 = 오피스 6.4% · 물류 4.6% 가정. Value-Add 가정은 valuation.js 밸류애드 전략(VA_STRAT) 기본값(보유 5년 · CapEx = 연면적 × 단가)입니다.</p>';
+    if (adm) {
+      var sq0 = '';
+      if (r.seller) {
+        sq0 = ' 이 물건: ' + esc(sellerLoanTxt(r.seller)) + ' · 초기 에쿼티 ' + comma1(r.seller.e0) + '억' +
+          (r.seller.eqMult != null ? ' · 에쿼티 배수 ×' + n2(r.seller.eqMult) : '') +
+          ' · 금리 ' + n1(r.seller.rate) + '%(' + (r.seller.rateSrc === '기록' ? '기록' : '가정') + ')' +
+          (r.seller.mode === 'wipe' ? ' · 적용 매각가 ≤ 대출 → 에쿼티 전액 손실' : (r.seller.mode === 'guard' ? ' · LTV ≥ 95% → 비레버리지 적용' : '')) + '.';
+      }
+      h += '<p class="kv-note">매도인 에쿼티 IRR = ((적용 매각가 − 대출) ÷ (매입원본 − 대출))^(1/보유연수) − 1 · 운영 현금흐름(NOI)·이자 정산 제외한 매각차익 기준 레버드 IRR · 대출 = 자본구조 기록(등급 A·B) 대출금 → 기록 LTV×매입가 → 가정 LTV ' + n1(exitAdj().ltv) + '% 순 · 보유연수 = 매입시점 → 2026.4Q. 비레버 = (적용 매각가 ÷ 매입원본)^(1/보유연수) − 1.' + sq0 + ' 부대비용 = 오피스 6.4% · 물류 4.6% 가정. Value-Add 가정은 valuation.js 밸류애드 전략(VA_STRAT) 기본값(보유 5년 · CapEx = 연면적 × 단가)입니다.</p>';
+    }
     /* 2026-12-24 지시 — 호텔 컨버전 계산 과정(이니셜 → 결과 · 금리 포함) + ✏️ 가정 수정 (관리자 전용) */
     h += vaDetailHTML(p, 'exp');
     h += hotelDetailHTML(p);
