@@ -422,6 +422,14 @@ table.exitt td.exrank .jchk input{width:13px;height:13px}
 .gdgov-drow>td{padding:0 8px 10px;background:#fbfcfd}
 .gdgov-det{margin-top:4px}
 .gdgov-rank .exname .lnk{text-align:left}
+/* 2026-12-24 — 우선 매각 1차(파란색) · 영동대로권 후순위(회색) · 배지 */
+.gdgov-row.gdgov-prio>td{background:#e8f1fd !important}
+.gdgov-row.gdgov-prio>td.exname{box-shadow:inset 3px 0 0 #2563eb}
+.gdgov-row.gdgov-down>td{background:#f3f4f6 !important;color:#6b7280}
+.gdgov-row.gdgov-down .scorename .lnk{color:#4b5563}
+.gdgov-badge{display:inline-block;font-size:10px;font-weight:700;line-height:1.35;padding:1px 5px;border-radius:3px;white-space:nowrap;vertical-align:1px;margin-left:3px}
+.gdgov-badge.prio{background:#2563eb;color:#fff}
+.gdgov-badge.down{background:#d1d5db;color:#374151}
 
 /* 2026-12-24 — 물건 탭 전체 폭(지도 탭과 같은 폭)에서 역산 매각가 표를 화면 폭 안에 접어 넣습니다.
    1100px 이상: 가로 스크롤 없이 컬럼이 접히고 헤더는 줄바꿈. 1099px 이하(1024 등)는 기존처럼 가로 스크롤. */

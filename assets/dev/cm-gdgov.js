@@ -15,8 +15,12 @@
      건드리지 않고, 두 탭을 눌렀을 때만 이 모듈이 같은 형식(같은 컬럼)의 표를 그립니다.
    · Project GD (18블록 · 대지 8,538.7평) — **개발(신축) 과정 기준**
        입력(자료에 있는 값 그대로): 대지면적(평) · 용도지역 · 현황 · 주소(강남구 → GBD).
-       용도지역 → 법정 기준 용적률·건폐율(window.JKCM_ZONE_MASS · 개략 매스와 같은 표, 지구단위계획 미반영).
-       연면적 = 대지면적 × 기준 용적률. 임대면적 100%(사이트 관행과 동일).
+       2026-12-24 지시: 용적률을 '용도지역 법정 기준'에서 '현행 고시·조례의 허용 + 인센티브 최대'로 재산정(GD_FAR).
+         기준(고시 기준용적률) / 허용(고시 허용용적률) / 최대(허용+공개공지 등 완화) 밴드 — 기본값은 최대,
+         관리자는 select(data-gdfar)로 전환, 팀 모드는 항상 최대. 용도지역 상향·미고시 상향은 제외.
+       연면적 = 대지면적 × 적용 용적률. 임대면적 100%(사이트 관행과 동일).
+       HBU: ① 오피스 신축 ② 4성급 호텔 컨버전(hotelDevResidual — cm-exit HOTEL_M ADR 모델) 중 토지 지불가능가가 높은 쪽.
+         호텔은 객실 30실 미달 블록 배제. 우선 매각 1차 5개 블록 파랑(GD_PRIO) · 영동대로권 후순위(GD_DOWN).
        시장 임대료·공실 = **신축 prime 기준** — RSquare 2026 Q3 GBD 대형·초대형 밴드(대형 명목 123,000·
                        NOC 342,000·공실 1.4% / 초대형 명목 160,000·NOC 419,000·공실 0.6%)에서 고른 값.
                        기본 대형(2026-12-24 사용자 선택: 대형 12.3만 기본 · 초대형/평균 전환 가능). 신축 prime을
@@ -62,6 +66,131 @@
   };
   var PY_M2 = 3.305785;
   var GD_TAB = 'Project GD', GOV_TAB = '종전부동산';
+
+  /* ── 허용·상한 용적률 조사본 (2026-12-24 · 블록별 필지 전수 조회) ─────────────
+     2026-12-24 지시: "허용 용적률 + 지구단위계획·인센티브까지 다 고려한 최대한의 개발 규모로 재산정."
+       · 현행 고시·조례에 근거해 이미 적용 가능한 허용 용적률 + 인센티브 범위만 반영합니다.
+         용도지역 상향(중심상업 전환)·미고시 지구단위 상향·특별계획구역 지정 가정은 넣지 않습니다.
+       · 출처: 토지이음 토지이용계획·지구단위계획구역(건축HUB·빌딩샵AI 공개 API 경유 2026-12-24 조회, 필지별 44+필지)
+         · 서울특별시고시 제2025-263호(2025-05-08) 테헤란로 지구단위계획 결정조서 원문
+         · 서울특별시고시 제2026-87호(2026-02-19) 명동관광특구 등 63개 지구단위계획(관광숙박 특화) 고시 원문
+         · 서울특별시고시 제2016-280호(2016-09-08) 국제교류복합지구 지구단위계획 결정조서
+         · 서울특별시 도시계획조례 §48·§51②1호(시행 2026-07-13) · 건축법 §43② · 시행령 §27조의2④
+       base = 기준용적률(고시), allow = 허용용적률(고시), max = 허용 + 공개공지 등 법률 완화(고시 상한 조항),
+       hotel = 관광숙박시설 최대 용적률(테헤란로 2026-87 상한 1,040% · 국제교류 상업은 조례 120% 960%).
+       min1k = 관광숙박 용적률 완화 대지면적 기준(1,000㎡ 만점 — 서울시 관광숙박 특례 운영기준 2014.2),
+       min5k = 공개공지 설치 의무 용도 바닥면적 합계 5,000㎡(건축법 시행령 §27조의2①1호) — 블록별 충족은 면적으로 계산합니다. */
+  var GD_FAR = {
+    '01': { zone: '일반상업지역', du: '테헤란로 지구단위계획구역', base: 800, allow: 880, max: 1040, hotel: 1040,
+      basis: '테헤란로 지구단위계획(서울특별시고시 제2025-263호, 2025-05-08) — 기준 800%·허용 880% 이하',
+      maxBasis: '상한 조항: 허용 880% + 법적용적률 800%×20%(공개공지 등 완화) = 1,040% (공개공지 설치 조건)',
+      hotelBasis: '관광숙박 특화구역(서울특별시고시 제2026-87호, 2026-02-19) — 관광숙박시설 건립 시 허용 800%·상한 1,040%(3성급 이상·객실비율 80% 이상·시 도시관리과 사전협의)' },
+    '02': { zone: '일반상업지역', du: '테헤란로 지구단위계획구역', base: 800, allow: 880, max: 1040, hotel: 1040,
+      basis: '테헤란로 지구단위계획(서울특별시고시 제2025-263호) — 기준 800%·허용 880% 이하 · 889-34~38 전 필지 일반상업지역(2026-12-24 토지이음 조회)',
+      maxBasis: '허용 880% + 법적용적률 800%×20%(공개공지 등 완화) = 1,040%',
+      hotelBasis: '관광숙박 특화구역(서울특별시고시 제2026-87호) — 상한 1,040%(3성급 이상·객실비율 80% 이상)' },
+    '03': { zone: '제3종일반주거지역', du: '국제교류복합지구 지구단위계획구역', base: 250, allow: 250, max: 250, hotel: 250,
+      basis: '국제교류복합지구 지구단위계획(서울특별시고시 제2016-280호) — 기준 250%·허용 250% 이하',
+      maxBasis: '허용 = 기준 250% (추가 완화 없음) · 상한은 공공시설 기부채납 시 허용×(1+1.3×가중치×α)', hotelBasis: '주거지역 — 관광숙박 용적률 완화(조례 §51②1호) 대상 아님' },
+    '04': { zone: '제2종일반주거지역', du: '국제교류복합지구 지구단위계획구역', base: 200, allow: 200, max: 200, hotel: 200,
+      basis: '국제교류복합지구 지구단위계획 — 기준 200%·허용 200% 이하 (대치동 1004-1~6)',
+      maxBasis: '허용 = 기준 200% (추가 완화 없음)', hotelBasis: '주거지역 — 관광숙박 용적률 완화 대상 아님' },
+    '05': { zone: '제3종일반주거지역', du: '국제교류복합지구 지구단위계획구역', base: 250, allow: 250, max: 250, hotel: 250,
+      basis: '국제교류복합지구 지구단위계획 — 기준 250%·허용 250% 이하',
+      maxBasis: '허용 = 기준 250%', hotelBasis: '주거지역 — 관광숙박 용적률 완화 대상 아님' },
+    '06': { zone: '제3종일반주거지역', du: '국제교류복합지구 지구단위계획구역', base: 250, allow: 250, max: 250, hotel: 250,
+      basis: '국제교류복합지구 지구단위계획 — 기준 250%·허용 250% 이하',
+      maxBasis: '허용 = 기준 250%', hotelBasis: '주거지역 — 관광숙박 용적률 완화 대상 아님' },
+    '07': { zone: '제3종일반주거지역', du: '지구단위계획구역 아님', base: 250, allow: 250, max: 300, hotel: 250,
+      basis: '서울특별시 도시계획조례 §48 — 제3종일반주거지역 250% 이하 (지구단위·정비구역 미해당)',
+      maxBasis: '조례 250% × 1.2(공개공지 설치 완화, 건축법 §43②·시행령 §27조의2④) = 300%', hotelBasis: '주거지역 — 관광숙박 용적률 완화 대상 아님' },
+    '08': { zone: '제3종일반주거지역', du: '지구단위계획구역 아님', base: 250, allow: 250, max: 300, hotel: 250,
+      basis: '서울특별시 도시계획조례 §48 — 제3종일반주거지역 250% 이하',
+      maxBasis: '조례 250% × 1.2(공개공지 설치 완화) = 300%', hotelBasis: '주거지역 — 관광숙박 용적률 완화 대상 아님' },
+    '09': { zone: '제3종일반주거지역', du: '지구단위계획구역 아님', base: 250, allow: 250, max: 300, hotel: 250,
+      basis: '서울특별시 도시계획조례 §48 — 제3종일반주거지역 250% 이하',
+      maxBasis: '조례 250% × 1.2(공개공지 설치 완화) = 300%', hotelBasis: '주거지역 — 관광숙박 용적률 완화 대상 아님' },
+    '10': { zone: '제3종일반주거지역', du: '지구단위계획구역 아님', base: 250, allow: 250, max: 300, hotel: 250,
+      basis: '서울특별시 도시계획조례 §48 — 제3종일반주거지역 250% 이하',
+      maxBasis: '조례 250% × 1.2(공개공지 설치 완화) = 300%', hotelBasis: '주거지역 — 관광숙박 용적률 완화 대상 아님' },
+    '11': { zone: '일반상업지역', du: '국제교류복합지구 지구단위계획구역', base: 200, allow: 200, max: 200, hotel: 200,
+      basis: '국제교류복합지구 지구단위계획 — 삼성동 77-2 허용 200% 이하 (토지이음 2026-12-24 조회 · 일반상업지역이지만 지구단위 허용 200%)',
+      maxBasis: '허용 200% (고시 허용이 상한 — 관광숙박 완화는 지구단위계획 변경 필요 → 미적용)', hotelBasis: '지구단위 허용 200% — 관광숙박 완화 미적용(지구단위계획 변경 필요)' },
+    '12': { zone: '제2종일반주거지역', du: '국제교류복합지구 지구단위계획구역', base: 200, allow: 200, max: 200, hotel: 200,
+      basis: '국제교류복합지구 지구단위계획 — 기준 200%·허용 200% 이하',
+      maxBasis: '허용 = 기준 200%', hotelBasis: '주거지역 — 관광숙박 용적률 완화 대상 아님' },
+    '13': { zone: '일반상업지역', du: '국제교류복합지구 지구단위계획구역', base: 200, allow: 200, max: 200, hotel: 200,
+      basis: '국제교류복합지구 지구단위계획 — 삼성동 90-9 허용 200% 이하 (일반상업지역이지만 지구단위 허용 200%)',
+      maxBasis: '허용 200% (고시 허용이 상한 — 관광숙박 완화는 지구단위계획 변경 필요 → 미적용)', hotelBasis: '지구단위 허용 200% — 관광숙박 완화 미적용' },
+    '14': { zone: '일반상업지역', du: '테헤란로 지구단위계획구역', base: 800, allow: 880, max: 1040, hotel: 1040,
+      basis: '테헤란로 지구단위계획(서울특별시고시 제2025-263호) — 기준 800%·허용 880% 이하 (삼성동 143)',
+      maxBasis: '허용 880% + 법적용적률 800%×20%(공개공지 등 완화) = 1,040%',
+      hotelBasis: '관광숙박 특화구역(서울특별시고시 제2026-87호) — 상한 1,040%(3성급 이상·객실비율 80% 이상)' },
+    '15': { zone: '일반상업지역', du: '테헤란로 지구단위계획구역', base: 800, allow: 880, max: 1040, hotel: 1040,
+      basis: '테헤란로 지구단위계획(서울특별시고시 제2025-263호) — 기준 800%·허용 880% 이하 (삼성동 144-2)',
+      maxBasis: '허용 880% + 법적용적률 800%×20%(공개공지 등 완화) = 1,040%',
+      hotelBasis: '관광숙박 특화구역(서울특별시고시 제2026-87호) — 상한 1,040%(3성급 이상·객실비율 80% 이상)' },
+    '16': { zone: '일반상업지역', du: '국제교류복합지구 지구단위계획구역', base: 600, allow: 800, max: 800, hotel: 960,
+      basis: '국제교류복합지구 지구단위계획 — 기준 600%·허용 800% 이하 (삼성동 158-14)',
+      maxBasis: '허용 800% (상한은 공공시설 기부채납 시 허용×(1+1.3×가중치×α))',
+      hotelBasis: '서울특별시 도시계획조례 §51②1호 다목 — 관광숙박시설 800%의 120% = 960% 이하 (시도시계획위원회 심의 조건)' },
+    '17': { zone: '일반상업지역', du: '테헤란로 지구단위계획구역', base: 800, allow: 880, max: 1040, hotel: 1040,
+      basis: '테헤란로 지구단위계획(서울특별시고시 제2025-263호) — 기준 800%·허용 880% 이하 (889-33·889-40)',
+      maxBasis: '허용 880% + 법적용적률 800%×20%(공개공지 등 완화) = 1,040%',
+      hotelBasis: '관광숙박 특화구역(서울특별시고시 제2026-87호) — 상한 1,040%(3성급 이상·객실비율 80% 이상)' },
+    '18': { zone: '일반상업지역', du: '테헤란로 지구단위계획구역', base: 800, allow: 880, max: 1040, hotel: 1040,
+      basis: '테헤란로 지구단위계획(서울특별시고시 제2025-263호) — 기준 800%·허용 880% 이하 (삼성동 143-5)',
+      maxBasis: '허용 880% + 법적용적률 800%×20%(공개공지 등 완화) = 1,040%',
+      hotelBasis: '관광숙박 특화구역(서울특별시고시 제2026-87호) — 상한 1,040%(3성급 이상·객실비율 80% 이상)' }
+  };
+  /* 1차 우선 매각(파란색) · 영동대로권 후순위 — 2026-12-24 사용자 지시.
+     우선 5개: 01(대치동 889 일대) · 11(삼성동 77-2) · 15(삼성동 144-2) · 17(대치동 889-33·889-40) · 18(삼성동 143-5).
+     사용자가 말한 '144'는 데이터상 144 단독 블록이 없어 144-2(15)만 일치 — 143(14 한성빌딩)은 불일치로 우선에서 제외.
+     영동대로권(후순위): 03·05·08(영동대로 주소)을 포함한 동측 대치동 1004~1006·삼성동 158-14·77-16·90-9 등 11개 블록. */
+  var GD_PRIO = { '01': 1, '11': 1, '15': 1, '17': 1, '18': 1 };
+  var GD_DOWN = { '03': 1, '04': 1, '05': 1, '06': 1, '07': 1, '08': 1, '09': 1, '10': 1, '12': 1, '13': 1, '16': 1 };
+  /* 호텔 컨버전(신축) 가정 — cm-exit.js HOTEL_M(4성급 ADR 모델)과 같은 값. 신축이므로 공사비만 별도: 숙박시설 도급 801만원/평(HOTEL_M.capPerPy 주석). */
+  var HOTEL_DEV = { constrPerPy: 801, designPct: 5 };
+
+  /* 용적률 기준 전환 (관리자): 'max'(허용+인센티브 최대 · 기본) | 'allow'(허용) | 'base'(기준). 팀 모드는 항상 최대. */
+  var FARMODE_KEY = 'jkcm:gdfar:v1';
+  function farMode() {
+    if (!isAdm()) return 'max';
+    try {
+      var v = window.localStorage ? window.localStorage.getItem(FARMODE_KEY) : null;
+      if (v === 'max' || v === 'allow' || v === 'base') return v;
+    } catch (e) { /* noop */ }
+    return 'max';
+  }
+  function farModeSet(m) {
+    if (m !== 'max' && m !== 'allow' && m !== 'base') return;
+    try { if (window.localStorage) window.localStorage.setItem(FARMODE_KEY, m); } catch (e) { /* noop */ }
+    CACHE = {}; CACHE_SIG = '';
+  }
+  function farModeLabel(m) { return m === 'base' ? '기준(조례·고시 기준용적률)' : (m === 'allow' ? '허용(고시 허용용적률)' : '최대(허용+인센티브)'); }
+  function farUsedOf(f, mode) { return mode === 'base' ? f.base : (mode === 'allow' ? f.allow : f.max); }
+  function hotelFarOf(f, mode) { return mode === 'base' ? f.base : (mode === 'allow' ? f.allow : f.hotel); }
+
+  /* ── 종전부동산 허용 용적률 시범 보강 (서울 소재 · 공개 API 도로명 일치 22건 중 용적률 확인분) ──
+     276건 중 서울 65건, 면적 보유는 대지 22건·연면적 15건뿐이고 용도지역 필드가 없습니다.
+     2026-12-24 토지이음 조회(공개 API)로 도로명이 정확히 일치한 필지만 싣습니다. 허용용적률이 없는 건은 제외.
+     재건축 규모 = max(현황 연면적, 대지면적 × 허용용적률) — 현황이 허용보다 큰 기존 건물은 기존 규모 유지로 봅니다. */
+  var GOV_FAR = {
+    'gm-02': { pnu: '1141010400102090000', jibun: '미근동 209', zone: '일반상업지역', du: '지구단위계획구역 아님', allow: 800, basis: '서울특별시 도시계획조례 §48 — 일반상업지역 800%' },
+    'gm-38': { pnu: '1114011600101100000', jibun: '남대문로3가 110', zone: '일반상업지역', du: '북창 지구단위계획구역', allow: 600, basis: '북창 지구단위계획 — 허용 600% (상한 1,227.75%)' },
+    'gm-40': { pnu: '1156011000100160001', jibun: '여의도동 16-1', zone: '일반상업지역', du: '지구단위계획구역 아님', allow: 800, basis: '서울특별시 도시계획조례 §48 — 일반상업지역 800%' },
+    'gm-54': { pnu: '1168010500101640000', jibun: '삼성동 164', zone: '제3종일반주거지역', du: '국제교류복합지구 지구단위계획구역', allow: 250, basis: '국제교류복합지구 지구단위계획 — 허용 250%' },
+    'gm-68': { pnu: '1159010100100470002', jibun: '노량진동 47-2', zone: '일반상업지역', du: '노량진지구 지구단위계획구역', allow: 500, basis: '노량진지구 지구단위계획 — 허용 500% 이하' },
+    'gm-69': { pnu: '1121510500107770000', jibun: '자양동 777', zone: '준주거지역', du: '구의지구 지구단위계획구역', allow: 660, basis: '구의지구 지구단위계획 — 허용 660% 이하' },
+    'gm-81': { pnu: '1168010100107010000', jibun: '역삼동 701', zone: '일반상업지역', du: '테헤란로 지구단위계획구역', allow: 880, basis: '테헤란로 지구단위계획(제2025-263호) — 허용 880% 이하' },
+    'gm-82': { pnu: '1156011000100270002', jibun: '여의도동 27-2', zone: '일반상업지역', du: '여의도 금융중심 지구단위계획구역', allow: 880, basis: '여의도 금융중심 지구단위계획 — 허용 880% 이하' },
+    'gm-83': { pnu: '1171010200100070016', jibun: '신천동 7-16', zone: '일반상업지역', du: '잠실광역중심제1지구 지구단위계획구역', allow: 880, basis: '잠실광역중심제1지구 지구단위계획 — 허용 880% 이하' },
+    'gm-84': { pnu: '1144010200102540005', jibun: '공덕동 254-5', zone: '준주거지역', du: '지구단위계획구역 아님', allow: 400, basis: '서울특별시 도시계획조례 §48 — 준주거지역 400%' },
+    'gm-85': { pnu: '1114010200100100000', jibun: '다동 10', zone: '일반상업지역', du: '지구단위계획구역 아님', allow: 800, basis: '서울특별시 도시계획조례 §48 — 일반상업지역 800%' },
+    'gm-87': { pnu: '1165010800117030010', jibun: '서초동 1703-10', zone: '제2종일반주거지역', du: '서초로 지구단위계획구역', allow: 220, basis: '서초로 지구단위계획 — 허용 220% 이하' },
+    'gm-80': { pnu: '1165010300100920006', jibun: '우면동 92-6', zone: '제1종일반주거지역', du: '지구단위계획구역 아님', allow: 100, basis: '서울특별시 도시계획조례 §48 — 제1종일반주거지역 100%' }
+  };
+  function govFarOf(id) { return GOV_FAR[String(id)] || null; }
   var OPEN = {};             /* 펼친 상세 key ('gd|01', 'gov|gm-38') */
   var PENDING_ALL = false;   /* 목록(지도·종전부동산 탭)에서 넘어올 때 '전체' 탭으로 되돌리는 표시 */
   var CACHE = {}, CACHE_SIG = '';
@@ -400,6 +529,47 @@
     return o;
   }
 
+  /* ── 호텔 신축 잔여법 — 기존 호텔 ADR 모델(cm-exit.js HOTEL_M) 그대로 ─────────────
+     2026-12-24 지시: "호텔로 할지 오피스로 하는 게 좋을지 HBU 기준으로 검토".
+     기존 4성급 ADR 모델 상수(객실 1실당 17.6평 · ADR 220,000원 · OCC 85% · 객실 매출 비중 77% · GOP 35% · 건물주 부담 5%
+     · 성장 3% · Exit Cap 5.0% · LTV 60% · 금리 5.7% · 목표 IRR 12%)를 그대로 쓰고, 신축이므로
+     공사비만 숙박시설 도급 801만원/평(HOTEL_M.capPerPy 주석) + 설계·감리 5%를 적용합니다.
+     개발 잔여법 구조(매각대금 ÷ 가중계수 − 공사비 − 취득 부대비용)는 오피스와 동일합니다. */
+  function hotelDevResidual(gfaPy, where, label) {
+    if (!(gfaPy > 0)) return { ok: false, reason: '연면적 미확인' };
+    var hm = (window.JKCM_EXIT && window.JKCM_EXIT.hotelParams) ? window.JKCM_EXIT.hotelParams('gdh-' + String(label || '').length) : null;
+    if (!hm) return { ok: false, reason: '호텔 모델 가정을 불러오지 못했습니다' };
+    var H = { roomPy: Number(hm.roomPy) || 17.6, adr: Number(hm.adr) || 220000, occ: Number(hm.occ) || 85,
+      roomShare: Number(hm.roomShare) || 77, gopMargin: Number(hm.gopMargin) || 35, ownerCost: Number(hm.ownerCost) || 5,
+      growth: Number(hm.growth), exitCap: Number(hm.exitCap) || 5.0, acqPct: Number(hm.acqPct), exitCostPct: Number(hm.exitCost),
+      ltv: Number(hm.ltv), rate: Number(hm.rate), vaIrr: Number(hm.vaIrr) };
+    var ex = adjNow();
+    var T = A.devYears;
+    var rooms = Math.max(1, Math.round(gfaPy / H.roomPy));
+    var roomRev = rooms * H.adr * (H.occ / 100) * 365 / 1e8;
+    var totalRev = roomRev / (H.roomShare / 100);
+    var noi = totalRev * (H.gopMargin - H.ownerCost) / 100;
+    var exitNoi = noi * Math.pow(1 + H.growth / 100, T);
+    var value = exitNoi / (H.exitCap / 100);
+    var exitNet = value * (1 - H.exitCostPct / 100);
+    var constr = gfaPy * HOTEL_DEV.constrPerPy / 1e4;
+    var design = constr * HOTEL_DEV.designPct / 100;
+    var C = constr + design;
+    var ltv = Math.max(0, Math.min(95, H.ltv));
+    var w = (1 - ltv / 100) * Math.pow(1 + H.vaIrr / 100, T) + (ltv / 100) * Math.pow(1 + H.rate / 100, T);
+    var totalMax = exitNet / w;
+    var landL = totalMax - C;
+    var price = landL / (1 + H.acqPct / 100);
+    var o = { ok: price > 0, price: price > 0 ? price : null, reason: '', value: value, noi: noi, exitNet: exitNet,
+      constr: constr, design: design, C: C, totalMax: totalMax, exitNoi: exitNoi, landL: landL,
+      acqAmt: landL - (price > 0 ? price : 0), rooms: rooms, roomRev: roomRev, totalRev: totalRev,
+      adr: H.adr, occ: H.occ, roomPy: H.roomPy, roomShare: H.roomShare, gopMargin: H.gopMargin, ownerCost: H.ownerCost,
+      growth: H.growth, exitCap: H.exitCap, acqPct: H.acqPct, exitCostPct: H.exitCostPct, constrPerPy: HOTEL_DEV.constrPerPy,
+      designPct: HOTEL_DEV.designPct, ltv: ltv, rate: H.rate, tgt: H.vaIrr, T: T, w: w, gfa: gfaPy, label: label || '' };
+    if (!(price > 0)) o.reason = '산출 불가 — 총사업비 상한 ' + c1(totalMax) + '억 < 공사비·설계 ' + c1(C) + '억';
+    return o;
+  }
+
   function sizeClassOf(a) {
     a = num(a);
     if (a >= 20000) return '초대형';
@@ -420,26 +590,56 @@
   function gdRows() {
     ensureCache();
     var blocks = (window.JKCM_GN18 && window.JKCM_GN18.blocks) || [];
+    var mode = farMode();
     var out = blocks.map(function (b) {
       var py = num(b.py);
       var zm = window.JKCM_ZONE_MASS ? window.JKCM_ZONE_MASS(b.zone) : null;
-      var gfa = zm ? Math.round(py * zm.far / 100 * 10) / 10 : null;
+      var f = GD_FAR[b.no] || null;
+      var farBase = f ? f.base : (zm ? zm.far : null);
+      var farAllow = f ? f.allow : farBase;
+      var farMax = f ? f.max : farBase;
+      var farU = f ? farUsedOf(f, mode) : farBase;
+      var hFar = f ? hotelFarOf(f, mode) : farBase;
+      var gfa = farU ? Math.round(py * farU / 100 * 10) / 10 : (zm ? Math.round(py * zm.far / 100 * 10) / 10 : null);
       var adjKey = b.id || ('gd-' + b.no);
       var dev = null;
       if (gfa) dev = devResidual(gfa, b.address, b.name, adjKey, true);
       else dev = { ok: false, reason: '용도지역 미확인 — 법정 기준 용적률 산출 불가' };
+      /* 현행(기준 용적률 800% 등) 대비 비교용 — 물건별 보정과 분리된 기준값 */
+      var baseGfa = farBase ? Math.round(py * farBase / 100 * 10) / 10 : gfa;
+      var devBase = baseGfa ? devResidual(baseGfa, b.address, b.name, adjKey + '-base', true) : dev;
+      var basePrice = devBase.ok ? devBase.price : null;
       var devPrice = dev.ok ? dev.price : null;
       var perPy = (devPrice != null && py > 0) ? devPrice * 10000 / py : null;
+      /* HBU — 호텔 신축(기존 4성급 ADR 모델 · 용적률은 hotelFarOf) */
+      var hGfa = hFar ? Math.round(py * hFar / 100 * 10) / 10 : null;
+      var hDev = hGfa ? hotelDevResidual(hGfa, b.address, b.no) : { ok: false, reason: '연면적 없음' };
+      var hPrice = hDev.ok ? hDev.price : null;
+      var hPerPy = (hPrice != null && py > 0) ? hPrice * 10000 / py : null;
+      /* 최소 요건 배제: 관광호텔업 등록은 객실 30실 이상(관광진흥법 시행령 별표1) — 미달 블록은 호텔 HBU에서 제외 */
+      var hotelFeasible = hDev.ok && hDev.rooms >= 30;
+      var hbuHotel = (hotelFeasible && (devPrice == null || hPrice > devPrice));
+      var appPrice = hbuHotel ? hPrice : devPrice;
+      var appPerPy = hbuHotel ? hPerPy : perPy;
+      var hbuUpliftPct = (basePrice != null && appPrice != null) ? Math.round((appPrice / basePrice - 1) * 100) : null;
       var mkt = gdMktOf(b, gfa, dev, devPrice, perPy);
-      /* 2026-12-24 지시 — Project GD 는 개발(신축) 밸류애드로만 봅니다. Core/Core+ 계산·역산가 없음. */
+      var tier = GD_PRIO[b.no] ? 0 : (GD_DOWN[b.no] ? 2 : 1);
       return {
         key: 'gd|' + b.no, adjKey: adjKey, kind: 'GD', b: b, py: py, zm: zm, gfa: gfa, dev: dev,
-        appPrice: devPrice, appLabel: devPrice != null ? '개발(신축) 잔여법' : '',
-        perPy: perPy, mkt: mkt, sizeClass: gfa ? sizeClassOf(gfa) : '',
+        far: { base: farBase, allow: farAllow, max: farMax, used: farU, hotel: hFar, mode: mode, f: f },
+        gfaBase: farBase ? Math.round(py * farBase / 100 * 10) / 10 : null,
+        gfaMax: farMax ? Math.round(py * farMax / 100 * 10) / 10 : null,
+        hotel: { ok: hDev.ok, feasible: hotelFeasible, price: hPrice, perPy: hPerPy, gfa: hGfa, far: hFar, dev: hDev },
+        hbuUse: hbuHotel ? 'hotel' : 'office',
+        appPrice: appPrice, appLabel: appPrice != null ? (hbuHotel ? '개발(신축) · 호텔 컨버전' : '개발(신축) 잔여법 · 오피스') : '',
+        perPy: appPerPy, devPrice: devPrice, devPerPy: perPy, basePrice: basePrice, hbuUpliftPct: hbuUpliftPct,
+        mkt: mkt, sizeClass: gfa ? sizeClassOf(gfa) : '',
+        prio: !!GD_PRIO[b.no], down: !!GD_DOWN[b.no], tier: tier,
         reg: regOf({ sec: '오피스', where: b.address, region: '', zone: '' })
       };
     });
     out.sort(function (x, y) {
+      if (x.tier !== y.tier) return x.tier - y.tier; /* 우선(파랑) → 일반 → 영동대로권 */
       var a = x.perPy == null ? -1 : x.perPy, c = y.perPy == null ? -1 : y.perPy;
       if (c !== a) return c - a;
       return String(x.b.no).localeCompare(String(y.b.no));
@@ -462,18 +662,28 @@
       var site = parseArea(r.site), floor = parseArea(r.floor);
       var seoul = /서울/.test(String(r.address || ''));
       var adjKey = 'gov-' + r.id;
-      var core, dev;
+      var gf = govFarOf(r.id);
+      var core, dev, devGfa = null, farNote = '';
+      /* 허용 용적률 시범 보강(서울·도로명 일치 확인분) — 재건축 규모 = max(현황 연면적, 대지 × 허용용적률) */
+      if (gf && site && site.py > 0) {
+        var gAll = Math.round(site.py * gf.allow / 100 * 10) / 10;
+        devGfa = (floor && floor.py > gAll) ? floor.py : gAll;
+        farNote = gf.basis;
+      } else if (floor && floor.py > 0) {
+        devGfa = floor.py;
+      }
       if (floor && floor.py > 0) {
-        if (seoul) {
-          core = coreOfPseudo(pseudoOffice('gov-' + r.id + '-core', r.org, floor.py, r.address));
-          dev = devResidual(floor.py, r.address, r.org, adjKey);
-        } else {
-          core = { price: null, reason: '서울 외 권역 — 시장 임대료·Exit Cap 근거 없음' };
-          dev = { ok: false, reason: '서울 외 권역 — 시장 임대료·Exit Cap 근거 없음' };
-        }
+        if (seoul) core = coreOfPseudo(pseudoOffice('gov-' + r.id + '-core', r.org, floor.py, r.address));
+        else core = { price: null, reason: '서울 외 권역 — 시장 임대료·Exit Cap 근거 없음' };
       } else {
         core = { price: null, reason: '연면적 미확인 — 실물 역산 불가' };
-        dev = { ok: false, reason: site && site.py > 0 ? '연면적 미확인 — 개발 규모 산정 불가(용도지역 필드 없음)' : '대지·연면적 미확인' };
+      }
+      if (devGfa && seoul) {
+        dev = devResidual(devGfa, r.address, r.org, adjKey);
+      } else if (!seoul && (floor || devGfa)) {
+        dev = { ok: false, reason: '서울 외 권역 — 시장 임대료·Exit Cap 근거 없음' };
+      } else {
+        dev = { ok: false, reason: site && site.py > 0 ? '연면적 미확인 — 개발 규모 산정 불가(용도지역 미확인)' : '대지·연면적 미확인' };
       }
       var corePrice = (core && core.price != null) ? core.price : null;
       var devPrice = dev.ok ? dev.price : null;
@@ -482,7 +692,7 @@
       if (devPrice != null && (corePrice == null || devPrice > corePrice)) { appPrice = devPrice; appLabel = '개발(재건축) 잔여법'; }
       return {
         key: 'gov|' + r.id, adjKey: adjKey, kind: 'GOV', r: r, site: site, floor: floor, seoul: seoul,
-        core: core, dev: dev, corePrice: corePrice, devPrice: devPrice,
+        core: core, dev: dev, corePrice: corePrice, devPrice: devPrice, devGfa: devGfa, govFar: gf, farNote: farNote,
         appPrice: appPrice, appLabel: appLabel, deal: dealNoteOf(r),
         reg: regOf({ sec: '오피스', where: (r.address && r.address !== '미확인') ? r.address : '', region: (r.region || ''), zone: '' })
       };
@@ -500,32 +710,37 @@
   function sub(txt) { return '<span class="scoremut">' + esc(txt) + '</span>'; }
 
   function gdRowHTML(x, rank, noDetail) {
-    var b = x.b, mk = x.mkt || {};
+    var b = x.b, mk = x.mkt || {}, f = x.far || {};
     var vaCell2;
-    if (x.dev.ok) {
-      vaCell2 = '<td class="num exprice gdgov-va"><b>' + comma(x.dev.price) + '억</b>' +
-        (x.perPy != null ? sub('대지 평당 ' + px(x.perPy)) : '') +
-        sub('개발(신축) 잔여법 · VA IRR ' + c1(x.dev.tgt) + '% · 연면적 ' + comma(x.gfa) + '평') +
+    if (x.dev.ok || x.hotel.ok) {
+      vaCell2 = '<td class="num exprice gdgov-va"><b>' + comma(x.appPrice) + '억</b>' +
+        (x.perPy != null ? sub('대지 평당 ' + px(Math.round(x.perPy))) : '') +
+        sub('HBU: ' + (x.hbuUse === 'hotel' ? '호텔 컨버전' : '오피스 신축') + ' · ' + (x.hbuUse === 'hotel' ? '호텔' : '오피스') + ' 적용 용적률 ' + comma(f.hotel != null && x.hbuUse === 'hotel' ? f.hotel : f.used) + '%') +
+        sub('오피스 ' + (x.dev.ok ? comma(x.dev.price) + '억 (' + comma(Math.round(x.devPerPy)) + '만원/평 · 연면적 ' + comma(x.gfa) + '평)' : '산출 불가')) +
+        sub('호텔 ' + (x.hotel.ok ? comma(x.hotel.price) + '억 (' + comma(Math.round(x.hotel.perPy)) + '만원/평 · ' + comma(x.hotel.dev.rooms) + '실' + (x.hotel.feasible ? '' : ' — 30실 미달로 특례·HBU 배제') + ' · 연면적 ' + comma(x.gfa) + '평' + (f.hotel && f.hotel !== f.used ? ' · 용적률 ' + f.hotel + '%' : '') + ')' : (x.hotel.dev.reason || '산출 불가'))) +
         (mk.perPyVsMed != null ? sub(mk.dong + ' 실거래 중위 ' + eokManTxt(mk.medLandMan) + '/평 대비 ' + mk.perPyVsMed + '%') : '') + '</td>';
     } else {
-      vaCell2 = '<td class="num gdgov-va">' + mut('—') + sub(x.dev.reason || '산출 불가') + '</td>';
+      vaCell2 = '<td class="num gdgov-va">' + mut('—') + sub(x.dev.reason || x.hotel.dev.reason || '산출 불가') + '</td>';
     }
     var on = !!OPEN[x.key];
-    /* 2026-12-24 지시 — Project GD 표에서는 Core/Core+ 열을 빼고 개발(신축) 밸류애드만 보입니다. */
-    var h = '<tr class="exrow gdgov-row" data-gdgov-row="' + esc(x.key) + '">' +
-      '<td class="num exrank gdgov-rank"><b>' + rank + '</b>' + sub(x.perPy != null ? '평당 지불가능가 순' : '산출 불가') + '</td>' +
-      '<td class="exname"><span class="scorename"><button type="button" class="lnk" data-gdgov-open="' + esc(x.key) + '" aria-expanded="' + (on ? 'true' : 'false') + '">' + esc(b.no + '. ' + b.name) + '</button> ' + regBadge(x.reg) + '</span>' +
+    var cls = 'exrow gdgov-row' + (x.prio ? ' gdgov-prio' : '') + (x.down ? ' gdgov-down' : '');
+    var badge = x.prio ? '<span class="gdgov-badge prio">우선 매각 1차</span>' : (x.down ? '<span class="gdgov-badge down">영동대로권 · 후순위</span>' : '');
+    /* 2026-12-24 지시 — Project GD 표에서 셰어딜 열 완전 제거(Core/Core+·셰어딜 기준 없음) · 일반 7열. */
+    var h = '<tr class="' + cls + '" data-gdgov-row="' + esc(x.key) + '">' +
+      '<td class="num exrank gdgov-rank"><b>' + rank + '</b>' + sub(x.prio ? '우선 1차' : (x.down ? '후순위' : (x.perPy != null ? '평당 HBU 순' : '산출 불가'))) + '</td>' +
+      '<td class="exname"><span class="scorename"><button type="button" class="lnk" data-gdgov-open="' + esc(x.key) + '" aria-expanded="' + (on ? 'true' : 'false') + '">' + esc(b.no + '. ' + b.name) + '</button> ' + regBadge(x.reg) + ' ' + badge + '</span>' +
       sub('Project GD · ' + b.cluster + ' · ' + b.parcels + '필지') +
-      sub('대지 ' + comma(b.py) + '평 · ' + b.zone + (x.zm ? ' · 법정 용적률 ' + x.zm.far + '%' : '')) + '</td>' +
-      '<td class="num exprice">' + mut('원본 미확인') + sub('매도인 매입가·매입시점 공개 자료 없음') + '</td>' +
-      '<td class="num exshare">' + mut('미확인') + sub('셰어딜 가정 없음') + '</td>' +
+      sub('대지 ' + comma(b.py) + '평 · ' + ((f.f && f.f.zone) || b.zone) + ' · ' + ((f.f && f.f.du) || '지구단위 미해당')) +
+      sub('기준 ' + comma(f.base) + '% → 허용 ' + comma(f.allow) + '% → 최대 ' + comma(f.max) + '% (적용 ' + comma(f.used) + '%)') +
+      (x.basePrice != null && x.appPrice != null ? sub('현행(기준 용적률) ' + comma(x.basePrice) + '억 → 최대 ' + comma(x.appPrice) + '억' + (x.hbuUpliftPct != null ? ' (+' + x.hbuUpliftPct + '%)' : '')) : '') + '</td>' +
+      '<td class="num exprice">' + mut('원본 미확인') + sub('매도인 매입가·매입시점 공개 자료 없음 · 잔여법은 매입원본·감정가와 무관한 독립 값') + '</td>' +
       vaCell2 +
       '<td class="exstrategy gdgov-str">' + (x.appLabel ? '<b>' + esc(x.appLabel) + '</b>' + sub(comma(x.appPrice) + '억') : mut('—')) +
-      (x.gfa ? sub((x.zm ? '업무시설 신축 · 기준 용적률 ' + x.zm.far + '% · ' : '') + '연면적 ' + comma(x.gfa) + '평') : '') +
-      (mk.gfaMed ? sub('연면적 시세 참고 ' + comma(mk.gfaMed) + '억 (중위 ' + comma(GD_GFA_BAND.med) + '만원/평)') : '') + '</td>' +
+      (x.gfa ? sub('적용 용적률 ' + comma(f.used) + '% · 연면적 ' + comma(x.gfa) + '평') : '') +
+      sub('근거: ' + ((f.f && f.f.du) || '조례')) + '</td>' +
       '<td class="num exirr">' + mut('원본 미확인') + sub('매입원본 없어 IRR 산출 불가') + '</td>' +
       '<td class="exst">' + sub(b.status || '미기재') + '</td></tr>';
-    if (on && !noDetail) h += '<tr class="gdgov-drow" data-gdgov-detail="' + esc(x.key) + '"><td colspan="8">' + gdDetailHTML(x) + '</td></tr>';
+    if (on && !noDetail) h += '<tr class="gdgov-drow" data-gdgov-detail="' + esc(x.key) + '"><td colspan="7">' + gdDetailHTML(x) + '</td></tr>';
     return h;
   }
 
@@ -542,7 +757,7 @@
     if (x.dev.ok) {
       vaCell2 = '<td class="num exprice"><b>' + comma(x.dev.price) + '억</b>' +
         (x.site && x.site.py > 0 ? sub('대지 평당 ' + px(Math.round(x.dev.price * 10000 / x.site.py))) : sub('대지면적 미확인 — 평당 산출 불가')) +
-        sub('개발(재건축) 잔여법 · 현황 연면적 ' + comma(x.floor.py) + '평 기준') + '</td>';
+        (x.govFar ? sub('허용 용적률 기준 · 연면적 ' + comma(x.devGfa) + '평 (' + x.govFar.zone + ' 허용 ' + x.govFar.allow + '% · ' + (x.govFar.du || '') + ')') : sub('개발(재건축) 잔여법 · 현황 연면적 ' + comma(x.floor.py) + '평 기준')) + '</td>';
     } else {
       vaCell2 = '<td class="num">' + mut('—') + sub(x.dev.reason || '산출 불가') + '</td>';
     }
@@ -583,7 +798,7 @@
       '<tr><th>총사업비 상한</th><td class="num">' + c1(dev.totalMax) + '억</td><td>매각대금 ÷ 가중계수 ' + c2(dev.w) + ' — (1−LTV ' + c1(dev.ltv) + '%)(1+VA IRR ' + c1(dev.tgt) + '%)^' + dev.T + ' + LTV(1+금리 ' + c1(dev.rate) + '%)^' + dev.T + '</td></tr>' +
       '<tr><th><b>토지 지불 가능가(역산 매각가)</b></th><td class="num"><b>' + comma(dev.price) + '억</b></td><td>총사업비 상한 − 공사비·설계 − 취득 부대비용 ' + A.acqPct + '%(토지가 기준) · 공사기간 ' + dev.T + '년 가정</td></tr>' +
       '</tbody></table></div>' +
-      '<p class="ananote">개발 잔여법은 입력(대지면적·용도지역·공사비 단가·시장 임대료·Exit Cap)에 따라 크게 달라지는 참고치입니다. 지구단위계획·일조·사선 등 실제 허용 용적률은 반영하지 않았습니다.</p>';
+      '<p class="ananote">개발 잔여법은 입력(대지면적·허용 용적률·공사비 단가·시장 임대료·Exit Cap)에 따라 크게 달라지는 참고치입니다. 용적률은 현행 고시·조례의 허용·상한 용적률(기준·허용·최대)을 쓰고, 일조·사선·높이 제한과 공공기여 기부채납은 반영하지 않았습니다.</p>';
   }
 
   /* ── 📐 개발(신축·재건축) 계산 과정 패널 · ✏️ 가정 수정 (호텔 패널과 같은 형식 · 관리자 전용) ── */
@@ -641,12 +856,12 @@
     h += '<div class="exhsec-t">⓪ 초기 가정 (이니셜)</div><div class="exhgrid">';
     if (isGD) {
       h += dG('대지면적', comma(b.py) + '평', esc(String(b.parcels || '')) + '필지 · ' + esc(String(b.cluster || '')));
-      h += dG('용도지역 · 법정 용적률', esc(String(b.zone || '')) + (x.zm ? ' · ' + x.zm.far + '%' : ''), '지구단위계획 미반영 · 개략 매스와 같은 표');
+      h += dG('용도지역 · 허용 용적률', esc(String((x.far && x.far.f && x.far.f.zone) || b.zone || '')) + ' · 기준 ' + comma(x.far.base) + '% / 허용 ' + comma(x.far.allow) + '% / 최대 ' + comma(x.far.max) + '%', esc(String((x.far.f && x.far.f.du) || '지구단위 미해당')) + ' · 적용 ' + comma(x.far.used) + '% (' + esc(farModeLabel(x.far.mode)) + ')');
     } else {
       h += dG('대지면적', landPy ? comma(landPy) + '평' : '미확인', '공개 자료 원문');
-      h += dG('현황 연면적', comma(gfa) + '평', '현황과 동일 규모 재건축 가정');
+      h += dG('현황 연면적', comma(gfa) + '평', x.govFar ? '허용 용적률 기준 재건축 규모(현황과 큰 값)' : '현황과 동일 규모 재건축 가정');
     }
-    h += dG('산출 연면적', comma(gfa) + '평', isGD ? '대지 × 기준 용적률 · 임대면적 100%' : '임대면적 100%');
+    h += dG('산출 연면적', comma(gfa) + '평', isGD ? '대지 × 적용 용적률 ' + comma(x.far.used) + '% · 임대면적 100%' : '임대면적 100%');
     h += dG(isGD ? '시장 임대료 (신축 prime)' : '시장 임대료', comma(dev.rentMkt) + '원/평·월', esc(String(dev.regionLabel || '')) + ' ' + esc(String(dev.sizeClass || '')) + (dev.nocWon ? ' · NOC ' + comma(dev.nocWon) + '원/전용평·월' : '') + ' · 시장 가정');
     if (isGD && dev.dClassRent) h += dG('신축 prime 밴드', comma(dev.dClassRent) + '~' + comma(dev.mClassRent) + '원/평·월', esc(String(dev.regionLabel || '')) + ' 대형·초대형 · NOC ' + comma(dev.dClassNoc) + '~' + comma(dev.mClassNoc) + ' · 공실 ' + c1(dev.mClassVac) + '~' + c1(dev.dClassVac) + '%');
     h += dG('임대료 상향률', (q.uplift > 0 ? '+' : '') + c1(q.uplift) + '%' + mod('uplift'), '기본 0% (시장 임대료 그대로)');
@@ -670,7 +885,7 @@
     var selfEq = (1 - q.ltv / 100) * Math.pow(1 + q.vaIrr / 100, dev.T);
     var debtEq = (q.ltv / 100) * Math.pow(1 + q.rate / 100, dev.T);
     h += '<div class="scorewrap"><table class="anat exhct"><thead><tr><th>단계</th><th>계산 · 수식</th><th class="num">값</th></tr></thead><tbody>';
-    h += dRow('① 연면적', isGD ? ('대지면적 ' + comma(b.py) + '평 × 법정 기준 용적률 ' + (x.zm ? x.zm.far : '—') + '%') : ('현황 연면적 ' + comma(gfa) + '평 (같은 규모 재건축 가정)'), comma(gfa) + '평');
+    h += dRow('① 연면적', isGD ? ('대지면적 ' + comma(b.py) + '평 × 적용 용적률 ' + comma(x.far.used) + '% (기준 ' + comma(x.far.base) + '% → 허용 ' + comma(x.far.allow) + '% → 최대 ' + comma(x.far.max) + '%)') : ('현황 연면적 ' + comma(gfa) + '평 (허용 용적률 기준 재건축 규모)'), comma(gfa) + '평');
     h += dRow('① 표지 임대료 (상향 후)', '시장 임대료 ' + comma(dev.rentMkt) + '원/평·월 × (1 ' + (q.uplift >= 0 ? '+ ' : '− ') + c1(Math.abs(q.uplift)) + '%)', comma(Math.round(dev.rent)) + '원/평·월');
     h += dRow('① 연 임대수입 (표지)', comma(gfa) + '평 × ' + comma(Math.round(dev.rent)) + '원 × 12 ÷ 1억', c1(dev.rentAnnual) + '억');
     h += dRow('② 적용 공실률', '시장 공실 ' + c1(dev.vacMkt) + '% − 공실 해소 ' + c1(q.vacancy) + '%p', c1(dev.vac) + '%');
@@ -794,6 +1009,35 @@
     return h;
   }
 
+  function farTableHTML(x) {
+    var f = x.far, o = f.f || {};
+    var pyM2 = x.py * PY_M2;
+    var min1k = pyM2 >= 1000 ? '충족 (대지 ' + comma(pyM2) + '㎡ ≥ 1,000㎡ → 계수 1.0)' : (pyM2 >= 500 ? '미충족 (500~1,000㎡ → 계수 0.95)' : '미충족 (500㎡ 미만 → 계수 0.9)');
+    var gfaM2 = x.gfa ? x.gfa * PY_M2 : 0;
+    var min5k = gfaM2 >= 5000 ? '충족 (연면적 ' + comma(gfaM2) + '㎡ ≥ 5,000㎡ — 공개공지 설치 의무)' : '미충족 (연면적 ' + comma(gfaM2) + '㎡ < 5,000㎡ — 공개공지 의무 아님)';
+    var rooms = x.hotel.ok ? x.hotel.dev.rooms : (x.hotel.gfa ? Math.max(1, Math.round(x.hotel.gfa / 17.6)) : null);
+    var min30 = rooms != null ? (rooms >= 30 ? '충족 (' + rooms + '실 ≥ 30실)' : '미충족 (' + rooms + '실 < 30실 — 관광호텔업 등록 요건 미달)') : '—';
+    var h = '<div class="scorewrap"><table class="anat excft"><thead><tr><th>용적률 기준</th><th class="num">용적률</th><th class="num">연면적</th><th>근거 · 조건</th></tr></thead><tbody>' +
+      '<tr><th>기준 (현행 고시·조례 기준용적률)</th><td class="num">' + comma(f.base) + '%</td><td class="num">' + comma(x.gfaBase) + '평</td><td>' + esc(o.zone || '') + ' · ' + esc(o.du || '') + '</td></tr>' +
+      '<tr><th>허용 (현행 고시 허용용적률)</th><td class="num">' + comma(f.allow) + '%</td><td class="num">' + comma(f.allow ? Math.round(x.py * f.allow / 100 * 10) / 10 : 0) + '평</td><td>' + esc(o.basis || '') + '</td></tr>' +
+      '<tr><th><b>최대 (허용 + 인센티브)</b></th><td class="num"><b>' + comma(f.max) + '%</b></td><td class="num"><b>' + comma(x.gfaMax) + '평</b></td><td>' + esc(o.maxBasis || '') + '</td></tr>' +
+      '<tr><th>호텔 컨버전 최대</th><td class="num">' + comma(o.hotel || f.allow) + '%</td><td class="num">' + comma(x.hotel.gfa) + '평</td><td>' + esc(o.hotelBasis || '') + '</td></tr>' +
+      '</tbody></table></div>' +
+      '<p class="ananote"><b>적용 중:</b> ' + esc(farModeLabel(f.mode)) + ' — 기준 ' + comma(f.base) + '% / 허용 ' + comma(f.allow) + '% / 최대 ' + comma(f.max) + '% 중 <b>' + comma(f.used) + '%</b> 적용(호텔 ' + comma(f.hotel) + '%). ' +
+      '<b>특례·완화 최소 요건 충족 여부</b> — ① 관광숙박 용적률 완화 대지면적 기준: ' + esc(min1k) + ' ② 공개공지 설치(건축법 시행령 §27조의2①1호, 업무·숙박 바닥면적 5,000㎡ 이상): ' + esc(min5k) + ' ③ 관광호텔업 등록 객실 30실 이상(관광진흥법 시행령 별표1): ' + esc(min30) + '. ' +
+      '용도지역 상향(중심상업 전환)·미고시 지구단위 상향·특별계획구역 지정은 평가에서 제외(2026-12-24 지시). 공공시설 기부채납 인센티브는 조건·비율에 따라 달라 별도 협상 사항으로 보았습니다.</p>';
+    return h;
+  }
+  function hbuTableHTML(x) {
+    var d = x.dev, h = x.hotel, hd = h.dev;
+    var t = '<div class="scorewrap"><table class="anat excft"><thead><tr><th>용도 대안 (HBU 비교)</th><th class="num">적용 용적률</th><th class="num">연면적</th><th class="num">개발 후 가치</th><th class="num">토지 지불가능가</th><th class="num">대지 평당</th><th>판정</th></tr></thead><tbody>';
+    t += '<tr><th>① 오피스 신축 (4성급 prime 임대료 · Exit Cap 4.1%)</th><td class="num">' + comma(x.far.used) + '%</td><td class="num">' + comma(x.gfa) + '평</td><td class="num">' + (d.ok ? c1(d.value) + '억' : '—') + '</td><td class="num">' + (d.ok ? '<b>' + comma(d.price) + '억</b>' : '—') + '</td><td class="num">' + (d.ok ? comma(Math.round(d.price * 10000 / x.py)) + '만원' : '—') + '</td><td>' + (x.hbuUse === 'office' ? '<b>HBU</b>' : '') + '</td></tr>';
+    t += '<tr><th>② 호텔 컨버전 (4성급 ADR 모델 · Exit Cap 5.0%)</th><td class="num">' + comma(x.far.hotel) + '%</td><td class="num">' + comma(h.gfa) + '평' + (hd.rooms ? ' · ' + comma(hd.rooms) + '실' : '') + '</td><td class="num">' + (h.ok ? c1(hd.value) + '억' : '—') + '</td><td class="num">' + (h.ok ? '<b>' + comma(h.price) + '억</b>' : '—') + '</td><td class="num">' + (h.ok ? comma(Math.round(h.price * 10000 / x.py)) + '만원' : '—') + '</td><td>' + (x.hbuUse === 'hotel' ? '<b>HBU</b>' : (h.ok && !h.feasible ? '배제 — 30실 미달' : '')) + '</td></tr>';
+    t += '</tbody></table></div>';
+    t += '<p class="ananote"><b>HBU 논리</b> — 같은 대지·허용 용적률 범위 안에서 ① 오피스 신축(신축 prime 임대료 123,000원/평·월 · 공실 1.4% · 순 OPEX 5% · Exit Cap 4.1% · 공사비 830만원/평)과 ② 4성급 호텔(ADR 220,000원 · OCC 85% · 객실 1실당 17.6평 · 객실 매출 비중 77% · GOP 35% − 건물주 부담 5% · Exit Cap 5.0% · 공사비 801만원/평)의 토지 지불가능가를 나란히 계산해 높은 쪽을 HBU로 표시합니다. 수요·임대료·Exit Cap이 용도별로 달라 용적률이 높아도 가치가 낮으면 호텔이 밀립니다. 결과를 거꾸로 맞추지 않고 가정 그대로 산출합니다.</p>';
+    return t;
+  }
+
   function gdDetailHTML(x) {
     var b = x.b, dev = x.dev;
     var h = '<div class="gdgov-det exvzbox"><b>🏗️ ' + esc(b.no + '. ' + b.name) + ' — 개발(신축) 검토</b> ' +
@@ -801,10 +1045,12 @@
     h += '<table class="anat exvzt"><tbody>' +
       kv('주소', esc(b.address) + ' ' + regBadge(x.reg)) +
       kv('대지면적', comma(b.py) + '평 (' + esc(b.areaM2 || '') + ') · ' + esc(b.parcels) + '필지 · ' + esc(b.cluster)) +
-      kv('용도지역', esc(b.zone) + (x.zm ? ' → 법정 기준 용적률 ' + x.zm.far + '% · 건폐율 ' + x.zm.bcr + '% (개략 매스와 같은 표 · 지구단위계획 미반영)' : ' — 법정 용적률 미확인')) +
-      kv('산출 연면적', x.gfa ? comma(x.gfa) + '평 (대지 ' + comma(b.py) + '평 × 기준 용적률 ' + x.zm.far + '%)' : '—') +
+      kv('용도지역', esc((x.far.f && x.far.f.zone) || b.zone) + ' · ' + esc((x.far.f && x.far.f.du) || '지구단위계획구역 미해당') + (x.zm ? ' · 건폐율 ' + x.zm.bcr + '%' : '')) +
+      kv('산출 연면적', x.gfa ? comma(x.gfa) + '평 (대지 ' + comma(b.py) + '평 × 적용 용적률 ' + comma(x.far.used) + '%)' : '—') +
       kv('현황', esc(b.status || '미기재')) +
       '</tbody></table>';
+    h += farTableHTML(x);
+    h += hbuTableHTML(x);
     /* 2026-12-24 지시 — "이건 개발로 봐야 되는데." Project GD 는 개발(신축) 밸류애드로만 봅니다
        (Core/Core+ 행·역산가 없음). 관리자에게는 호텔 패널과 같은 형식의 「📐 개발(신축) 계산 과정 + ✏️ 가정 수정」. */
     if (isAdm()) h += devPanelHTML(x, true);
@@ -862,29 +1108,43 @@
     var headTxt = isGD ? ('<b>Project GD</b> ' + rows.length + '블록') : ('<b>종전부동산</b> ' + rows.length + '건');
     var h = '<div class="block scorerank exitrank gdgovrank" id="exitRankAll">' +
       '<h2>📈 역산 매각가 · 매도인 IRR 우선순위 — ' + headTxt + ' <span>' +
-      (isGD ? ('개발(신축) 잔여법 · VA IRR ' + c1(prof.vaIrr) + '% · LTV ' + c1(adj.ltv) + '% · 금리 ' + c1(adj.rate) + '% · 평당 지불가능가 높은 순')
+      (isGD ? ('허용(최대) 용적률 · HBU(오피스 신축 vs 호텔 컨버전) · VA IRR ' + c1(prof.vaIrr) + '% · LTV ' + c1(adj.ltv) + '% · 금리 ' + c1(adj.rate) + '% · 우선 매각 1차 → 일반 → 영동대로권')
             : ('실물 Core/Core+ + 개발(재건축) 잔여법 · VA IRR ' + c1(prof.vaIrr) + '% · 적용 매각가 높은 순 · 매입원본 미확인')) +
       '</span></h2>' + tabs;
 
     if (isGD) {
       var nDev = 0; rows.forEach(function (x) { if (x.dev.ok) nDev++; });
-      var totPy = 0; rows.forEach(function (x) { totPy += num(x.py); });
+      var totPy = 0, totHbu = 0, totOffice = 0, totCur = 0, prioN = 0, prioPy = 0, prioHbu = 0, prioCur = 0;
+      rows.forEach(function (x) {
+        totPy += num(x.py); if (x.appPrice != null) totHbu += x.appPrice; if (x.dev.ok) totOffice += x.dev.price;
+        if (x.basePrice != null) totCur += x.basePrice;
+        if (x.prio) { prioN++; prioPy += num(x.py); if (x.appPrice != null) prioHbu += x.appPrice; if (x.basePrice != null) prioCur += x.basePrice; }
+      });
       h += '<div class="exsum">' + tile(rows.length, '대상 블록') + tile(comma(totPy), '대지면적 합계(평)') +
         tile(nDev, '개발(신축) 역산 산출') +
-        tile(rows.length, '매입원본 미확인(원본 없음)') + tile(rows.length - nDev, '산출 불가(사유 표시)') + '</div>';
+        tile(prioN, '우선 매각 1차(파랑)') +
+        tile(eokManTxt(prioHbu * 10000), '우선 1차 5개 HBU 합계(억)') +
+        tile(eokManTxt(totHbu * 10000), '18블록 HBU 합계(억)') +
+        tile(eokManTxt(totCur * 10000), '18블록 현행(기준 용적률) 합계(억)') +
+        tile((totCur > 0 ? '+' + Math.round((totHbu / totCur - 1) * 100) : '—') + '%', '현행 대비 증감률') + '</div>';
       var pm = primeMode();
+      var fm = farMode();
       var pmOpts = [['M', '초대형 160,000 · NOC 419,000 · 공실 0.6%'], ['D', '대형 123,000 · NOC 342,000 · 공실 1.4%'], ['A', '평균 141,500 · NOC 380,500 · 공실 1.0%']].map(function (o) {
         return '<option value="' + o[0] + '"' + (pm === o[0] ? ' selected' : '') + '>' + esc(o[1]) + '</option>';
       }).join('');
-      h += '<div class="exctl"><span class="exlegend">Project GD 18블록(강남 대치동·삼성동 · 44필지 · 대지 8,538.7평)은 임대 중인 자산이 아니라 <b>개발(신축) 과정</b> 기준으로 토지 지불 가능가(역산 매각가)를 산출했습니다. 개발 건이므로 <b>개발(신축) 밸류애드 기준만</b> 보여 줍니다(Core/Core+ 기준·순위 없음). <b>신축 prime 임대료 기준</b>: GBD ' + esc(primeModeLabel(pm)) + ' — ' + (pm === 'D' ? '명목 123,000원/평·월 · NOC 342,000 · 공실 1.4%' : (pm === 'A' ? '명목 141,500원/평·월 · NOC 380,500 · 공실 1.0%' : '명목 160,000원/평·월 · NOC 419,000 · 공실 0.6%')) + '. 블록 이름을 누르면 산출 단계와 실거래 시세 비교가 펼쳐집니다.</span>' +
-        (adm ? '<label class="exlegend" style="margin-left:10px">임대료 기준 <select data-gdprime="1" aria-label="신축 prime 임대료 기준">' + pmOpts + '</select></label>' : '') + '</div>';
+      var fmOpts = [['max', '최대 — 허용+인센티브'], ['allow', '허용 — 고시 허용용적률'], ['base', '기준 — 기준용적률']].map(function (o) {
+        return '<option value="' + o[0] + '"' + (fm === o[0] ? ' selected' : '') + '>' + esc(o[1]) + '</option>';
+      }).join('');
+      h += '<div class="exctl"><span class="exlegend">Project GD 18블록(강남 대치동·삼성동 · 44필지 · 대지 8,538.7평)은 임대 중인 자산이 아니라 <b>개발(신축) 과정</b> 기준으로 토지 지불 가능가(역산 매각가)를 산출했습니다. <b>용적률은 현행 고시·조례로 이미 적용 가능한 허용 용적률 + 인센티브 최대</b> 기준이며(현재 <b>' + esc(farModeLabel(fm)) + '</b>), 용도지역 상향·미고시 지구단위 상향·특별계획구역 지정은 넣지 않았습니다. 블록별로 <b>① 오피스 신축 ② 4성급 호텔 컨버전(HBU)</b>의 토지 지불가능가를 비교해 높은 쪽을 표시합니다. <b>파란 행 = 우선 매각 1차 5개 블록</b>(대치동 889 일대·889-33·40 · 삼성동 77-2·144-2·143-5), <b>회색 행 = 영동대로권 후순위</b>입니다. <b>신축 prime 임대료 기준</b>: GBD ' + esc(primeModeLabel(pm)) + ' — ' + (pm === 'D' ? '명목 123,000원/평·월 · NOC 342,000 · 공실 1.4%' : (pm === 'A' ? '명목 141,500원/평·월 · NOC 380,500 · 공실 1.0%' : '명목 160,000원/평·월 · NOC 419,000 · 공실 0.6%')) + '. 블록 이름을 누르면 용적률 근거·HBU 비교·산출 단계가 펼쳐집니다.</span>' +
+        (adm ? '<label class="exlegend" style="margin-left:10px">임대료 기준 <select data-gdprime="1" aria-label="신축 prime 임대료 기준">' + pmOpts + '</select></label>' : '') +
+        (adm ? '<label class="exlegend" style="margin-left:10px">용적률 기준 <select data-gdfar="1" aria-label="용적률 기준">' + fmOpts + '</select></label>' : '') + '</div>';
       h += '<div class="scorewrap exitwrap"><table class="anat scoret exitt"><thead><tr>' +
-        '<th>순위<br><span class="exthsub">평당 지불가능가 순</span></th><th>물건</th><th class="num">매도인 매입원본<br>(부대비용 포함)</th>' +
-        '<th class="num">쉐어딜 기준 역산 매각가<br>(대출 승계 · 고정금리 · 만기)</th>' +
-        '<th class="num">Value-Add 역산 매각가<br>(개발(신축) 잔여법 · IRR ' + c1(prof.vaIrr) + '% 기준)</th>' +
+        '<th>순위<br><span class="exthsub">우선 1차 → 평당 HBU 순</span></th><th>물건</th><th class="num">매도인 매입원본<br>(부대비용 포함)</th>' +
+        '<th class="num">Value-Add 역산 매각가 · HBU<br>(최대 용적률 · 오피스/호텔 중 높은 쪽 · IRR ' + c1(prof.vaIrr) + '% 기준)</th>' +
         '<th>적용 전략</th><th class="num">매도인 IRR<br>(매입원본 → 매각가)</th><th>상태 · 실거래</th></tr></thead><tbody>' +
         rows.map(function (x, i) { return gdRowHTML(x, i + 1); }).join('') + '</tbody></table></div>';
-      h += '<p class="ananote"><b>읽는 법</b> — Project GD 는 <b>개발(신축) 잔여법</b> 기준입니다. 연면적 = 대지면적 × 용도지역 법정 기준 용적률(지구단위계획·일조·사선 미반영), 시장 임대료·공실 = <b>신축 prime 기준</b> — RSquare 2026 Q3 GBD 대형·초대형 밴드(대형 명목 123,000·NOC 342,000·공실 1.4% / 초대형 명목 160,000·NOC 419,000·공실 0.6%)에서 고른 값(현재 <b>' + esc(primeModeLabel(primeMode())) + '</b>: ' + (primeMode() === 'D' ? '명목 123,000원/평·월 · NOC 342,000원/전용평·월 · 공실 1.4%' : (primeMode() === 'A' ? '명목 141,500원/평·월 · NOC 380,500원/전용평·월 · 공실 1.0%' : '명목 160,000원/평·월 · NOC 419,000원/전용평·월 · 공실 0.6%')) + '). 신축 오피스는 연면적이 작다는 이유로 중형(89,000 · NOC 229,000)·소형(81,000 · NOC 188,000) 규모 클래스를 쓰지 않습니다. Exit Cap = 2026 3Q 권역 기준 Cap(GBD 4.1% · cm-score.js marketOf 와 같은 값), 공사비 = 업무시설 일반형 상한 ' + comma(A.constrPerPy) + '만원/평(범CM 2026.02) + 설계·감리 ' + A.designPct + '%, LTV ' + c1(adj.ltv) + '% · 금리 ' + c1(adj.rate) + '% · 공사기간 ' + A.devYears + '년 · 목표 VA IRR ' + c1(prof.vaIrr) + '%. ' +
+      h += '<p class="ananote"><b>읽는 법</b> — Project GD 는 <b>개발(신축) 잔여법</b> 기준입니다. 연면적 = 대지면적 × <b>허용(최대) 용적률</b> — 2026-12-24 블록별 필지 전수 조회로 현행 고시·조례의 기준·허용·상한을 확인했습니다(테헤란로 지구단위계획 서울특별시고시 제2025-263호: 기준 800% · 허용 880% · 상한 1,040%(허용 880 + 법적용적률 800×20% 공개공지 완화) / 관광숙박 특화 서울특별시고시 제2026-87호: 호텔 상한 1,040% / 국제교류복합지구 서울특별시고시 제2016-280호: 일반상업 기준 600·허용 800, 제3종 250, 제2종 200 / 지구단위 미해당 제3종: 조례 250 × 공개공지 1.2배 = 300%). ' +
+        '용도지역 상향·미고시 지구단위 상향·특별계획구역 지정은 제외(2026-12-24 지시). <b>HBU</b> = 같은 대지에서 ① 오피스 신축(신축 prime 임대료 · Exit Cap 4.1% · 공사비 830만원/평)과 ② 4성급 호텔 컨버전(ADR 220,000원 · OCC 85% · 객실 1실당 17.6평 · Exit Cap 5.0% · 공사비 801만원/평)의 토지 지불가능가를 비교해 높은 쪽 — 호텔은 관광호텔업 등록 최소 객실 30실 이상인 블록만 후보(HBU)로 두고 미달 블록은 배제합니다. <b>용적률 특례 최소 요건</b>(대지 1,000㎡·연면적 5,000㎡·객실 30실)은 블록을 펼쳐 충족/미충족을 봅니다. 매도인 매입원본·감정가는 계산식에 들어가지 않는 <b>독립 값</b>입니다(역산 매각가 = 매각대금 ÷ 가중계수 − 공사비 − 취득 부대비용 — 매입원가와 무관, 나중에 감정가를 넣어 비교만 합니다). 시장 임대료·공실 = <b>신축 prime 기준</b> — RSquare 2026 Q3 GBD 대형·초대형 밴드(대형 명목 123,000·NOC 342,000·공실 1.4% / 초대형 명목 160,000·NOC 419,000·공실 0.6%)에서 고른 값(현재 <b>' + esc(primeModeLabel(primeMode())) + '</b>: ' + (primeMode() === 'D' ? '명목 123,000원/평·월 · NOC 342,000원/전용평·월 · 공실 1.4%' : (primeMode() === 'A' ? '명목 141,500원/평·월 · NOC 380,500원/전용평·월 · 공실 1.0%' : '명목 160,000원/평·월 · NOC 419,000원/전용평·월 · 공실 0.6%')) + '). 신축 오피스는 연면적이 작다는 이유로 중형(89,000 · NOC 229,000)·소형(81,000 · NOC 188,000) 규모 클래스를 쓰지 않습니다. Exit Cap = 2026 3Q 권역 기준 Cap(GBD 4.1% · cm-score.js marketOf 와 같은 값), 공사비 = 업무시설 일반형 상한 ' + comma(A.constrPerPy) + '만원/평(범CM 2026.02) + 설계·감리 ' + A.designPct + '%, LTV ' + c1(adj.ltv) + '% · 금리 ' + c1(adj.rate) + '% · 공사기간 ' + A.devYears + '년 · 목표 VA IRR ' + c1(prof.vaIrr) + '%. ' +
         '<b>역산 매각가(토지 지불 가능가)</b> = 매각대금 ÷ [(1−LTV)(1+VA IRR)^' + A.devYears + ' + LTV(1+금리)^' + A.devYears + '] − 공사비·설계 − 취득 부대비용 ' + A.acqPct + '%(토지가 기준). ' +
         '실거래 시세는 동별 최근 12개월 중위 대지 평당(대치동 1억6,179만원·삼성동 1억9,855만원 · 국토부)과 GBD 오피스 연면적 평당(2025~26년 20건 사분위 3,833~4,973만원 · 중위 4,324만원)을 블록별로 병기해 비교합니다(잔여법 미반영). ' +
         '매도인 매입원본·매입시점은 자료에 없어 <b>원본 미확인</b>(매도인 IRR 산출 불가)으로 두었습니다. ' +
@@ -906,7 +1166,8 @@
         rows.map(function (x, i) { return govRowHTML(x, i + 1); }).join('') + '</tbody></table></div>';
       h += '<p class="ananote"><b>읽는 법</b> — 종전부동산은 <b>실물 기준</b>과 <b>개발(재건축) 기준</b>을 같은 표에서 함께 봅니다. ' +
         '<b>실물(Core/Core+)</b> = 공개 자료에 적힌 연면적을 임대면적 100%로 보고, 주소 권역의 시장 임대료·공실(RSquare 2026 Q3)과 Exit Cap(26.3Q), LTV ' + c1(adj.ltv) + '% · 금리 ' + c1(adj.rate) + '% · 보유 ' + adj.hold + '년 · Core/Core+ IRR ' + c1(prof.coreIrr) + '%·CoC ' + c1(prof.coreCoc) + '% 보수로 기존 역산 엔진(JKCM_EXIT)이 계산합니다. ' +
-        '<b>개발(재건축)</b> = 현황 연면적과 같은 규모로 재건축한다고 보고 위 Project GD 와 같은 잔여법(공사비 ' + comma(A.constrPerPy) + '만원/평 · 설계·감리 ' + A.designPct + '% · 공사기간 ' + A.devYears + '년 · VA IRR ' + c1(prof.vaIrr) + '%)으로 토지 지불 가능가를 산출합니다 — 데이터에 용도지역 필드가 없어 법정 상한 용적률은 적용하지 못했습니다. ' +
+        '<b>개발(재건축)</b> = 위 Project GD 와 같은 잔여법(공사비 ' + comma(A.constrPerPy) + '만원/평 · 설계·감리 ' + A.designPct + '% · 공사기간 ' + A.devYears + '년 · VA IRR ' + c1(prof.vaIrr) + '%)으로 토지 지불 가능가를 산출합니다. 276건에는 용도지역 필드가 없어, 2026-12-24 토지이음 조회로 도로명이 정확히 일치하고 허용 용적률이 확인된 서울 13건만 <b>허용 용적률 기준</b>(재건축 규모 = max(현황 연면적, 대지 × 허용 용적률))으로 보강했고 나머지는 현황 연면적과 같은 규모 가정입니다. ' +
+        '서울 65건 중 면적 보유는 대지 22건·연면적 15건뿐입니다 — 전수 보강은 지번 기반 용도지역 일괄 조회(아래 보고 참조)가 필요합니다. ' +
         '서울 외 지역은 RSquare 서울 지표만 있어 <b>근거 없음</b>으로 두었고, 연면적이 없는 건은 <b>입력 없음</b>입니다. 매도인 매입원본·매입시점은 자료에 없어 원본 미확인이며, 원문 비고에 매입→매각 금액이 적힌 건은 상태 칸에 병기했습니다.</p>';
     }
     h += '<p class="anawarn">추정·가정에 기반한 내부 역산 참고치입니다 — 확인되지 않은 값은 지어내지 않고 사유를 그대로 두었습니다. 실제 매각가·임대차·공사비 견적으로 대체하십시오.</p>';
@@ -1017,6 +1278,13 @@
       if (t.hasAttribute('data-gdprime')) {
         if (!isAdm()) return;
         primeModeSet(String(t.value || 'M'));
+        rerenderBlock();
+        return;
+      }
+      /* 용적률 기준 전환 (관리자) — 최대 / 허용 / 기준 */
+      if (t.hasAttribute('data-gdfar')) {
+        if (!isAdm()) return;
+        farModeSet(String(t.value || 'max'));
         rerenderBlock();
         return;
       }
