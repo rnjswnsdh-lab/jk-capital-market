@@ -1502,8 +1502,7 @@
     h += pinBoxHTML(pins, '우선 탭핑 대상');
     /* 2026-12-23 — 역산 매각가 · 매도인 IRR 우선순위 141건 전체 (cm-exit.js) — 기본 보기 */
     if (st.sec === 'ALL' && window.JKCM_EXIT) { try { h += window.JKCM_EXIT.rankBlockHTML(PROPS); } catch (e) { /* noop */ } }
-    /* 전체 물건에 같은 잣대 — 매입가 기준 수익성 · 밸류애드 순위 (cm-score.js) */
-    if (st.sec === 'ALL' && window.JKCM_SCORE) { try { h += window.JKCM_SCORE.rankBlockHTML(PROPS); } catch (e) { /* noop */ } }
+    /* 2026-12-24 지시 — 위 역산 매각가·매도인 IRR 표가 매각가·전략·순위를 다 보여줘 매입가 기준 수익성·밸류애드 순위 블록은 뺔 (물건별 점수는 상세에 남김) */
     h += '<div class="lsttools">' + propSortSel(st, null) + '<span class="note">행을 누르면 그 자리에서 상세가 펼쳐집니다.</span></div>';
     h += propListHTML(list);
     h += '<p class="hint">' + esc(MAT_LEGEND) + '</p>';
