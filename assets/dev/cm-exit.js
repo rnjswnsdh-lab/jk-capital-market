@@ -30,9 +30,13 @@
    · 회색톤 = 거래 완료(매각 완료·종결) 또는 자문사 선정·매각 주관 진행(티저·마케팅 이후 단계).
        목록 행·카드·배지는 grayscale·저채도로 낮추고 상태 배지를 붙입니다. 클릭·상세·자료실은 그대로.
    · 값이 없는 물건은 추정하지 않고 '산출 제외/검토 불가/비적합'과 사유를 그대로 보입니다.
-   · 2026-12-24 셰어딜 기준 역산 매각가(shareOf) — SHARE_DEAL 확인 2건은 기록값 그대로, 그 외
-     오피스·물류는 금리·대출 미확인으로 보고 취득가(buyOf, 없으면 물건 금액) × 60% 고정 · 고정금리 5.7% ·
-     보유기간은 p.mat(2026.4Q 이후) 또는 Core 기본 보유기간(exitAdj().hold)으로 가정해 '가정 60%·5.7%' 라벨로 표시.
+   · 2026-12-24 셰어딜 기준 역산 매각가(shareOf) — Core/Core+ 와 같은 기준(같은 임대·OPEX·Exit Cap·
+     요구수익률·같은 엔진 calcAt·solveX)으로 산출하고, 거래 구조 차이인 취득 부대비용만 셰어딜
+     0.5%(취득세 없음 — 증권거래세·실사·법무)로 둡니다. 가정 물건은 매각가 기준 LTV 60% · 금리 5.7%
+     (전역 ✏️ 가정 수정의 셰어딜 LTV·금리 shareLtv·shareRate · 기본 60%·5.7% · Core LTV·금리와 별도 칸) ·
+     전역 보유기간(exitAdj().hold) → Core 보다 취득세만큼 높은 역산가, '가정 60%·5.7%' 라벨.
+     SHARE_DEAL 기록 확인 2건(종로플레이스·태평로빌딩)은 종전 산식 값 그대로 유지하고, 물건별 금리 확인값
+     (jkcm:shareadj:v1:<id> · 관리자)을 넣으면 그 물건만 기록 금리·대출 고정값('확인' 라벨)으로 바뀝니다.
      적용 매각가·순위에는 넣지 않음. 섹터 제외·개발 사업지·면적 미기재·시장 근거 없음은 그대로 제외.
    · 2026-12-24 지구단위계획 고시 검증(VA_ZONING_VERIFIED) — 매도인 IRR 상위 오피스 20건의
      지구단위계획구역·고시번호, 용도지역, 숙박/데이터센터 허용 여부, 건축물대장 용적률(현황) 대비
@@ -139,11 +143,16 @@
        입력하면 그 값, 여기에 전체 %p 보정을 더함 · 밸류애드 전략 보정(증축 −0.2%p · DC +0.5%p)은
        그 위에 그대로 적용. */
   var EXADJ_KEY = 'jkcm:exitadj:v1';
-  var EXADJ_NUM = ['coreIrr', 'coreCoc', 'vaIrr', 'ltv', 'rate', 'hold', 'capOffice', 'capLog', 'capHotel', 'capAdj'];
+  var EXADJ_NUM = ['coreIrr', 'coreCoc', 'vaIrr', 'ltv', 'rate', 'hold', 'capOffice', 'capLog', 'capHotel', 'capAdj', 'shareLtv', 'shareRate'];
   var EXADJ_CACHE = null;
+  /* 셰어딜 가정 기본값 — Core 가정(ltv·rate)과 별도 칸 · 2026-12-24 추가 지시(금리 확인 시 수정 반영).
+     acqPct = 셰어딜 취득 부대비용(지분 매입 — 취득세 없음): 증권거래세 0.35%(비상장주식 양도, 증권거래세법 §8)
+     + 실사·법무·명의개서 실비 ≈ 0.15% → 0.5%. 산식은 오피스·물류 동일. */
+  var SHARE_DEF = { ltv: 60, rate: 5.7, acqPct: 0.5 };
   function exadjDefaults() {
     var b = baseProfile();
-    return { coreIrr: b.coreIrr, coreCoc: b.coreCoc, vaIrr: b.vaIrr, ltv: 60, rate: 5.7, hold: 5, capOffice: null, capLog: null, capHotel: null, capAdj: 0 };
+    return { coreIrr: b.coreIrr, coreCoc: b.coreCoc, vaIrr: b.vaIrr, ltv: 60, rate: 5.7, hold: 5, capOffice: null, capLog: null, capHotel: null, capAdj: 0,
+      shareLtv: SHARE_DEF.ltv, shareRate: SHARE_DEF.rate };
   }
   function exadjRaw() {
     if (EXADJ_CACHE !== null) return EXADJ_CACHE;
@@ -174,6 +183,8 @@
     if (!(o.vaIrr > 0)) o.vaIrr = d.vaIrr; if (o.vaIrr > 60) o.vaIrr = 60;
     if (!(o.ltv >= 0)) o.ltv = d.ltv; if (o.ltv > 95) o.ltv = 95;
     if (!(o.rate >= 0)) o.rate = d.rate; if (o.rate > 30) o.rate = 30;
+    if (!(o.shareLtv >= 0)) o.shareLtv = d.shareLtv; if (o.shareLtv > 95) o.shareLtv = 95;
+    if (!(o.shareRate >= 0)) o.shareRate = d.shareRate; if (o.shareRate > 30) o.shareRate = 30;
     if (!(o.hold >= 1)) o.hold = d.hold; o.hold = Math.max(1, Math.min(20, Math.round(o.hold)));
     if (!isFinite(o.capAdj)) o.capAdj = 0; if (o.capAdj < -5) o.capAdj = -5; if (o.capAdj > 5) o.capAdj = 5;
     return o;
@@ -262,24 +273,25 @@
     'deal-shilla-cheonan': { entryCap: 46 / 760 * 100, src: 'EBITDA 약 46억 ÷ 매입가 760억' }
   };
 
-  /* ─────────────── 셰어딜 기준 역산 매각가 (2026-12-24 지시) ───────────────
-     지시(인계 메모): "CM 수익성 표 셰어딜 기준 역산 매각가 열 추가 (off-008 종로플레이스
-     2,060억·고정 4.3%·2028-09-08 만기 등)" · "상세 전략 표에 쉐어딜 행 추가, 없으면 미확인".
-     · 셰어딜(지분 거래)로 매수하며 매도인의 기존 대출을 그대로 승계한다고 보고, Core/Core+ 와
-       같은 요구수익률(레버드 IRR·평균 CoC 보수적) · 같은 엔진(NAI_VAL_CORE.calc)으로 역산한 최대
-       매수 가능 가격입니다. 다른 점은 자금조달뿐: LTV 60%·금리 5.7% 일괄 가정 대신
-       ① 기록된 대출금액을 고정 차입금으로 승계(총투자비 대비 LTV는 매각가에 따라 움직임)
-       ② 기록된 고정금리 ③ 보유기간은 대출만기(없으면 펀드만기)까지.
-       임대료·공실·OPEX·취득 부대비용·Exit Cap 산식은 Core/Core+ 와 동일(전역 가정 보정도 동일 적용).
-     · 대출금액·고정금리·만기가 모두 확인된 물건은 '확인'값으로 산출합니다(SHARE_DEAL).
-     · 2026-12-24 추가 지시(사용자 승인): 금리·대출을 모르는 물건은 셰어딜 가정(대출 60%·금리 5.7%)으로
-       일괄 계산해 '가정 60%·5.7%' 라벨을 붙입니다(SHARE_ASSUME). 승계 대출금액 = 기록된 취득가(buyOf,
-       없으면 물건의 매입가 p.buy — 매입시점(buyAt)이 없어도 인정, 없으면 물건 금액) × 60% 고정 · 고정금리 5.7% ·
-       보유기간은 물건 만기(p.mat, 2026.4Q 이후)에서 산출하고 지났거나 미기록이면 Core 와 같은 기본 보유기간
-       (exitAdj().hold, 기본 5년)을 씁니다. p.buy만으로 취득가를 인정한 건은 매입시점 미기록을 노트에 명시합니다
-       (예: 수서역세권 B1-3·4BL off-suseo-b13 — 취득 원가 8,717억, 매입시점 미기록, 개발 사업지로 별도 제외하지 않음).
-       섹터 제외(호텔·골프·데이터센터)·개발 사업지(isDev)·면적 미기재·시장 근거 없음(mk.blocked 포함)은
-       지금처럼 산출하지 않고 사유만 그대로 둡니다(가정값을 만들지 않음).
+  /* ─────────────── 셰어딜 기준 역산 매각가 (2026-12-24 지시 · Core 와 같은 기준으로 정정) ───────────────
+     지시: "셰어딜은 코어/Core+ 매각과 나머지 과정이 똑같고 거래 구조만 셰어딜 → 가격은 오히려 높거나
+     최소 동일해야"("셰어딜로 했을 때 가격이 올라가야지 어떻게 떨어지지" · "당연하지. 뭔 소리야.").
+     · 셰어딜(지분 거래)도 Core/Core+ 와 같은 요구수익률(레버드 IRR·평균 CoC 보수적) · 같은 엔진
+       (NAI_VAL_CORE.calc · calcAt · solveX) · 같은 임대료·공실·OPEX·Exit Cap 으로 역산합니다.
+     · 다른 것은 취득 부대비용 하나 — 셰어딜은 지분 매입이라 취득세가 없어 SHARE_DEF.acqPct 0.5%
+       (증권거래세 0.35% + 실사·법무 실비 ≈ 0.15%)로 둡니다(Core 는 오피스 6.4%·물류 4.6%).
+       부대비용이 낮은 만큼 같은 가격에서 에쿼티가 줄어 셰어딜 역산가가 Core/Core+ 보다 높게 나옵니다.
+     · 가정 물건(금리·대출 미확인) — 매각가 기준 LTV 60% · 고정금리 5.7% · 전역 보유기간(exitAdj().hold) ·
+       전역 Exit Cap(효과 동일) · 같은 요구수익률. LTV·금리는 전역 ✏️ 가정 수정의 셰어딜 LTV·금리
+       (shareLtv·shareRate · 기본 60%·5.7% · Core LTV·금리와 별도 칸)를 씁니다. '가정 60%·5.7%' 라벨.
+     · 기록 확인 2건(off-008 종로플레이스 · off-060 태평로빌딩)은 실제 승계 대출 기록값 그대로 —
+       고정 대출금액 · 기록 고정금리 · 대출만기까지 보유 · 종전 값(바이트) 불변.
+     · 물건별 확인값 오버라이드(jkcm:shareadj:v1:<id> · 관리자) — 금리·대출금액·확인 메모·출처를 넣으면
+       그 물건만 기록 대출금액 고정 · 확인 금리로 바뀌고 '확인' 라벨(수정됨 · ↺ 되돌리기)이 붙습니다.
+     · 산출 대상 판정 — 취득가(buyOf) → 물건 매입가 p.buy(매입시점 없어도 인정) → 물건 금액(p.value)
+       중 하나도 없는 건만 '산출 불가 — 취득가·물건 금액 미확인'으로 남깁니다. 섹터 제외(호텔·골프·
+       데이터센터)·개발 사업지(isDev)·면적 미기재·시장 근거 없음(mk.blocked 포함)은 지금처럼 산출하지
+       않고 사유만 그대로 둡니다(가정값을 만들지 않음).
      · 적용 매각가·순위(매도인 IRR)에는 넣지 않고 참고 열·상세의 '쉐어딜' 행으로만 보여 줍니다. */
   var SHARE_DEAL = {
     'off-008': {
@@ -291,8 +303,10 @@
       src: 'CM 자본구조 기록(이지스자산운용 태평로빌딩 — 2026-12 조사분)'
     }
   };
-  /* 2026-12-24 — 금리·대출 미확인 물건의 셰어딜 가정 상수(사용자 승인: 대출 60%·금리 5.7%) */
-  var SHARE_ASSUME = { ltvPct: 60, rate: 5.7, note: '금리·대출 미확인 → 취득가 60%·5.7% 가정' };
+  /* 2026-12-24 — 셰어딜 가정 라벨·문구 (전역 셰어딜 LTV·금리 shareLtv·shareRate 를 그대로 반영 · 기본 60%·5.7%) */
+  function shNum(v) { return String(Math.round(Number(v) * 100) / 100); }
+  function shareAssumLabel(A) { A = A || exitAdj(); return '가정 ' + shNum(A.shareLtv) + '%·' + shNum(A.shareRate) + '%'; }
+  function shareAssumNote(A) { A = A || exitAdj(); return '금리·대출 미확인 → 매각가 기준 LTV ' + shNum(A.shareLtv) + '%·고정금리 ' + shNum(A.shareRate) + '% 가정 · 취득 부대비용 0.5%(취득세 없음)'; }
 
   /* ─────────────── 지구단위계획 고시 검증 (상위 오피스 20건 · 2026-12-24) ───────────────
      2026-12-24 지시(원문):
@@ -1519,20 +1533,24 @@
   }
   function shareOf(p, prof) {
     var o = { k: 'share', label: '쉐어딜', status: 'na', price: null, reason: '', note: '', sd: null };
-    var sd = SHARE_DEAL[p.id];
-    o.sd = sd || null;
     if (p.sec !== '오피스' && p.sec !== '물류') { o.reason = '산출 제외 — ' + p.sec + ' 섹터 셰어딜 산출 없음'; return o; }
     if (isDev(p)) { o.reason = '검토 제외 — 개발 사업지(준공 전)'; return o; }
     if (!(Number(p.area) > 0)) { o.reason = '검토 불가 — 연면적 미기재'; return o; }
     var sc = SC(), mk = sc && sc.marketOf ? sc.marketOf(p) : null;
     if (!mk) { o.reason = '검토 불가 — 시장 임대료·공실·Cap 근거 없음'; return o; }
     if (mk.blocked) { o.reason = '산출 제외 — ' + mk.reason; return o; }
-    var assumed = false;
-    if (!sd) {
-      /* 2026-12-24 지시 — 금리·대출 미확인 오피스·물류는 셰어딜 가정(대출 60%·금리 5.7%)으로 일괄 산출.
-         2026-12-24 추가 지시(수서역세권 B1-3·4BL) — 개발 사업지라도 취득 원가(p.buy)가 있으면 그 금액을
-         기준으로 산출합니다. buyOf(p)가 매입시점(buyAt) 없음을 이유로 null을 돌려줘도 p.buy 금액은
-         취득가로 인정하고, 매입시점이 없다는 점은 노트에 명시합니다. p.buy도 p.value도 없는 건만 미확인. */
+    var A = exitAdj();
+    var rec = SHARE_DEAL[p.id] || null;   /* 기록 확인 2건 — 종전 산식 값 그대로 유지 */
+    var ovr = shareAdjActive(p.id);        /* 물건별 확인값 오버라이드(관리자 · jkcm:shareadj:v1:<id>) */
+    var sd = null, assumed = false;
+    if (ovr) {
+      sd = { confirmed: true, perAsset: true, loan: Number(ovr.loan), rate: Number(ovr.rate), memo: ovr.memo || '', src: ovr.src || '', matKind: '확인' };
+    } else if (rec) {
+      sd = rec;
+    } else {
+      /* 2026-12-24 지시 — 가정: Core/Core+ 와 같은 기준(매각가 기준 LTV·금리·전역 보유기간·같은 요구수익률·Exit Cap),
+         차이는 셰어딜 취득 부대비용 0.5%(취득세 없음) 하나. 취득가 기준(기록된 매입가 buyOf → 물건 매입가 p.buy
+         (매입시점 없어도 인정) → 물건 금액)은 산출 대상 판정과 근거 표시에만 씁니다. */
       var b0 = buyOf(p);
       var pb = (p.buy != null && isFinite(Number(p.buy)) && Number(p.buy) > 0) ? Number(p.buy) : 0;
       var base = 0, baseKind = '', baseSrc = '', noWhen = false;
@@ -1547,74 +1565,203 @@
         base = Number(p.value); baseKind = '물건 금액';
         baseSrc = '물건 금액 ' + comma(base) + '억' + (p.basis ? ' (' + p.basis + ')' : '');
       }
-      if (!(base > 0)) { o.reason = '산출 불가 — 취득가·물건 금액 미확인(가정 대출 기준 없음)'; return o; }
-      sd = {
-        assumed: true, loan: Math.round(base * SHARE_ASSUME.ltvPct) / 100, rate: SHARE_ASSUME.rate, matKind: '가정',
-        base: base, baseKind: baseKind, noWhen: noWhen,
-        src: baseSrc
-      };
+      if (!(base > 0)) { o.reason = '산출 불가 — 취득가·물건 금액 미확인(취득 원가 근거 없음)'; return o; }
+      sd = { assumed: true, base: base, baseKind: baseKind, noWhen: noWhen, src: baseSrc };
       assumed = true;
-      o.sd = sd;
     }
-    var miss = [];
-    if (!(Number(sd.loan) > 0)) miss.push('대출금액');
-    if (!(Number(sd.rate) > 0)) miss.push('고정금리');
-    if (!assumed && !sd.mat) miss.push('만기');
-    if (miss.length) { o.reason = '미확인 — ' + miss.join('·') + ' 미확인'; return o; }
-    var hold, matTxt, holdFromMat = false;
+    o.sd = sd;
+    var acq, hold, matTxt;
     if (assumed) {
-      /* 보유기간 = 기록된 물건 만기(p.mat)가 기준시점(2026.4Q) 이후면 거기까지, 아니면 Core 와 같은 기본 보유기간 */
-      var wp = parseQ(p.mat);
-      var nqp = wp ? (qpos(wp) - NOW_POS) : 0;
-      if (nqp > 0) { hold = Math.max(1, Math.min(20, Math.round(nqp / 4))); matTxt = String(p.mat).trim(); holdFromMat = true; }
-      else { hold = Math.max(1, Math.min(20, Math.round(Number(exitAdj().hold) || 5))); matTxt = '기본 ' + hold + '년'; }
+      acq = SHARE_DEF.acqPct;
+      hold = Math.max(1, Math.min(20, Math.round(Number(A.hold) || 5)));
+      matTxt = '전역 ' + hold + '년';
     } else {
-      var mw = parseQ(sd.mat);
-      var nq = mw ? (qpos(mw) - NOW_POS) : 0;
-      if (!(nq > 0)) { o.reason = '산출 불가 — 기록된 만기(' + sd.mat + ')가 기준시점(2026.4Q) 이전'; return o; }
-      hold = Math.max(1, Math.min(20, Math.round(nq / 4))); matTxt = sd.mat;
+      if (sd.perAsset) acq = SHARE_DEF.acqPct;   /* 물건별 확인값도 셰어딜 — 취득세 없음 */
+      else acq = acqPctOf(p);                     /* 기록 확인 2건 — 종전 산식 그대로(값 불변) */
+      var loan = Number(sd.loan), rate0 = Number(sd.rate);
+      var miss = [];
+      if (!(loan > 0)) miss.push('대출금액');
+      if (!(rate0 > 0)) miss.push('고정금리');
+      if (!sd.perAsset && !sd.mat) miss.push('만기');
+      if (miss.length) { o.reason = '미확인 — ' + miss.join('·') + ' 미확인'; return o; }
+      if (sd.mat) {
+        var mw = parseQ(sd.mat);
+        var nq = mw ? (qpos(mw) - NOW_POS) : 0;
+        if (!(nq > 0)) { o.reason = '산출 불가 — 기록된 만기(' + sd.mat + ')가 기준시점(2026.4Q) 이전'; return o; }
+        hold = Math.max(1, Math.min(20, Math.round(nq / 4))); matTxt = sd.mat;
+      } else {
+        hold = Math.max(1, Math.min(20, Math.round(Number(A.hold) || 5))); matTxt = '전역 ' + hold + '년';
+      }
     }
-    var acq = acqPctOf(p);
-    var over = { hold_years: hold, exit_cap_pct: effExitCap(p, mk) };
-    var loan = Number(sd.loan), rate = Number(sd.rate);
-    var ltvAt = function (x) { return loan / (x * (1 + acq / 100)) * 100; };
-    var f = function (metric) {
-      return function (x) {
-        var ltv = ltvAt(x);
-        if (!(ltv > 0) || ltv >= 99.5) return NaN;   /* 에쿼티 0 이하 = 성립 안 함 */
-        var r = calcAt(p, x, mk, ltv, rate, over);
-        return metricOf(r, metric);
+    var ecap = effExitCap(p, mk);
+    var over = { hold_years: hold, exit_cap_pct: ecap, acq_cost_pct: acq };
+    var irr, coc, ltvAt, rate;
+    if (assumed) {
+      var ltv = Number(A.shareLtv);
+      rate = Number(A.shareRate);
+      var seed = p.value != null ? Number(p.value) : 1000;
+      irr = solveX(p, mk, ltv, rate, 'irr', prof.coreIrr, over, seed);
+      coc = solveX(p, mk, ltv, rate, 'coc', prof.coreCoc, over, seed);
+      ltvAt = function () { return ltv; };
+    } else {
+      var loan2 = Number(sd.loan);
+      rate = Number(sd.rate);
+      ltvAt = function (x) { return loan2 / (x * (1 + acq / 100)) * 100; };
+      var f = function (metric) {
+        return function (x) {
+          var lv = ltvAt(x);
+          if (!(lv > 0) || lv >= 99.5) return NaN;   /* 에쿼티 0 이하 = 성립 안 함 */
+          var r = calcAt(p, x, mk, lv, rate, over);
+          return metricOf(r, metric);
+        };
       };
-    };
-    var seed = p.value != null ? Number(p.value) : 1000;
-    /* 하한 = 승계 대출이 매각가+취득부대비의 99%가 되는 가격(그 아래는 에쿼티 0 이하로 성립 안 함) */
-    var loMin = loan * 100 / (99 * (1 + acq / 100)) * 1.001;
-    var irr = solveBy(f('irr'), prof.coreIrr, seed, loMin);
-    var coc = solveBy(f('coc'), prof.coreCoc, seed, loMin);
-    o.irr = irr; o.coc = coc; o.loan = loan; o.rate = rate; o.hold = hold; o.mat = matTxt; o.acqPct = acq;
-    o.assumed = assumed; o.base = assumed ? sd.base : null; o.baseKind = assumed ? sd.baseKind : ''; o.holdFromMat = holdFromMat;
-    o.noWhen = assumed ? !!sd.noWhen : false;
+      var seed2 = p.value != null ? Number(p.value) : 1000;
+      /* 하한 = 승계 대출이 매각가+취득부대비의 99%가 되는 가격(그 아래는 에쿼티 0 이하로 성립 안 함) */
+      var loMin = loan2 * 100 / (99 * (1 + acq / 100)) * 1.001;
+      irr = solveBy(f('irr'), prof.coreIrr, seed2, loMin);
+      coc = solveBy(f('coc'), prof.coreCoc, seed2, loMin);
+    }
+    o.irr = irr; o.coc = coc; o.rate = rate; o.hold = hold; o.mat = matTxt; o.acqPct = acq;
+    o.assumed = assumed; o.perAsset = !!sd.perAsset; o.confirmed = !assumed;
+    o.base = assumed ? sd.base : null; o.baseKind = assumed ? sd.baseKind : ''; o.noWhen = assumed ? !!sd.noWhen : false;
+    o.holdFromMat = false;
     if (irr != null && coc != null) { o.price = Math.min(irr, coc); o.which = (irr <= coc) ? 'irr' : 'coc'; }
     else if (irr != null) { o.price = irr; o.which = 'irr'; }
     else if (coc != null) { o.price = coc; o.which = 'coc'; }
-    if (o.price == null) { o.reason = '산출 불가 — ' + prof.coreIrr.toFixed(1) + '% IRR·CoC ' + prof.coreCoc.toFixed(1) + '% 조건 성립 안 함(대출 승계 규모 대비)'; if (assumed) o.reason += ' — 가정 60%·5.7%'; return o; }
+    if (o.price == null) {
+      o.reason = '산출 불가 — ' + prof.coreIrr.toFixed(1) + '% IRR·CoC ' + prof.coreCoc.toFixed(1) + '% 조건 성립 안 함';
+      if (assumed) o.reason += ' — ' + shareAssumLabel(A);
+      return o;
+    }
     o.status = 'ok';
     o.ltvAt = ltvAt(o.price); o.rateNote = sd.rateNote || '';
     if (assumed) {
-      o.note = SHARE_ASSUME.note +
-        ' · 승계 대출 ' + comma1(loan) + '억(' + sd.baseKind + ' ' + comma(sd.base) + '억 × 60% 고정)' +
-        (sd.noWhen ? ' · 매입시점 미기록(매입가만 확인 — 취득가로 인정)' : '') +
-        ' · 고정금리 ' + n1(rate) + '%' +
-        ' · ' + (holdFromMat ? ('물건 만기 ' + matTxt + ' 기준 ') : '만기 미기록 → ') + hold + '년 보유' +
-        ' · ' + sd.baseKind + ' 기준 LTV 60% · 매각가 대비 LTV ' + n1(o.ltvAt) + '%' +
+      /* 매각가 기준 LTV 가정 대출금액(매각가 + 취득 부대비용 기준) — 참고 표시용 */
+      o.loan = Math.round(o.price * (1 + acq / 100) * Number(A.shareLtv) / 100 * 10) / 10;
+      o.note = '금리·대출 미확인 가정 — 매각가 기준 LTV ' + shNum(A.shareLtv) + '%(매각가+취득 부대비용 기준) · 고정금리 ' + shNum(A.shareRate) + '%' +
+        (o.noWhen ? ' · 매입시점 미기록(매입가만 확인 — 취득가로 인정)' : '') +
+        ' · 보유 ' + hold + '년(전역) · Exit Cap ' + n2(ecap) + '%' +
+        ' · 셰어딜 취득 부대비용 ' + n1(acq) + '%(취득세 없음 — 증권거래세·실사·법무)' +
+        ' · 같은 요구수익률(레버드 IRR ' + n1(prof.coreIrr) + '%·CoC ' + n1(prof.coreCoc) + '% 보수적) 역산 · 임대·OPEX·Exit Cap 산식은 Core/Core+ 와 동일' +
+        ' · 대출 가정 ' + comma1(o.loan) + '억' + (o.base != null ? ' · ' + o.baseKind + ' ' + comma(o.base) + '억' : '');
+    } else if (sd.perAsset) {
+      o.loan = Number(sd.loan);
+      o.note = '물건별 확인값(금리 ' + n1(rate) + '% · 대출 ' + comma(o.loan) + '억 고정' +
+        (sd.memo ? ' · ' + sd.memo : '') + (sd.src ? ' · 출처 ' + sd.src : '') + ')' +
+        ' · 보유 ' + hold + '년(전역)' + ' · 매각가 대비 LTV ' + n1(o.ltvAt) + '%' +
+        ' · 셰어딜 취득 부대비용 ' + n1(acq) + '%(취득세 없음)' +
         ' · 같은 요구수익률(레버드 IRR ' + n1(prof.coreIrr) + '%·CoC ' + n1(prof.coreCoc) + '% 보수적) 역산 · 임대·OPEX·Exit Cap 산식은 Core/Core+ 와 동일';
     } else {
-      o.note = '기존 대출 ' + comma(loan) + '억 승계(' + (sd.rateNote || ('고정 ' + n1(rate) + '%')) + ' · ' + sd.matKind + ' 만기 ' + sd.mat + (sd.fundMat ? ' / 펀드 만기 ' + sd.fundMat : '') + '까지 ' + hold + '년 보유)' +
+      o.loan = Number(sd.loan);
+      o.note = '기존 대출 ' + comma(o.loan) + '억 승계(' + (sd.rateNote || ('고정 ' + n1(rate) + '%')) + ' · ' + sd.matKind + ' 만기 ' + sd.mat + (sd.fundMat ? ' / 펀드 만기 ' + sd.fundMat : '') + '까지 ' + hold + '년 보유)' +
         ' · 매각가 대비 LTV ' + n1(o.ltvAt) + '%' +
-        (sd.buy ? ' · 취득가 ' + comma(sd.buy) + '억 기준 LTV ' + n1(loan / sd.buy * 100) + '%' : '') +
+        (sd.buy ? ' · 취득가 ' + comma(sd.buy) + '억 기준 LTV ' + n1(o.loan / sd.buy * 100) + '%' : '') +
         ' · 같은 요구수익률(레버드 IRR ' + n1(prof.coreIrr) + '%·CoC ' + n1(prof.coreCoc) + '% 보수적) 역산 · 임대·OPEX·Exit Cap 산식은 Core/Core+ 와 동일';
     }
     return o;
+  }
+
+  /* ─────────────── 셰어딜 물건별 금리 확인값 오버라이드 (2026-12-24 추가 지시) ───────────────
+     지시: "금리가 확 확인되면은 수정 반영을 할 수 있게끔" — 물건별로 확인된 금리·대출금액·확인 메모·출처를
+     넣으면 그 물건만 기록값(대출금액 고정 · 확인 금리)으로 바뀌고 '확인' 라벨이 붙습니다.
+     · 저장: localStorage 'jkcm:shareadj:v1:<assetId>' (물건별) · 관리자 모드에서만 적용.
+     · rate·loan 둘 다 양수일 때만 활성 — 미입력·부분 입력이면 가정 산식 그대로.
+     · 되돌리기(↺) = 저장값 삭제 → 가정 산식·라벨로 복귀. */
+  var SADJ_PREFIX = 'jkcm:shareadj:v1:';
+  var SADJ_KEYS = ['rate', 'loan', 'memo', 'src'];
+  var SADJ_CACHE = {}, SADJ_MSG = {};
+  function shareAdjLoad(id) {
+    id = String(id || '');
+    if (Object.prototype.hasOwnProperty.call(SADJ_CACHE, id)) return SADJ_CACHE[id];
+    var o = null;
+    try {
+      var raw = window.localStorage ? window.localStorage.getItem(SADJ_PREFIX + id) : null;
+      if (raw) { var j = JSON.parse(raw); if (j && typeof j === 'object') o = j; }
+    } catch (e) { o = null; }
+    SADJ_CACHE[id] = o;
+    return o;
+  }
+  function shareAdjWrite(id, o) {
+    id = String(id || '');
+    if (!o || !Object.keys(o).length) {
+      try { if (window.localStorage) window.localStorage.removeItem(SADJ_PREFIX + id); } catch (e) {}
+      SADJ_CACHE[id] = null; return;
+    }
+    try { if (window.localStorage) window.localStorage.setItem(SADJ_PREFIX + id, JSON.stringify(o)); } catch (e) {}
+    SADJ_CACHE[id] = o;
+  }
+  function shareAdjSet(id, k, v) {
+    if (SADJ_KEYS.indexOf(k) < 0) return;
+    var cur = shareAdjLoad(id), o = {};
+    if (cur) for (var kk in cur) if (Object.prototype.hasOwnProperty.call(cur, kk)) o[kk] = cur[kk];
+    if (k === 'rate' || k === 'loan') {
+      var num = Number(v);
+      if (v === '' || v == null || !isFinite(num) || num <= 0) delete o[k]; else o[k] = num;
+    } else {
+      var s = String(v == null ? '' : v).trim();
+      if (!s) delete o[k]; else o[k] = s.slice(0, 200);
+    }
+    shareAdjWrite(id, o);
+  }
+  function shareAdjReset(id) { shareAdjWrite(id, null); SADJ_MSG[String(id)] = ''; }
+  function shareAdjActive(id) {
+    if (!isAdminMode()) return null;
+    var o = shareAdjLoad(id);
+    if (!o) return null;
+    if (!(Number(o.rate) > 0) || !(Number(o.loan) > 0)) return null;
+    return o;
+  }
+  /* 확인 라벨 HTML — 가정이면 '가정 60%·5.7%'(동적), 확인이면 '확인'(물건별 확인값은 '수정됨' 병기) */
+  function shareLabHTML(s) {
+    if (!s || s.price == null) return '';
+    if (s.assumed) return ' <span class="exshlab exshlab-assum" title="' + esc(shareAssumNote()) + '">' + esc(shareAssumLabel()) + '</span>';
+    return ' <span class="exshlab exshlab-conf" title="' + (s.perAsset ? '물건별 확인값 — 기록 금리·대출금액 고정' : '대출금액·고정금리·만기 기록 확인') + '">확인</span>' +
+      (s.perAsset ? ' <span class="exhmod" title="물건별 확인값 — 이 브라우저 저장">수정됨</span>' : '');
+  }
+  function shareKpiSub(s, adm) {
+    if (!s || s.price == null) return adm ? (s ? (s.reason || '') : '') : '';
+    if (s.assumed) {
+      var A = exitAdj();
+      return shareAssumLabel(A) + ' — 매각가 기준 LTV ' + shNum(A.shareLtv) + '% · 고정 ' + shNum(A.shareRate) + '% · 보유 ' + s.hold + '년 · 취득 부대비용 0.5%' + (s.noWhen ? ' · 매입시점 미기록' : '');
+    }
+    if (s.perAsset) return '물건별 확인값 — 대출 ' + comma(s.loan) + '억 고정 · ' + n1(s.rate) + '% · ' + s.hold + '년';
+    return '대출 ' + comma(s.loan) + '억 승계 · ' + n1(s.rate) + '% · ' + s.mat + ' 만기 · ' + s.hold + '년';
+  }
+  function shareOvHTML(r, s) {
+    var p = r.p;
+    if (p.sec !== '오피스' && p.sec !== '물류') return '';
+    if (isDev(p)) return '';
+    var o = shareAdjLoad(p.id) || {};
+    var act = !!shareAdjActive(p.id);
+    function vv(k) { return (o[k] != null && o[k] !== '') ? esc(o[k]) : ''; }
+    var ph = (s && s.assumed && s.loan != null) ? ('가정 ' + comma(s.loan)) : '금액(억)';
+    var msg = SADJ_MSG[String(p.id)] || '';
+    return '<div class="exshov" id="exshov-' + esc(p.id) + '">' +
+      '<b class="exshovt">✏️ 금리 확인값' + (act ? ' <span class="exhmod">수정됨</span>' : '') + '</b>' +
+      '<div class="exshovf">' +
+        '<label>금리 <input type="number" inputmode="decimal" step="0.1" min="0" max="30" data-shadj="' + esc(p.id) + '|rate" value="' + vv('rate') + '" placeholder="예: 4.5"> %</label>' +
+        '<label>대출금액 <input type="number" inputmode="decimal" step="1" min="0" data-shadj="' + esc(p.id) + '|loan" value="' + vv('loan') + '" placeholder="' + esc(ph) + '"> 억</label>' +
+        '<label>확인 메모 <input type="text" data-shadj="' + esc(p.id) + '|memo" value="' + esc(o.memo || '') + '" placeholder="확인 메모"></label>' +
+        '<label>출처 <input type="text" data-shadj="' + esc(p.id) + '|src" value="' + esc(o.src || '') + '" placeholder="출처"></label>' +
+        '<button type="button" class="exhbtn" data-shareadj-apply="' + esc(p.id) + '">확인값 적용</button>' +
+        (o && (o.rate != null || o.loan != null || o.memo || o.src) ? '<button type="button" class="exhbtn exhreset" data-shareadj-reset="' + esc(p.id) + '">↺ 되돌리기</button>' : '') +
+      '</div>' +
+      (msg ? '<span class="exshovm">' + esc(msg) + '</span>' : '') +
+      '<span class="exshovh">금리·대출금액을 넣으면 이 물건만 기록값(대출금액 고정)으로 바뀌고 <b>확인</b> 라벨이 붙습니다 — 이 브라우저 저장(jkcm:shareadj:v1:' + esc(p.id) + ') · 관리자 전용</span>' +
+      '</div>';
+  }
+  function refreshShareAsset(id) {
+    var p = propById(id);
+    if (!p) return;
+    delete MEMO[id];
+    RANK = null;
+    var r = evalOf(p), adm = isAdminMode();
+    var tr = document.querySelector('tr[data-exrow="' + id + '"]');
+    if (tr) hotelSwapOuter(tr, rowHTML(r, rankOf(id) || '', adm));
+    var kp = document.getElementById('exkpi-' + id);
+    if (kp) hotelSwapOuter(kp, exitKpisHTML(r, profile(), adm));
+    var srs = document.querySelectorAll('tr[data-exshrow="' + id + '"]');
+    for (var i = 0; i < srs.length; i++) hotelSwapOuter(srs[i], shareRowHTML(r, adm));
   }
 
   function powerOf(p) {
@@ -1991,7 +2138,7 @@
       (pstIsEdited(ov) ? '<button class="btn sm" type="button" data-pst-reset="' + esc(p.id) + '">↺ 원래 값으로</button>' : '') +
       '<span class="cnt">원본 상태: ' + esc(baseSt || '미기재') + (so0 ? ' · 원본 실거래 ' + comma(so0.amount) + '억' + (so0.date ? ' · ' + esc(so0.date) : '') : '') + '</span></div></div></td></tr>';
   }
-  /* 2026-12-24 지시 — 셰어딜 기준 역산 매각가 열 (기존 산식과 같은 엔진, 자금조달만 셰어딜 승계 가정) */
+  /* 2026-12-24 지시 — 셰어딜 기준 역산 매각가 열 (Core/Core+ 와 같은 엔진·같은 기준, 취득 부대비용만 0.5% — 취득세 없음) */
   function shareCell(r, adm) {
     var s = r.share;
     if (!s || s.price == null) {
@@ -2000,11 +2147,18 @@
     var sd = s.sd || {};
     var perPy = perPyTxt(s.price, r.p) ? '<span class="scoremut">' + perPyTxt(s.price, r.p) + '</span>' : '';
     if (s.assumed) {
-      var tip = esc(SHARE_ASSUME.note + ' — 승계 대출 = ' + s.baseKind + ' × 60% 고정 · 고정금리 5.7%' + (s.noWhen ? ' · 매입시점 미기록(매입가만 확인)' : '') + (s.holdFromMat ? ' · 보유기간 = 물건 만기 ' + s.mat + ' 기준' : ' · 보유기간 = 기본 ' + s.hold + '년'));
+      var A = exitAdj();
+      var tip = esc(shareAssumNote(A) + ' — 매각가 기준 LTV ' + shNum(A.shareLtv) + '% · 고정 ' + shNum(A.shareRate) + '% · 셰어딜 취득 부대비용 0.5%(취득세 없음) · 보유 ' + s.hold + '년(전역) · 코어와 같은 요구수익률' + (s.noWhen ? ' · 매입시점 미기록(매입가만 확인)' : ''));
       return '<td class="num exprice exshare" title="' + tip + '"><b>' + comma(s.price) + '억</b>' +
-        '<span class="exshlab exshlab-assum" title="' + tip + '">가정 60%·5.7%</span>' + perPy +
-        '<span class="scoremut">대출 ' + comma1(s.loan) + '억 승계(' + esc(s.baseKind) + ' 60%' + (s.noWhen ? ' · 매입시점 미기록' : '') + ') · 고정 ' + n1(s.rate) + '%</span>' +
-        '<span class="scoremut">' + (s.holdFromMat ? esc(s.mat) + ' 만기 기준 ' : '만기 미기록 → ') + s.hold + '년 보유 · ' + esc(s.baseKind) + ' 기준 LTV 60% · ' + (s.which === 'coc' ? 'CoC 기준' : 'IRR 기준') + '</span></td>';
+        '<span class="exshlab exshlab-assum" title="' + tip + '">' + esc(shareAssumLabel(A)) + '</span>' + perPy +
+        '<span class="scoremut">매각가 기준 LTV ' + shNum(A.shareLtv) + '% · 고정 ' + shNum(A.shareRate) + '% · 취득 부대비용 0.5%(취득세 없음)</span>' +
+        '<span class="scoremut">대출 가정 ' + comma1(s.loan) + '억 · 보유 ' + s.hold + '년(전역)' + (s.noWhen ? ' · 매입시점 미기록' : '') + ' · ' + (s.which === 'coc' ? 'CoC 기준' : 'IRR 기준') + '</span></td>';
+    }
+    if (s.perAsset) {
+      return '<td class="num exprice exshare" title="물건별 확인값 — 기록 금리·대출금액 고정"><b>' + comma(s.price) + '억</b>' +
+        '<span class="exshlab exshlab-conf" title="물건별 확인값 — 기록 금리·대출금액 고정">확인</span> <span class="exhmod" title="물건별 확인값 — 이 브라우저 저장">수정됨</span>' + perPy +
+        '<span class="scoremut">대출 ' + comma(s.loan) + '억 고정(물건별 확인) · ' + n1(s.rate) + '%</span>' +
+        '<span class="scoremut">' + (sd.memo ? esc(sd.memo) + ' · ' : '') + s.hold + '년 · 매각가 대비 LTV ' + n1(s.ltvAt) + '%' + (s.which === 'coc' ? ' · CoC 기준' : ' · IRR 기준') + '</span></td>';
     }
     return '<td class="num exprice exshare"><b>' + comma(s.price) + '억</b>' +
       '<span class="exshlab exshlab-conf" title="대출금액·고정금리·만기 기록 확인">확인</span>' + perPy +
@@ -2038,7 +2192,7 @@
     return '<thead><tr>' +
       '<th>순위<br><span class="exthsub">수임 추진 · 보류</span></th><th>물건</th><th class="num">매도인 매입원본<br>(부대비용 포함)</th>' +
       '<th class="num">Core/Core+ 역산 매각가' + (adm ? '<br>(IRR ' + n1(prof.coreIrr) + '% · CoC ' + n1(prof.coreCoc) + '% 보수)' : '') + '</th>' +
-      '<th class="num">쉐어딜 기준 역산 매각가<br>(대출 승계 · 고정금리 · 만기)</th>' +
+      '<th class="num">쉐어딜 기준 역산 매각가<br>(Core 동일 기준 · 취득세 없음)</th>' +
       '<th class="num">Value-Add 역산 매각가' + (adm ? '<br>(IRR ' + n1(prof.vaIrr) + '% · 최적 전략)' : '') + '</th>' +
       '<th>적용 전략</th><th class="num">매도인 IRR<br>(매입원본 → 매각가)</th><th>상태 · 실거래</th></tr></thead>';
   }
@@ -2117,6 +2271,10 @@
         { k: 'capLog', l: '물류 기준 Exit Cap', u: '%', step: 0.1, min: 0.5, max: 20, blank: '기본 = 물류 Cap' },
         { k: 'capHotel', l: '호텔 기준 Exit Cap', u: '%', step: 0.1, min: 0.5, max: 20, blank: '기본 = 5.0%' },
         { k: 'capAdj', l: '전체 Exit Cap 보정', u: '%p', step: 0.1, min: -5, max: 5 }
+      ] },
+      { g: '셰어딜 가정 — ' + shareAssumLabel() + ' (Core LTV·금리와 별도 칸 · 금리 확인 시 수정 반영 · 취득 부대비용 0.5%·취득세 없음)', items: [
+        { k: 'shareLtv', l: '셰어딜 LTV (매각가 기준)', u: '%', step: 1, min: 0, max: 95 },
+        { k: 'shareRate', l: '셰어딜 금리', u: '%', step: 0.1, min: 0, max: 30 }
       ] }
     ];
   }
@@ -2136,7 +2294,7 @@
       h += '</div></div>';
     });
     h += '<div class="exhbtns"><button type="button" class="exhbtn exhreset" data-exadj-reset="1">↺ 기본값으로</button>' +
-      '<span class="exhnote">기본값 = Core/Core+ IRR ' + n1(d.coreIrr) + '% · CoC ' + n1(d.coreCoc) + '% · 밸류애드 IRR ' + n1(d.vaIrr) + '% · LTV 60% · 금리 5.7% · 보유 5년 · Exit Cap 권역·섹터 기준(호텔 5.0%) · 되돌리면 저장된 전역 보정값을 지웁니다.</span></div>';
+      '<span class="exhnote">기본값 = Core/Core+ IRR ' + n1(d.coreIrr) + '% · CoC ' + n1(d.coreCoc) + '% · 밸류애드 IRR ' + n1(d.vaIrr) + '% · LTV 60% · 금리 5.7% · 보유 5년 · 셰어딜 LTV ' + shNum(d.shareLtv) + '% · 셰어딜 금리 ' + shNum(d.shareRate) + '%(Core 가정과 별도) · Exit Cap 권역·섹터 기준(호텔 5.0%) · 되돌리면 저장된 전역 보정값을 지웁니다.</span></div>';
     h += '</div>';
     return h;
   }
@@ -2145,7 +2303,7 @@
     var n = exadjCount();
     return '<div class="exadjbar"><button type="button" class="exhbtn exadjtog" data-exadj-toggle="1" aria-expanded="' + (EXADJ_OPEN ? 'true' : 'false') + '">✏️ 가정 수정</button>' +
       (n ? '<span class="exhbadge">보정 ' + n + '개</span>' : '<span class="exhbadge def">기본값</span>') +
-      '<span class="exadjnote">전역 가정 — Core/Core+ IRR·CoC · 밸류애드 IRR · LTV · 금리 · 보유기간 · Exit Cap(오피스/물류/호텔 기준 · 전체 %p 보정) · 이 브라우저 전체 공통 저장 · 관리자 전용</span></div>' +
+      '<span class="exadjnote">전역 가정 — Core/Core+ IRR·CoC · 밸류애드 IRR · LTV · 금리 · 보유기간 · 셰어딜 LTV·금리(별도 칸) · Exit Cap(오피스/물류/호텔 기준 · 전체 %p 보정) · 이 브라우저 전체 공통 저장 · 관리자 전용</span></div>' +
       exadjPanelHTML();
   }
 
@@ -2179,9 +2337,10 @@
       '매입원본 = 매입가' + (adm ? ' + 취득 부대비용(오피스 6.4% · 물류 4.6% 가정, 그 외 섹터 미반영)' : ' (부대비용 포함 — 섹터별 가정)') + '. ' +
       '<b>매입가 옆에는 매입 시점을 병기</b>했고, 시점이 확인되지 않으면 ‘매입시점 미확인’으로 둡니다. ' +
       '<b>지분 일부 매각(예: 카카오 판교아지트 — 지분 49.9% 매각 4,800억)</b>은 건물 전체 거래가 아니므로 전체 환산값(추산)으로 계산하고 ⚠ 경고를 붙였습니다. ' +
-      '<b>쉐어딜 기준 역산 매각가</b> = 셰어딜(지분 거래)로 매수하며 매도인의 기존 대출을 그대로 승계한다고 보고(대출금액 고정 · 기록 고정금리 · 대출만기까지 보유) Core/Core+ 와 같은 요구수익률·같은 엔진으로 역산한 최대 매수 가능 가격입니다. ' +
-      '<b>확인</b> = 대출금액·고정금리·만기가 기록된 물건(2건). 그 외 오피스·물류는 금리·대출을 모르므로 <b>가정 60%·5.7%</b> — 취득가(기록된 매입가 — 매입시점이 없어도 시트의 매입가(p.buy)는 취득가로 인정 — 없으면 물건 금액) × 60%를 승계 대출금액(매각가에 비례해 움직이지 않는 고정 원금)으로 두고 고정금리 5.7%, 보유기간은 기록된 물건 만기(2026.4Q 이후) 또는 Core 와 같은 기본 보유기간(5년)으로 산출합니다. 매입시점이 없이 매입가만 있는 건은 노트에 <b>매입시점 미기록</b>을 명시합니다. ' +
-      '섹터 제외(호텔·골프·데이터센터)·개발 사업지·면적 미기재·시장 근거 없음은 가정값을 만들지 않고 사유를 그대로 둡니다 — 어느 쪽도 적용 매각가·순위에는 넣지 않고 참고로만 보여 줍니다. ' +
+      '<b>쉐어딜 기준 역산 매각가</b> = 셰어딜(지분 거래 — 취득세 없음)로 매수하는 경우로, Core/Core+ 와 <b>같은 요구수익률·같은 임대료·공실·OPEX·Exit Cap·같은 엔진</b>으로 역산한 최대 매수 가능 가격입니다. 다른 점은 취득 부대비용 하나 — 지분 매입이라 취득세가 없어 <b>0.5%</b>(증권거래세 0.35% + 실사·법무 실비 ≈ 0.15%)로 둬, 같은 요구수익률에서 Core/Core+ 보다 높게 나옵니다. ' +
+      '<b>확인</b> = 대출금액·고정금리·만기가 기록된 물건(2건)과 물건별 확인값(관리자 ✏️ 금리 확인값 — 금리·대출금액·메모·출처)으로, 대출금액 고정 · 기록 고정금리 · 대출만기(또는 전역 보유기간)까지 보유로 산출합니다. 그 외 오피스·물류는 금리·대출 미확인으로 <b>' + esc(shareAssumLabel()) + '</b> — 매각가 기준 LTV ' + shNum(exitAdj().shareLtv) + '% · 고정금리 ' + shNum(exitAdj().shareRate) + '% · 전역 보유기간(' + exitAdj().hold + '년) · 셰어딜 취득 부대비용 0.5%(취득세 없음) · Core 와 같은 요구수익률로 산출합니다(표의 ✏️ 가정 수정에서 셰어딜 LTV·금리를 Core LTV·금리와 별도로 바꿀 수 있습니다). ' +
+      '섹터 제외(호텔·골프·데이터센터)·개발 사업지·면적 미기재·시장 근거 없음·취득가(매입가 p.buy 포함)·물건 금액 미확인은 가정값을 만들지 않고 사유를 그대로 둡니다 — 어느 쪽도 적용 매각가·순위에는 넣지 않고 참고로만 보여 줍니다. ' +
+
       '<b>거래 완료(회색톤)</b> 행은 상태 칸에 실제 거래가와 평당 금액(매각가 ÷ 연면적)을 함께 표시합니다 — 확인되지 않으면 미확인으로 둡니다. ' +
       '순위 아래 체크박스는 <b>수임 추진 · 보류</b> 판단(물건 리스트 행·상세의 판단과 같은 상태)입니다. ' +
       '매입시점이 없어 IRR 산출이 안 되는 물건은 뒤로(시점 미확인), 매입원본이 없는 물건은 맨 뒤(원본 미확인)로 보냈습니다. ' +
@@ -2216,7 +2375,10 @@
       '<p class="ananote"><b>호텔(섹터)</b> — 임대·OPEX 모델이 없어 entry cap 지표가 확인되는 건(나인트리 호텔 동대문 7.0% · 신라스테이 천안 6.05%)만 entry cap → Core ' + n1(prof.coreIrr) + '% 기준으로 역산했습니다. ' +
       '골프·데이터센터는 역산 매각가 모델이 없어 산출 제외입니다.</p>' +
       '<p class="ananote"><b>셰어딜 가정(금리·대출 미확인 물건 · 2026-12-24 지시)</b> — ' +
-      '기록된 대출금액·고정금리·만기가 확인된 2건(종로플레이스·태평로빌딩)은 기록값 그대로 확인값으로 산출하고, 나머지 오피스·물류는 금리·대출 미확인으로 보고 <b>금리·대출 미확인 → 취득가 60%·5.7% 가정</b> — 승계 대출금액 = 취득가(buyOf, 없으면 물건의 매입가 p.buy — 매입시점 미기록이어도 인정 — 없으면 물건 금액) × 60% 고정(매각가에 비례해 움직이지 않는 원금) · 고정금리 5.7%로 둡니다. 매입시점이 없어 buyOf가 비는 건(예: 수서역세권 B1-3·4BL — 취득 원가 8,717억)도 p.buy를 취득가로 인정해 산출하고 매입시점 미기록을 표시합니다. 보유기간은 기록된 물건 만기(p.mat)가 기준시점(2026.4Q) 이후면 그때까지, 지났거나 미기록이면 Core 와 같은 기본 보유기간(현재 ' + exitAdj().hold + '년)입니다. 임대료·공실·OPEX·취득 부대비용·Exit Cap·요구수익률과 엔진(calcAt · solveBy)은 Core/Core+ 와 완전히 같습니다. 결과에는 <b>가정 60%·5.7%</b> 라벨이 붙고 적용 매각가·순위에는 들어가지 않습니다. 취득가가 기록된 물건은 LTV를 취득가 대비(대출 60%)로 표기합니다.</p>' +
+      '셰어딜은 Core/Core+ 와 같은 엔진(calcAt · solveX) · 같은 임대료·공실·OPEX·Exit Cap·요구수익률(레버드 IRR ' + n1(prof.coreIrr) + '%·CoC ' + n1(prof.coreCoc) + '% 보수적)로 역산합니다. 거래 구조 차이는 취득 부대비용 하나 — 지분 매입이라 취득세가 없어 <b>셰어딜 취득 부대비용 0.5%</b>(증권거래세 0.35% — 비상장주식 양도, 증권거래세법 §8 · 실사·법무 실비 ≈ 0.15%)를 적용합니다(Core 는 오피스 6.4%·물류 4.6%). ' +
+      '가정 물건은 <b>매각가 기준 LTV ' + shNum(exitAdj().shareLtv) + '% · 고정금리 ' + shNum(exitAdj().shareRate) + '% · 보유 ' + exitAdj().hold + '년(전역)</b> 으로 Core 와 같은 기준이며, 부대비용이 낮은 만큼 같은 가격에서 에쿼티가 줄어 셰어딜 역산가가 Core/Core+ 보다 높게 나옵니다. ' +
+      '셰어딜 LTV·금리는 표의 ✏️ 가정 수정에서 Core LTV·금리와 별도 칸(shareLtv·shareRate, 기본 60%·5.7%)으로 바꿀 수 있고, 물건 상세의 쉐어딜 행 「✏️ 금리 확인값」에 금리·대출금액·메모·출처를 넣으면 그 물건만 확인값(대출금액 고정)으로 바뀌어 <b>확인</b> 라벨이 붙습니다(관리자 · 이 브라우저 저장 jkcm:shareadj:v1:&lt;id&gt; · ↺ 되돌리기). ' +
+      '기록된 대출금액·고정금리·만기가 확인된 2건(종로플레이스·태평로빌딩)은 기록값 그대로 확인값으로 산출하며 값을 유지합니다. 결과에는 가정인 경우 <b>' + esc(shareAssumLabel()) + '</b> 라벨이 붙고 적용 매각가·순위에는 들어가지 않습니다.</p>' +
       '</div></details>') : '') +
       '<p class="anawarn">추정·가정에 기반한 내부 역산 참고치입니다 — 실제 매각가·임대차·공사비 견적으로 대체하십시오. 확인되지 않은 값은 지어내지 않고 사유를 그대로 두었습니다.</p>' +
       '</div>';
@@ -2232,15 +2394,15 @@
     var cls = (s && s.price != null) ? 'exok exshrow' : 'exna exshrow';
     var val, why;
     if (s && s.price != null) {
-      val = '<b>' + comma(s.price) + '억</b>' +
-        (s.assumed ? ' <span class="exshlab exshlab-assum" title="' + esc(SHARE_ASSUME.note) + '">가정 60%·5.7%</span>' : ' <span class="exshlab exshlab-conf" title="대출금액·고정금리·만기 기록 확인">확인</span>') +
-        (perPyTxt(s.price, r.p) ? '<span class="scoremut">' + esc(perPyTxt(s.price, r.p)) + '</span>' : '');
+      val = '<b>' + comma(s.price) + '억</b>' + shareLabHTML(s) +
+        (perPyTxt(s.price, r.p) ? '<span class="scoremut">' + esc(perPyTxt(s.price, r.p)) + '</span>' : '') +
+        (adm ? '<div class="exshsub">' + esc(shareKpiSub(s, adm)) + '</div>' : '');
       why = adm ? (s.note || '') + (s.sd && s.sd.src ? ' · 출처: ' + s.sd.src : '') : '';
     } else {
       val = '<span class="exmut">미확인</span>';
       why = adm ? (s ? (s.reason || '') + '' : '') + (s && s.sd && s.sd.src ? ' · 출처: ' + s.sd.src : '') : '';
     }
-    return '<tr class="' + cls + '"><th>쉐어딜</th><td class="num">' + val + '</td><td>' + esc(why) + '</td></tr>';
+    return '<tr class="' + cls + '" data-exshrow="' + esc(r.p.id) + '"><th>쉐어딜</th><td class="num">' + val + '</td><td>' + esc(why) + (adm ? shareOvHTML(r, s) : '') + '</td></tr>';
   }
   function vaRowHTML(o, adm) {
     var cls = o.status === 'ok' ? (o.cond ? 'excond' : 'exok') : (o.status === 'no' ? 'exno' : 'exna');
@@ -2430,7 +2592,7 @@
     return '<div class="scorekpis exitkpis" id="exkpi-' + esc(p.id) + '">' +
       '<div><span>매도인 매입원본 (부대비용 포함)</span><b>' + (r.buy ? comma(r.basisTotal) + '억' : '원본 미확인') + '</b><i>' + esc(buySub) + '</i></div>' +
       '<div><span>Core/Core+ 역산 매각가</span><b>' + (r.core.price != null ? comma(r.core.price) + '억' : '—') + '</b><i>' + (r.core.price != null ? (adm ? (r.core.hotelCap ? ('호텔 entry cap ' + n2(r.core.entryCap) + '%') : ('IRR ' + comma(r.core.irr) + ' · CoC ' + comma(r.core.coc) + '억')) : '') : esc(adm ? (r.core.reason || '') : '')) + '</i></div>' +
-      '<div><span>쉐어딜 기준 역산 매각가' + (r.share && r.share.price != null ? (r.share.assumed ? ' <span class="exshlab exshlab-assum" title="' + esc(SHARE_ASSUME.note) + '">가정 60%·5.7%</span>' : ' <span class="exshlab exshlab-conf" title="대출금액·고정금리·만기 기록 확인">확인</span>') : '') + '</span><b>' + (r.share && r.share.price != null ? comma(r.share.price) + '억' : '미확인') + '</b><i>' + esc(r.share && r.share.price != null ? (r.share.assumed ? ('가정 60%·5.7% — 대출 ' + comma1(r.share.loan) + '억(' + r.share.baseKind + ' 60%' + (r.share.noWhen ? ' · 매입시점 미기록' : '') + ') · 고정 5.7% · ' + r.share.hold + '년 · ' + (r.share.which === 'coc' ? 'CoC 기준' : 'IRR 기준')) : ('대출 ' + comma(r.share.loan) + '억 승계 · ' + n1(r.share.rate) + '% · ' + r.share.mat + ' 만기 · ' + r.share.hold + '년')) : (adm ? (r.share ? r.share.reason : '') : '')) + '</i></div>' +
+      '<div><span>쉐어딜 기준 역산 매각가' + shareLabHTML(r.share) + '</span><b>' + (r.share && r.share.price != null ? comma(r.share.price) + '억' : '미확인') + '</b><i>' + esc(shareKpiSub(r.share, adm)) + '</i></div>' +
       '<div><span>Value-Add 역산 매각가</span><b>' + (vaBest != null ? comma(vaBest) + '억' : '—') + '</b><i>' + (vaBest != null ? ('증축 · 호텔 · DC 중 최고(조건부 제외' + (vcb ? ' · 조건부·참고 ' + esc(vcb.label) + ' ' + comma(vcb.price) + '억' : '') + ')') : (vcb ? ('조건부·참고만 — ' + esc(vcb.label) + ' ' + comma(vcb.price) + '억(적용 제외)') : '산출 가능 전략 없음')) + '</i></div>' +
       '<div><span>적용 전략 · 매각가</span><b>' + (r.appLabel ? esc(r.appLabel) + ' ' + comma(r.appPrice) + '억' : '—') + '</b><i>산출 가능한 전략 중 최고(조건부·참고 제외)</i></div>' +
       '<div><span>매도인 IRR (가격 차익)</span><b class="' + (r.seller && r.seller.irr >= 10 ? 'scoregood' : (r.seller && r.seller.irr < 0 ? 'scorebad' : '')) + '">' + (r.seller ? sgn(r.seller.irr, 1) : '—') + '</b><i>' + (r.seller ? ('×' + n2(r.seller.mult) + ' · ' + n1(r.seller.n) + '년 (매입시점 → 2026.4Q)') : (r.buy && !r.buy.when ? '매입시점 미확인' : (r.buy ? '매각가 미산출' : '매입원본 미확인'))) + '</i></div>' +
@@ -2597,6 +2759,33 @@
         pstResetAll(); PST_EDIT = ''; rerenderExit();
         return;
       }
+      /* 셰어딜 물건별 금리 확인값 — 확인값 적용 · ↺ 되돌리기 (관리자) */
+      var sva = t.closest('[data-shareadj-apply]');
+      if (sva) {
+        e.preventDefault();
+        if (!isAdminMode()) return;
+        var sid = sva.getAttribute('data-shareadj-apply');
+        var sbox = document.getElementById('exshov-' + sid) || (sva.closest ? sva.closest('.exshov') : null);
+        if (sbox) {
+          var sins = sbox.querySelectorAll('[data-shadj]');
+          for (var si = 0; si < sins.length; si++) {
+            var sp = String(sins[si].getAttribute('data-shadj')).split('|');
+            shareAdjSet(sp[0], sp[1], sins[si].value);
+          }
+        }
+        SADJ_MSG[String(sid)] = shareAdjActive(sid) ? '' : '금리·대출금액을 모두 입력해야 확인값으로 적용됩니다.';
+        refreshShareAsset(sid);
+        return;
+      }
+      var svr = t.closest('[data-shareadj-reset]');
+      if (svr) {
+        e.preventDefault();
+        if (!isAdminMode()) return;
+        var sid2 = svr.getAttribute('data-shareadj-reset');
+        shareAdjReset(sid2);
+        refreshShareAsset(sid2);
+        return;
+      }
     });
     document.addEventListener('input', function (e) {
       var t = e && e.target;
@@ -2614,6 +2803,13 @@
     document.addEventListener('change', function (e) {
       var t = e && e.target;
       if (!t || !t.hasAttribute) return;
+      /* 셰어딜 물건별 금리 확인값 — 입력값은 저장만 하고, 「확인값 적용」을 누를 때 그 물건만 다시 계산 */
+      if (t.hasAttribute('data-shadj')) {
+        if (!isAdminMode()) return;
+        var sp0 = String(t.getAttribute('data-shadj')).split('|');
+        shareAdjSet(sp0[0], sp0[1], t.value);
+        return;
+      }
       /* ✏️ 가정 수정(전역) — 숫자를 바꾸면 표·상세를 바로 다시 그립니다(변경 확정 시점: blur·Enter·스텝). */
       if (t.hasAttribute('data-exadj')) {
         if (!isAdminMode()) return;
@@ -2683,6 +2879,12 @@
     exitAdjSet: exadjSet,
     exitAdjReset: exadjReset,
     shareOf: function (p) { var pp = typeof p === 'string' ? propById(p) : p; return pp ? evalOf(pp).share : null; },
+    shareAdj: shareAdjSet,
+    shareAdjLoad: shareAdjLoad,
+    shareAdjReset: shareAdjReset,
+    shareAdjActive: shareAdjActive,
+    shareAssumLabel: shareAssumLabel,
+    shareDef: SHARE_DEF,
     hotelAdjReset: hadjReset,
     hotelStepsHTML: function (p) { var r = evalOf(typeof p === 'string' ? propById(p) : p); return (r && r.va.hotel && r.va.hotel.calc) ? hotelStepsHTML(typeof p === 'string' ? propById(p) : p, r.va.hotel) : ''; },
     sector: function (s) { if (s === undefined) return EXIT_SEC; if (exitSectorList().indexOf(s) >= 0) { EXIT_SEC = s; RANK = null; } return EXIT_SEC; },
