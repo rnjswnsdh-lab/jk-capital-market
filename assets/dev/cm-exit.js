@@ -2215,11 +2215,10 @@
     return cnt;
   }
   function exitSectorTabsHTML(pool) {
-    var list = exitSectorList(pool), cnt = exitSectorCounts(pool);
-    return '<div class="sectabs exitsecs" role="tablist" aria-label="역산 매각가 섹터">' +
-      list.map(function (s) {
-        return '<button type="button" class="sectab' + (EXIT_SEC === s ? ' on' : '') + '" role="tab" aria-selected="' + (EXIT_SEC === s ? 'true' : 'false') + '" data-exit-sector="' + esc(s) + '">' + esc(s) + ' <span class="n">' + (cnt[s] || 0) + '</span></button>';
-      }).join('') + '</div>';
+    /* 2026-12-24 지시 — 상단 물건 탭 용도 subTabs(전체·오피스·물류·호텔·데이터센터·골프·Project GD·종전부동산)와
+       같은 탭이 표 안에 또 있어 중복이었습니다. 역산 매각가 표 안의 섹터 탭 바는 더 이상 그리지 않습니다 —
+       용도 전환은 상단 용도 탭 한 곳에서만 하고, 이 표는 넘겨받은 list(용도·권역·만기 분기·면적·운용사·검색 + 만기 연도)를 그대로 따릅니다. */
+    return '';
   }
   var RANK = null;
   function rankMap() {
@@ -2638,26 +2637,34 @@
       exadjPanelHTML();
   }
 
-  function rankBlockHTML(list) {
+  function rankBlockHTML(list, opt) {
+    /* 2026-12-24 지시 — 물건 탭(#/assets) 안에서는 embed 모드로 부릅니다.
+       · embed: 상단 용도 탭(st.sec)과 필터가 적용된 list 를 그대로 이 표의 모집단으로 씁니다(EXIT_SEC 별도 필터 없음 — 상단 탭과 중복이던 섹터 탭은 exitSectorTabsHTML 이 '').
+       · 그 밖의 호출(가정 수정 뒤 재그림 등)은 기존 그대로 list 만 다시 그립니다. */
+    var embed = !!(opt && opt.embed);
     /* Project GD · 종전부동산 탭 — cm-gdgov.js 가 같은 컬럼 형식의 표를 그립니다(기존 166건 표는 그대로). */
-    if (isGdGovSec(EXIT_SEC) && window.JKCM_GDGOV && window.JKCM_GDGOV.blockHTML) {
+    if (!embed && isGdGovSec(EXIT_SEC) && window.JKCM_GDGOV && window.JKCM_GDGOV.blockHTML) {
       try { return window.JKCM_GDGOV.blockHTML(EXIT_SEC); } catch (eG) { /* 실패하면 아래 기존 표로 되돌아감 */ }
     }
     var adm = isAdminMode();
     var pool = list || propsAll();
     var all = allRows(pool);
-    var arr = (EXIT_SEC === '전체' || isGdGovSec(EXIT_SEC)) ? all : all.filter(function (r) { return String(r.p.sec) === EXIT_SEC; });
+    var arr = (embed || EXIT_SEC === '전체' || isGdGovSec(EXIT_SEC)) ? all : all.filter(function (r) { return String(r.p.sec) === EXIT_SEC; });
     var c = summaryOf(arr);
     var rows = arr.map(function (r, i) { return rowHTML(r, i + 1, adm); }).join('');
     var prof = profile();
-    var headTxt = (EXIT_SEC === '전체' || isGdGovSec(EXIT_SEC)) ? (arr.length + '건 전체') : ('<b>' + esc(EXIT_SEC) + '</b> ' + arr.length + '건 / 전체 ' + all.length + '건');
+    var secNow = embed ? String((opt && opt.sec) || 'ALL') : EXIT_SEC;
+    var totAll = allRows(propsAll()).length;
+    var headTxt = embed
+      ? ((secNow && secNow !== 'ALL' ? '<b>' + esc(secNow) + '</b> ' : '') + arr.length + '건' + (arr.length < totAll ? ' / 전체 ' + totAll + '건' : ' 전체'))
+      : ((EXIT_SEC === '전체' || isGdGovSec(EXIT_SEC)) ? (arr.length + '건 전체') : ('<b>' + esc(EXIT_SEC) + '</b> ' + arr.length + '건 / 전체 ' + all.length + '건'));
     var h = '<div class="block scorerank exitrank' + (EXIT_HIDEGRAY ? ' exhidegray' : '') + '" id="exitRankAll">' +
       '<h2>📈 역산 매각가 · 매도인 IRR 우선순위 — ' + headTxt + ' <span>' + (adm ? ('Core/Core+ ' + n1(prof.coreIrr) + '%·CoC ' + n1(prof.coreCoc) + ' · Value-Add IRR ' + n1(prof.vaIrr) + '% · ') : '') + '매도인 매입원본(부대비용 포함) 대비 역산 매각가 IRR 높은 순</span></h2>' +
       exadjBarHTML(adm) +
       exitSectorTabsHTML(pool) +
       sumHTML(c) +
       '<div class="exctl"><label class="exhide"><input type="checkbox" data-ex-hidegray="1"' + (EXIT_HIDEGRAY ? ' checked' : '') + '> 회색톤(자문사 선정·거래 완료) ' + (c.grayAdv + c.grayDone) + '건 제외하고 보기</label>' +
-      '<span class="exlegend">회색톤 = 거래 완료(매각 완료·종결) 또는 자문사 선정·매각 주관 진행(티저·마케팅 이후 단계) — 클릭·상세·딜 자료실은 그대로 열립니다. 섹터 탭을 누르면 그 섹터 안에서만 순위를 다시 매깁니다(회색톤 제외와 함께 적용).</span></div>' +
+      '<span class="exlegend">회색톤 = 거래 완료(매각 완료·종결) 또는 자문사 선정·매각 주관 진행(티저·마케팅 이후 단계) — 클릭·상세·딜 자료실은 그대로 열립니다. ' + (embed ? '상단 용도 탭과 필터(권역·만기 분기·면적·운용사·검색)를 바꾸면 이 표와 아래 물건 목록이 함께 좁혀지고, 순위는 그 안에서 다시 매깁니다(회색톤 제외와 함께 적용).' : '섹터 탭을 누르면 그 섹터 안에서만 순위를 다시 매깁니다(회색톤 제외와 함께 적용).') + '</span></div>' +
       '<div class="exstbar"><span class="exstbar-t">상태 · 실거래 칸을 누르면 그 물건의 상태 문구·실거래 금액·시점·매수자를 고칩니다(이 브라우저에만 저장 · 원본 불변)' +
       (pstCount() ? ' — 수정 ' + pstCount() + '건' : '') + '</span>' +
       (pstCount() ? '<button type="button" class="btn sm" data-pst-resetall="1">↺ 기본값 복원</button>' : '') + '</div>' +

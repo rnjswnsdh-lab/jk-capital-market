@@ -1078,7 +1078,8 @@
           '<div class="c-sec">' + secTag(p.sec) + '</div>' +
           '<div class="c-nm">' + naiTag(p) + '<b>' + esc(p.name) + '</b> ' + regBadge(p) +
             '<span class="sub">' + esc(p.where || p.region || '-') +
-            (advNames(p) ? ' · 자문사 ' + esc(advNames(p)) : (p.gap ? ' · 자문사 미선정' : '')) + '</span></div>' +
+            (advNames(p) ? ' · 자문사 ' + esc(advNames(p)) : (p.gap ? ' · 자문사 미선정' : '')) + '</span>' +
+            asNotesHTML(p) + '</div>' +
           '<div class="c-own"><span class="k">운용사</span>' + ownLink(p.owner) + '</div>' +
           '<div class="c-mat"><span class="k">만기</span>' + esc(fmtMat(p.mat)) + '</div>' +
           '<div class="c-num"><span class="k">면적</span>' + (p.area ? num(p.area) + '평' : '미기재') +
@@ -1563,9 +1564,157 @@
     setTimeout(mountOpenAna, 30);
   }
 
+  /* ── 물건 탭(2027년 만기·매각 예상 물건) 배포용 · 내부용 (2026-12-24 지시) ──────────────────────────
+     · 대상은 '물건' 탭(#/assets, PROPS 166건)입니다 — '2027 수익·손익' 딜리스트(PL_DEALS)가 아닙니다. Project GD·종전부동산 하위 탭은 assetsSubView가 따로 그리므로 이 토글의 영향을 받지 않습니다.
+     · 배포용(asMode() === 'dist'): IRR·역산 매각가·탭핑·진행·자문사·내부 메모·자본구조를 싣지 않고
+       구분(용도) · 물건명 · 권역/소재지 · 규모(면적) · 운용사/소유 · 만기(원문) · 금액(매입/거론가) · 배포용 비고 8열만 표시.
+       NAI KOREA 워터마크(td::after 글자 — 배경 그래픽 설정과 무관하게 인쇄) + 「PDF로 저장」(A4 가로).
+     · 내부용: 기존 물건 화면 전체 유지 + 물건마다 「자본구조」(prop:<id>:cap) · 「배포용 비고」(prop:<id>:pn) 제자리 편집(ST.eo 저장).
+       내부용에서 적은 「배포용 비고」가 배포용 표의 비고 칸에 그대로 들어갑니다.
+     · 자본구조 초기값은 기존 데이터에 있는 값만 옮깁니다 — capOf(p).txt(자본구조 정리) 또는 자산 facts(펀드/리츠 · 매입가 · 매입시기 · 차입).
+       없는 물건은 빈칸(새 사실을 넣지 않습니다).
+     · 선택은 ST.asMode(jkcm:state:v2)에 저장 — 관리자 기본 내부용, 팀 열람 모드(isTeam)는 늘 배포용(내부용 버튼 숨김). */
+  function asMode() { if (isTeam()) return 'dist'; return ST.asMode === 'dist' ? 'dist' : 'int'; }
+  /* 물건별 자본구조 기본 문구 — 데이터에 실제로 있는 값만: ① 자본구조 정리(capOf(p).txt) ② 자산 facts(펀드/리츠·소유·차입·매입가·매입시기) */
+  function asCapDef(p) {
+    var c = capOf(p);
+    if (c && String(c.txt || '').trim()) return String(c.txt).trim();
+    var fs = {};
+    (assetX(p.id).facts || []).forEach(function (f) { if (f && f.l) fs[f.l] = String(f.v == null ? '' : f.v).trim(); });
+    function ok(v) { return !!v && !/^(미공개|미확인|미기재|없음|-)$/.test(v); }
+    var out = [];
+    ['펀드/리츠', '소유·운용', '소유주', '차입'].forEach(function (k) { if (ok(fs[k])) out.push(k + ' ' + fs[k]); });
+    ['매입가', '매입가/추정가', '매입가·취득원가'].forEach(function (k) { if (ok(fs[k])) out.push('매입가 ' + fs[k]); });
+    if (ok(fs['매입시기'])) out.push('매입 ' + fs['매입시기']);
+    if (ok(fs['매입/준공 시기'])) out.push('매입·준공 ' + fs['매입/준공 시기']);
+    return out.join(' · ');
+  }
+  /* 내부용 물건 행 — 이름 아래 「자본구조」·「배포용 비고」 제자리 편집 칸 */
+  function asNotesHTML(p) {
+    var pfx = 'prop:' + p.id + ':';
+    return '<span class="asd-notes">' +
+      '<span class="asd-sub asd-capline"><span class="asd-l asd-cap-l">자본구조</span>' + edMulti(pfx + 'cap', asCapDef(p), 'ed-cap asd-ed') + '</span>' +
+      '<span class="asd-sub asd-pnline"><span class="asd-l asd-pn-l">배포용 비고</span>' + edMulti(pfx + 'pn', '', 'ed-pn asd-ed') + ' ' + edRowBadge(pfx) + '</span>' +
+      '</span>';
+  }
+  function asModeBarHTML() {
+    var m = asMode(), team = isTeam();
+    return '<div class="asd-mode" role="group" aria-label="물건 리스트 구분">' +
+      '<span class="asd-mode-l">리스트</span>' +
+      (team ? '' : '<button class="btn sm asd-mbtn' + (m === 'int' ? ' on' : '') + '" type="button" data-asmode="int" aria-pressed="' + (m === 'int') + '">내부용</button>') +
+      '<button class="btn sm asd-mbtn' + (m === 'dist' ? ' on' : '') + '" type="button" data-asmode="dist" aria-pressed="' + (m === 'dist') + '">배포용</button>' +
+      (m === 'dist' ? '<button class="btn sm asd-pdf" type="button" data-aspdf="1">PDF로 저장</button>' : '') +
+      '<span class="cnt">' + (team ? '팀 열람 모드 — 배포용으로 표시됩니다' : (m === 'dist'
+        ? '배포용 — IRR·역산 매각가·탭핑·진행·내부 자본구조를 숨기고 외부 공개 항목과 「배포용 비고」만 표시합니다'
+        : '내부용 — 기존 물건 목록 전체와 물건별 「자본구조」·「배포용 비고」를 함께 편집합니다')) + '</span>' +
+      '</div>';
+  }
+  function bindAsMode(redraw) {
+    document.querySelectorAll('[data-asmode]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        if (isTeam()) return;
+        ST.asMode = b.getAttribute('data-asmode') === 'dist' ? 'dist' : 'int';
+        save();
+        var y = (typeof window.scrollY === 'number') ? window.scrollY : 0;
+        redraw(); window.scrollTo(0, y);
+      });
+    });
+    document.querySelectorAll('[data-aspdf]').forEach(function (b) {
+      b.addEventListener('click', function () { try { window.print(); } catch (e) {} });
+    });
+  }
+  /* 배포용 필터 요약 — 문서 머리(기준일 옆)에 적는 문구 */
+  function asFilterSummary(st) {
+    var f = [];
+    if (st.sec && st.sec !== 'ALL') f.push('용도 ' + st.sec);
+    if (st.zone && st.zone !== 'ALL') f.push('권역 ' + st.zone);
+    if (st.qtr && st.qtr !== 'ALL') f.push('만기 분기 ' + st.qtr);
+    if (st.year && st.year !== 'ALL') f.push('만기 연도 ' + st.year);
+    if (st.area && st.area !== 'ALL') f.push('면적 ' + st.area);
+    if (st.owner && st.owner !== 'ALL') f.push('운용사 ' + st.owner);
+    if (st.txt) f.push('검색 ' + st.txt);
+    return f.length ? ('필터 — ' + f.join(' · ')) : '필터 없음';
+  }
+  function asDistAreaHTML(p) {
+    if (p.area != null && p.area !== '') return num(p.area) + '평';
+    var s = String(p.size || '').trim();
+    if (s && !/^(미공개|미확인|미기재|-)$/.test(s)) return esc(s);
+    return '<span class="mut">—</span>';
+  }
+  /* 배포용 금액 — 있는 것만. 내부 성격(당사 제안·차입 등)의 기준은 싣지 않습니다 */
+  function asDistAmtHTML(p) {
+    if (p.value == null || p.value === '') return '<span class="mut">—</span>';
+    var b = String(p.basis || '').trim();
+    if (/당사|제안서|내부|수수료|차입/.test(b)) return '<span class="mut">—</span>';
+    return '<b>' + num(p.value) + '억</b>' + (b && b !== '미공개' ? '<span class="asd-b">' + esc(b) + '</span>' : '');
+  }
+  function asDistRowHTML(p) {
+    var pn = eoGet('prop:' + p.id + ':pn', '');
+    var zn = zoneValOf(p, p.sec);
+    var ow = String(p.owner || '').trim();
+    if (/^(미확인|미기재|-)$/.test(ow)) ow = '';
+    return '<tr data-asdist="' + esc(p.id) + '">' +
+      '<td class="asd-sec">' + secTag(p.sec) + '</td>' +
+      '<td class="nm"><b>' + esc(p.name) + '</b></td>' +
+      '<td class="asd-loc">' + (zn ? '<b>' + esc(zn) + '</b>' : '') +
+        (p.where ? '<span class="asd-where">' + esc(p.where) + '</span>' : '') + '</td>' +
+      '<td class="num">' + asDistAreaHTML(p) + '</td>' +
+      '<td class="asd-own">' + (ow ? esc(ow) : '<span class="mut">—</span>') + '</td>' +
+      '<td class="asd-mat">' + esc(fmtMat(p.mat)) + (p.matType ? '<span class="asd-b">' + esc(p.matType) + '</span>' : '') + '</td>' +
+      '<td class="num asd-amt">' + asDistAmtHTML(p) + '</td>' +
+      '<td class="asd-pn">' + (pn ? esc(pn).replace(/\n/g, '<br>') : '<span class="mut">—</span>') + '</td></tr>';
+  }
+  function asDistBlockHTML(st, list) {
+    var asof = META.propsAsOf || META.asof || '2026-12-24';
+    return '<div class="asd-dist-sec" id="asdist">' +
+      '<div class="asd-dist-hd">' +
+        '<div class="asd-brand" aria-hidden="true">NAI <b>KOREA</b></div>' +
+        '<h3>2027년 만기·매각 예상 물건 <span class="asd-tag">배포용</span></h3>' +
+        '<div class="asd-meta">기준 ' + esc(asof) + ' · ' + esc(asFilterSummary(st)) + ' · 총 ' + lang(list.length) + '건 · NAI Korea Capital Markets</div>' +
+      '</div>' +
+      '<div class="tablewrap asd-wrap"><table class="asdtable asdist">' +
+        '<colgroup><col style="width:7%"><col style="width:19%"><col style="width:19%"><col style="width:9%"><col style="width:11.5%"><col style="width:9.5%"><col style="width:11%"><col style="width:14%"></colgroup>' +
+        '<thead><tr>' +
+        '<th class="asd-sec">구분</th><th>물건명</th><th>권역 / 소재지</th><th class="num">규모(면적)</th><th>운용사 / 소유</th><th class="asd-mat">만기(원문)</th><th class="num">금액</th><th>배포용 비고</th></tr></thead><tbody>' +
+        list.map(asDistRowHTML).join('') +
+        (list.length ? '' : '<tr><td colspan="8" class="empty">조건에 맞는 물건이 없습니다.</td></tr>') +
+      '</tbody></table></div>' +
+      '<p class="kv-note asd-dist-foot no-print">배포용 — IRR·역산 매각가·탭핑·진행 상황, 자본구조(에쿼티·대출·LTV·금리)와 내부 메모는 싣지 않습니다. 금액은 매입가·거론가·보도 금액이며 현재 가치가 아닙니다. 문서 전체에 NAI KOREA 워터마크가 표시됩니다.</p>' +
+      '</div>';
+  }
+  /* 배포용 화면 — 내부 항목을 싣지 않은 표만. 필터·정렬은 내부용과 같은 ST.f.props 를 씁니다. */
+  function assetsDistView(st, pop, list, bySec) {
+    document.body.classList.add('asdist-on');
+    var redraw = function () { assetsView(st.sec === 'ALL' ? '' : st.sec); };
+    var h = '<div class="phead no-print"><div><h1>물건</h1>' +
+      '<p class="lead">2027년 만기·매각 예상 물건입니다. 용도·권역·만기·면적으로 좁혀 배포용 표로 보고, 「PDF로 저장」으로 NAI KOREA 워터마크가 들어간 A4 가로 PDF를 만듭니다.</p></div>' +
+      '<span class="sp"></span><div class="asof">기준 ' + esc(META.propsAsOf || META.asof || '2026-12-24') + '<br>배포용 리스트 · 배포 가능 항목만</div></div>';
+    h += '<div class="no-print">' + subTabs([['#/assets', '전체', pop.length]].concat(SECS.map(function (x) { return ['#/assets/' + x, x, bySec[x] || 0]; })).concat([
+      ['#/assets/gn18', 'Project GD', GNB.length],
+      ['#/assets/gov', '종전부동산', GM.length]
+    ]), st.sec === 'ALL' ? '전체' : st.sec) + '</div>';
+    h += '<div class="no-print">' + asModeBarHTML() + '</div>';
+    h += '<div class="no-print">' + (st.sec !== '데이터센터' ? yearBarHTML(pop, st) : '') + fbarHTML(pop, st, false) + '</div>';
+    h += '<div class="fcount no-print"><b>' + nf.format(list.length) + '</b><span class="note">건 표시 ' +
+      (st.sec !== 'ALL' || st.zone !== 'ALL' || st.qtr !== 'ALL' || st.area !== 'ALL' || st.owner !== 'ALL' || st.txt || (st.year && st.year !== 'ALL') ? '· 필터 적용' : '· 필터 없음') + '</span></div>';
+    h += '<div class="lsttools no-print">' + propSortSel(st, null) + '<span class="note">배포용 표 — 행을 눌러도 상세가 열리지 않습니다. 「배포용 비고」는 내부용에서 고칩니다.</span></div>';
+    h += asDistBlockHTML(st, list);
+    h += '<p class="hint no-print">' + esc(MAT_LEGEND) + '</p>';
+    view.innerHTML = h;
+    bindFbar(st, redraw);
+    bindAsMode(redraw);
+    var ps = $('#propSort');
+    if (ps) ps.addEventListener('change', function () {
+      Object.keys(ST.f).forEach(function (k) { ST.f[k].key = ps.value; ST.f[k].dir = 1; });
+      redraw();
+    });
+  }
+
   function assetsView(sub) {
     var st = fState('props');
-    if (sub) st.sec = sub;
+    /* 2026-12-24 지시 — 상단 용도 탭(#/assets = 전체)을 상단 탭 한 곳에서만 이동하게 통일하며, 「전체」를 누르면 용도 필터를 ALL 로 되돌립니다.
+       (전에는 다른 용도 탭을 본 뒤 #/assets 로 오면 st.sec 이 그 용도로 남아 「전체」가 전체를 보여 주지 않았습니다.) */
+    st.sec = sub || 'ALL';
     /* 2026-12-24 — Project GD · 종전부동산 목록에서 「역산 매각가 검토」로 넘어오면 '전체' 탭으로 되돌립니다. */
     if (!sub && window.JKCM_GDGOV && window.JKCM_GDGOV.takeJumpAll && window.JKCM_GDGOV.takeJumpAll()) st.sec = 'ALL';
     fixZone(st);   /* 용도를 바꾸면 그 용도에 없는 권역 선택은 전체로 되돌립니다 */
@@ -1576,6 +1725,17 @@
     var bySec = {};
     pop.forEach(function (p) { bySec[p.sec] = (bySec[p.sec] || 0) + 1; });
 
+    /* 2026-12-24 지시 — 물건 탭 배포용/내부용. 배포용은 탭핑(내부 항목) 필터를 적용하지 않고 필터·정렬만으로 표를 그립니다. */
+    if (asMode() === 'dist') {
+      var sd = {}; for (var kd in st) sd[kd] = st[kd];
+      sd.tap = 'ALL';
+      var dlist = pop.filter(function (p) { return propMatch(p, sd); });
+      dlist = sortBy(dlist, st.key, st.dir, st.key === 'area' || st.key === 'value' || st.key === 'qi');
+      assetsDistView(st, pop, dlist, bySec);
+      return;
+    }
+    document.body.classList.remove('asdist-on');
+
     var h = '<div class="phead"><div><h1>물건</h1>' +
       '<p class="lead">2027년 만기·매각 예상 물건입니다. 용도·권역·만기 분기·면적·운용사로 좁히고, 탭핑할 건을 그 자리에서 지정합니다.</p></div>' +
       '<span class="sp"></span><div class="asof">기준 ' + esc(META.propsAsOf || META.asof || '2026-12-13') + '<br>만기 리스트 · 자문사 딜 · 자산 DB</div></div>';
@@ -1585,6 +1745,8 @@
       ['#/assets/gn18', 'Project GD', GNB.length],
       ['#/assets/gov', '종전부동산', GM.length]
     ]), st.sec === 'ALL' ? '전체' : st.sec);
+    /* 2026-12-24 지시 — 물건 탭(2027 만기·매각 예상 물건) 내부용 / 배포용 토글 — subTabs 바로 아래 */
+    h += asModeBarHTML();
     h += '<div class="sumline"><div><b>' + nf.format(pop.length) + '</b>전체</div>' +
       SECS.map(function (s) { return '<div><b>' + nf.format(bySec[s] || 0) + '</b>' + esc(s) + '</div>'; }).join('') +
       (st.sec === '데이터센터' ? '<div><b>' + nf.format(DC.length) + '</b>DC 전수</div>' : '') +
@@ -1598,9 +1760,15 @@
       ' · 면적 미기재 ' + nf.format(list.filter(function (p) { return p.area == null; }).length) + '건</span></div>';
 
     h += pinBoxHTML(pins, '우선 탭핑 대상');
-    /* 2026-12-23 — 역산 매각가 · 매도인 IRR 우선순위 141건 전체 (cm-exit.js) — 기본 보기 */
-    if (st.sec === 'ALL' && window.JKCM_EXIT) { try { h += window.JKCM_EXIT.rankBlockHTML(PROPS); } catch (e) { /* noop */ } }
-    /* 2026-12-24 지시 — 위 역산 매각가·매도인 IRR 표가 매각가·전략·순위를 다 보여줘 매입가 기준 수익성·밸류애드 순위 블록은 뺔 (물건별 점수는 상세에 남김) */
+    /* 2026-12-24 지시 — 역산 매각가 · 매도인 IRR 우선순위는 상단 용도 탭(subTabs: 전체·오피스·물류·호텔·데이터센터·골프)을
+       그대로 따릅니다. 전에는 st.sec === 'ALL' 일 때만 떠서 용도 탭을 누르면 표가 사라졌고, 대신 표 안의 섹터 탭이 상단 용도 탭과 중복이었습니다.
+       이제 필터(list — 용도·권역·만기 분기·면적·운용사·검색·만기 연도)를 그대로 넘겨 표와 아래 물건 목록이 함께 좁혀집니다. */
+    if (window.JKCM_EXIT) {
+      try {
+        if (window.JKCM_EXIT.sector) window.JKCM_EXIT.sector((st.sec && st.sec !== 'ALL') ? st.sec : '전체');
+        h += window.JKCM_EXIT.rankBlockHTML(list, { embed: true, sec: st.sec || 'ALL' });
+      } catch (e) { /* noop */ }
+    }
     h += '<div class="lsttools">' + propSortSel(st, null) + '<span class="note">행을 누르면 그 자리에서 상세가 펼쳐집니다.</span></div>';
     h += propListHTML(list);
     h += '<p class="hint">' + esc(MAT_LEGEND) + '</p>';
@@ -1612,6 +1780,7 @@
       '만기 분기는 2027 1~4분기만 나누고, 연도만 있는 표기·상하반기·경과·미정은 ‘미정·기타’로 묶었습니다(표의 만기 칸에 원문 표기).</p>';
     view.innerHTML = h;
     bindFbar(st, function () { assetsView(st.sec === 'ALL' ? '' : st.sec); });
+    bindAsMode(function () { assetsView(st.sec === 'ALL' ? '' : st.sec); });
     if (st.sec === '데이터센터') bindDc(function () { assetsView('데이터센터'); });
     var ps = $('#propSort');
     if (ps) ps.addEventListener('change', function () {
@@ -5943,6 +6112,7 @@
     var cur = { '': 'home', 'assets': 'assets', 'log': 'assets', 'hotel': 'assets', 'market': 'market', 'owners': 'customers', 'si': 'customers', 'customers': 'customers', 'dc': 'assets', 'plan': 'plan', 'meeting': 'meeting', 'share': 'share', 'co': 'customers', 'asset': 'assets', 'advisors': 'advisors', 'map': 'map', 'gn18': 'gn18', 'gov': 'gov' }[parts[0]] || 'home';
     var _isGdRoute = (parts[0] === 'gn18') || (parts[0] === 'assets' && parts[1] === 'gn18');
     try { document.body.classList.remove('pldist-on'); } catch (eP0) { }
+    try { document.body.classList.remove('asdist-on'); } catch (eP1) { }
     if (!_isGdRoute && window.JKCM_BLOCKS3D) { try { window.JKCM_BLOCKS3D.destroy(); } catch (eG3) { /* noop */ } }
     $('#nav').innerHTML = navHTML(cur);
     /* 지도 화면(지도·Project GD)은 딜브릿지처럼 전체 폭·화면 높이를 그대로 채웁니다 (2026-12-23). 다른 화면은 기존 폭 그대로입니다. */
@@ -5961,6 +6131,8 @@
       stf.sec = 'ALL'; stf.zone = 'ALL'; stf.qtr = 'ALL'; stf.area = 'ALL'; stf.owner = 'ALL'; stf.year = 'ALL'; stf.tap = 'ALL'; stf.txt = '';
       if (!stf.limit || stf.limit < PROPS.length) stf.limit = PROPS.length;
       ST.open = ST.open || {}; ST.open['asset:' + parts[1]] = 1; save();
+      /* 2026-12-24 — 배포용(관리자) 상태에서 아티클의 물건 링크(#/asset/<id>)로 들어오면 그 물건 상세가 펼쳐지는 내부용으로 돌립니다(배포용 표에는 상세가 없음). 팀 열람 모드는 배포용 고정. */
+      if (!isTeam() && asMode() === 'dist') { ST.asMode = 'int'; save(); }
       assetsView();
       var _el = document.getElementById('w-asset-' + parts[1]);
       if (_el && _el.scrollIntoView) _el.scrollIntoView({ block: 'center' });
@@ -6043,6 +6215,8 @@
     syncHdrH();
     if (memLoginPending()) { memLoginView(); }
     document.body.addEventListener('click', function (e) {
+      /* 물건 탭 내부용 「자본구조」·「배포용 비고」 제자리 편집 칸 클릭은 행 열기로 넘기지 않습니다(2026-12-24). */
+      if (e.target.closest && e.target.closest('.asd-notes .ed[contenteditable]')) return;
       if (e.target.closest('[data-close]')) { closeModal(); return; }
       var cl2 = e.target.closest('[data-close2]');
       if (cl2) { e.preventDefault(); e.stopPropagation(); var pp = String(cl2.getAttribute('data-close2')).split('|'); closeDetail(pp[0], pp[1]); return; }

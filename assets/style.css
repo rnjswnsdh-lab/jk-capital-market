@@ -1469,3 +1469,73 @@ table.pldist tbody td::after{content:"NAI KOREA";position:absolute;left:50%;top:
   body.pldist-on .pldist-hd{page-break-after:avoid}
   body.pldist-on .pldist-hd h3{font-size:17px}
 }
+
+/* ── 물건 탭(2027 만기·매각 예상 물건) 배포용 · 내부용 — 토글 · 자본구조/배포용 비고 · 배포용 표 · NAI KOREA 워터마크 · PDF 인쇄 (2026-12-24 지시) ── */
+.asd-mode{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:2px 0 10px}
+.asd-mode-l{font-size:11.5px;font-weight:700;color:var(--faint);margin-right:2px}
+.asd-mode .cnt{font-size:11.5px;color:var(--faint)}
+.asd-pdf{font-weight:700}
+/* 내부용 물건 행 — 이름 아래 「자본구조」·「배포용 비고」 제자리 편집 */
+.li .c-nm .asd-notes{display:block;margin-top:5px}
+.asd-notes .asd-sub{display:block;margin-top:3px;line-height:1.45}
+.asd-l{display:inline-block;font-size:10px;font-weight:700;letter-spacing:.02em;padding:0 4px;margin:0 4px 1px 0;border-radius:2px;vertical-align:1px;white-space:nowrap}
+.asd-cap-l{color:#5a3d7a;background:#f1ecf8;border:1px solid #ddd0ee}
+.asd-pn-l{color:#2c5b4a;background:#e9f4ef;border:1px solid #cbe3d8}
+.asd-notes .ed-cap,.asd-notes .ed-pn{font-size:12px;color:var(--ink2);line-height:1.45;display:inline-block;min-width:140px;width:auto;max-width:100%;vertical-align:top;cursor:text}
+.asd-notes .ed-cap:empty:before{content:"— 없음 · 눌러서 입력";color:var(--faint)}
+.asd-notes .ed-pn:empty:before{content:"— 없음 · 눌러서 입력";color:var(--faint)}
+/* 배포용 표 */
+.asd-dist-sec{border:1px solid var(--line);border-radius:3px;padding:16px 18px 12px;background:#fff}
+.asd-dist-hd{border-bottom:2px solid var(--ink);padding:0 0 9px;margin-bottom:10px}
+.asd-brand{font-size:12.5px;font-weight:800;letter-spacing:.16em;color:var(--ink);margin-bottom:6px}
+.asd-brand b{font-weight:800}
+.asd-dist-hd h3{margin:0;font-size:21px;font-weight:800;letter-spacing:-.01em;color:var(--ink)}
+.asd-tag{display:inline-block;font-size:11.5px;font-weight:700;letter-spacing:.02em;color:#fff;background:var(--ink);border-radius:2px;padding:2px 7px;margin-left:6px;vertical-align:3px}
+.asd-meta{margin-top:6px;font-size:12px;color:var(--muted)}
+table.asdtable{width:100%;border-collapse:collapse}
+table.asdtable th{position:static;background:#f0ece5;border-bottom:1px solid var(--line);white-space:nowrap}
+table.asdtable td{white-space:normal;line-height:1.5;vertical-align:top}
+table.asdtable td.asd-sec{white-space:nowrap}
+table.asdtable td.nm b{font-weight:700}
+table.asdtable td.asd-loc b{display:block;font-weight:600;color:var(--ink2);white-space:nowrap}
+table.asdtable td.asd-loc .asd-where{display:block;font-size:11.5px;color:var(--muted)}
+table.asdtable td.asd-own{font-size:12.5px;color:var(--ink2)}
+table.asdtable td.asd-mat{white-space:nowrap;font-variant-numeric:tabular-nums}
+table.asdtable .asd-b{display:block;font-size:10.5px;color:var(--faint);line-height:1.35;white-space:normal}
+table.asdtable td.asd-amt{font-variant-numeric:tabular-nums;white-space:nowrap}
+table.asdtable td.asd-pn{font-size:12px;color:var(--ink2);min-width:120px}
+.asd-wrap{overflow-x:auto}
+/* NAI KOREA 워터마크 — 표 본문 칸마다 연한 회색 「NAI KOREA」 대각선 반복.
+   CSS 배경이 아니라 글자(pseudo-element)라 인쇄(PDF)에서도 배경 그래픽 설정과 무관하게 찍힙니다. */
+table.asdist tbody td{position:relative;z-index:0}
+table.asdist tbody td::after{content:"NAI KOREA";position:absolute;left:50%;top:50%;transform:translate(-50%,-50%) rotate(-28deg);font:800 13px/1 Arial,"Helvetica Neue",Helvetica,sans-serif;letter-spacing:.08em;color:rgba(105,112,124,.22);white-space:nowrap;pointer-events:none;user-select:none;z-index:-1}
+@media (max-width:760px){
+  .asd-dist-sec{padding:12px 10px 8px;margin-left:-2px;margin-right:-2px}
+  .asd-dist-hd h3{font-size:17px}
+  table.asdtable{font-size:12.5px}
+  table.asdtable td.nm{min-width:150px}
+  table.asdtable td.asd-loc b{white-space:normal}
+  table.asdist tbody td::after{font-size:11px}
+  .asd-notes .ed-cap,.asd-notes .ed-pn{min-width:110px}
+}
+/* PDF 인쇄 — 배포용(body.asdist-on)일 때만 적용되어 배포용 표만 찍힙니다.
+   A4 가로 · 좌우 여백 10mm 는 위 @page 규칙(pldist 와 공용)을 씁니다. */
+@media print {
+  body.asdist-on{background:#fff !important}
+  body.asdist-on > header.hdr,body.asdist-on > footer.foot,body.asdist-on > #mask,body.asdist-on > #drawer,body.asdist-on .no-print{display:none !important}
+  body.asdist-on #view{display:block !important;max-width:none !important;width:auto !important;margin:0 !important;padding:0 !important}
+  body.asdist-on .asd-dist-sec{border:0;border-radius:0;padding:0;margin:0}
+  body.asdist-on .asd-wrap{overflow:visible !important;max-height:none !important}
+  body.asdist-on table.asdtable{font-size:10px;table-layout:fixed;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  body.asdist-on table.asdtable th{background:#f0ece5 !important;-webkit-print-color-adjust:exact;print-color-adjust:exact;padding:4px 5px;font-size:9.5px;white-space:normal}
+  body.asdist-on table.asdtable td{padding:4px 5px;font-size:10px}
+  body.asdist-on table.asdtable td.nm{min-width:0}
+  body.asdist-on table.asdtable td.asd-loc b{white-space:normal}
+  body.asdist-on table.asdtable td.asd-amt{white-space:normal}
+  body.asdist-on table.asdtable thead{display:table-header-group}
+  body.asdist-on table.asdtable tr{page-break-inside:avoid;break-inside:avoid}
+  body.asdist-on table.asdist tbody td::after{font-size:11px;color:rgba(105,112,124,.25);-webkit-print-color-adjust:exact}
+  body.asdist-on .asd-dist-hd{page-break-after:avoid}
+  body.asdist-on .asd-dist-hd h3{font-size:17px}
+  body.asdist-on .asd-brand{font-size:11px}
+}
