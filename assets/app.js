@@ -1614,8 +1614,10 @@
 
   /* ── 물건 탭(2027년 만기·매각 예상 물건) 배포용 · 내부용 (2026-12-24 지시) ──────────────────────────
      · 대상은 '물건' 탭(#/assets, PROPS 166건)입니다 — '2027 수익·손익' 딜리스트(PL_DEALS)가 아닙니다. Project GD·종전부동산 하위 탭은 assetsSubView가 따로 그리므로 이 토글의 영향을 받지 않습니다.
-     · 배포용(asMode() === 'dist'): IRR·역산 매각가·탭핑·진행·자문사·내부 메모·자본구조를 싣지 않고
-       구분(용도) · 물건명 · 권역/소재지 · 규모(면적) · 운용사/소유 · 만기(원문) · 금액(매입/거론가) · 배포용 비고 8열만 표시.
+     · 배포용(asMode() === 'dist'): IRR·역산 매각가·탭핑·자문사 실명·내부 메모·자본구조를 싣지 않고
+       구분(용도) · 물건명 · 권역/소재지 · 규모(면적) · 운용사/소유 · 만기(원문) · 금액(매입/거론가) · 진행 상황 · 배포용 비고 9열만 표시.
+       진행 상황(2026-12-25 지시)은 p.status 를 배포용으로 정리한 짧은 배지(매각 완료·자문사 선정·우협 선정·매매계약·RFP·입찰·매각 추진·매각 철회·중단·리파이낸싱·만기 연장·보유)로만 적고,
+       자문사 실명·등급 표시((C))·구두 청취·확인 필요·철회설·'당사' 표기·내부 메모는 뺍니다(asDistStatus).
        NAI KOREA 워터마크(td::after 글자 — 배경 그래픽 설정과 무관하게 인쇄) + 「PDF로 저장」(A4 가로).
      · 내부용: 기존 물건 화면 전체 유지 + 물건마다 「자본구조」(prop:<id>:cap) · 「배포용 비고」(prop:<id>:pn) 제자리 편집(ST.eo 저장).
        내부용에서 적은 「배포용 비고」가 배포용 표의 비고 칸에 그대로 들어갑니다.
@@ -1653,7 +1655,7 @@
       '<button class="btn sm asd-mbtn' + (m === 'dist' ? ' on' : '') + '" type="button" data-asmode="dist" aria-pressed="' + (m === 'dist') + '">배포용</button>' +
       (m === 'dist' ? '<button class="btn sm asd-pdf" type="button" data-aspdf="1">PDF로 저장</button>' : '') +
       '<span class="cnt">' + (team ? '팀 열람 모드 — 배포용으로 표시됩니다' : (m === 'dist'
-        ? '배포용 — IRR·역산 매각가·탭핑·진행·내부 자본구조를 숨기고 외부 공개 항목과 「배포용 비고」만 표시합니다'
+        ? '배포용 — IRR·역산 매각가·탭핑·자문사 실명·내부 자본구조를 숨기고 외부 공개 항목, 진행 상황 배지, 「배포용 비고」만 표시합니다'
         : '내부용 — 기존 물건 목록 전체와 물건별 「자본구조」·「배포용 비고」를 함께 편집합니다')) + '</span>' +
       '</div>';
   }
@@ -1696,6 +1698,102 @@
     if (/당사|제안서|내부|수수료|차입/.test(b)) return '<span class="mut">—</span>';
     return '<b>' + num(p.value) + '억</b>' + (b && b !== '미공개' ? '<span class="asd-b">' + esc(b) + '</span>' : '');
   }
+  /* 배포용 「진행 상황」 — p.status 원문을 배포용으로 정리한 짧은 배지 + 덧말로 바꿉니다(2026-12-25 지시).
+     싣지 않는 것: 자문사 실명, 등급 표시((C)), 구두 청취, 확인 필요, 철회설, 클로징 가능성, '당사' 표기, 내부 메모.
+     매각 완료는 날짜·금액만 남기고(매수자 이름은 뺌) status 가 비면 stage 로만 짧게 채웁니다. */
+  function asDistStatus(p) {
+    var s = String(p.status || '').trim();
+    var stg = String(p.stage || '');
+    var hasAdv = !!(p.advs && p.advs.length);
+    var m;
+    /* 매각 완료 — 괄호 안에서 날짜와 금액만 */
+    if ((m = s.match(/^매각\s*완료\s*\(([^)]+)\)/)) || stg === 'done') {
+      var bits = (m ? m[1] : '').split('·').map(function (x) { return x.trim(); }).filter(Boolean);
+      var date = '', amt = '';
+      bits.forEach(function (x) { if (!date && /^\d{4}[-.]\d{1,2}[-.]\d{1,2}$/.test(x)) date = x; if (/원$/.test(x)) amt = x; });
+      return { cat: 'done', label: '매각 완료', detail: [date, amt].filter(Boolean).join(' · ') };
+    }
+    /* 매매계약 */
+    if (/^매매계약/.test(s) || stg === 'spa') return { cat: 'deal', label: '매매계약', detail: /진행\s*중/.test(s) ? '진행 중' : '' };
+    /* 우협 — '우협 선정 예정'은 입찰 단계로 보냅니다 */
+    if (/우협\s*선정\s*예정/.test(s)) return { cat: 'bid', label: 'RFP·입찰', detail: '우협 선정 예정' };
+    if (s.indexOf('우협') >= 0 && !/무산|철회/.test(s)) return { cat: 'deal', label: '우협 선정', detail: /클로징\s*진행/.test(s) ? '클로징 진행 중' : '' };
+    /* 리파이낸싱·만기 연장 */
+    if (/만기\s*연장\s*가능성|연장\s*가능성/.test(s)) return { cat: 'refi', label: '만기 연장 가능성', detail: s.indexOf('리파이낸싱') >= 0 ? '리파이낸싱' : '' };
+    if (/만기\s*연장\s*예상|만기연장\s*예상/.test(s)) return { cat: 'refi', label: '만기 연장 예상', detail: '' };
+    if (/만기\s*경과로\s*연장/.test(s)) return { cat: 'refi', label: '만기 연장 완료', detail: '' };
+    if (s.indexOf('리파이낸싱') >= 0 && s.indexOf('재결정') >= 0) {
+      m = s.match(/(\d{4}\.\d+)\s*리파이낸싱/);
+      return { cat: 'refi', label: '리파이낸싱 예정', detail: m ? (m[1] + ' 후 매각 재결정') : '매각 재결정' };
+    }
+    if (s.indexOf('리파이낸싱') >= 0 && s.indexOf('재매각') >= 0) return { cat: 'refi', label: '리파이낸싱', detail: '후 재매각 예정' };
+    if (s.indexOf('차환') >= 0) {
+      m = s.match(/펀드\s*만기\s*([0-9.]+)/);
+      return { cat: 'refi', label: '리파이낸싱 추진', detail: m ? (m[1] + ' 만기') : '' };
+    }
+    /* RFP·입찰 */
+    if (s === 'RFP·입찰') return { cat: 'bid', label: 'RFP·입찰', detail: '' };
+    if (s.indexOf('패키지 경쟁입찰') >= 0) return { cat: 'bid', label: 'RFP·입찰', detail: '패키지 경쟁입찰' };
+    if (/입찰\s*진행\s*중,\s*우협/.test(s)) return { cat: 'bid', label: 'RFP·입찰', detail: '우협 선정 예정' };
+    if ((m = s.match(/^매각\s*입찰\s*\((\d{4}-\d{2}-\d{2})\)/))) return { cat: 'bid', label: 'RFP·입찰', detail: m[1] + ' 입찰' };
+    if (/RFP\s*예정/.test(s)) { m = s.match(/(\d{4}년\s*\d+월)/); return { cat: 'bid', label: 'RFP 예정', detail: m ? m[1] : '' }; }
+    if (s.indexOf('RFP 재발송') >= 0) return { cat: 'bid', label: 'RFP·입찰', detail: '2027 상반기 재입찰 예정' };
+    if (s.indexOf('RFP 진행') >= 0) return { cat: 'bid', label: 'RFP·입찰', detail: '2027년 클로징 전망' };
+    /* 자문사 선정 · 마케팅 단계 */
+    if (s.indexOf('자문사 선정 완료') === 0) return { cat: 'adv', label: '자문사 선정', detail: '티저·마케팅 · 2027 상반기 입찰 예정' };
+    if (/^자문사 선정\(/.test(s)) return { cat: 'adv', label: '자문사 선정', detail: '입찰·매수 제안 접수' };
+    if (s.indexOf('회생절차') >= 0) return { cat: 'adv', label: '자문사 선정', detail: '티저·마케팅 · 회생절차 매각' };
+    if (s.indexOf('티저·마케팅') === 0) return hasAdv ? { cat: 'adv', label: '자문사 선정', detail: '티저·마케팅' } : { cat: 'adv', label: '티저·마케팅', detail: '' };
+    if (s.indexOf('매물화 완료') === 0) return { cat: 'adv', label: '티저·마케팅', detail: '' };
+    if (s.indexOf('매각자문사 선정 착수') >= 0) return { cat: 'adv', label: '자문사 선정', detail: '선정 착수' };
+    if (s.indexOf('매각 주관 진행') === 0) return { cat: 'adv', label: '자문사 선정', detail: '매각 진행 중' };
+    if (s.indexOf('매각 자문 진행') === 0) return { cat: 'adv', label: '자문사 선정', detail: '매각 자문 진행 중' };
+    /* 매각 철회·중단 */
+    if (s.indexOf('매각 철회') >= 0) { m = s.match(/2027\s*상반기\s*재입찰\s*예상/); return { cat: 'stop', label: '매각 철회', detail: m ? m[0] : '' }; }
+    if (s.indexOf('매각 중단') >= 0 || s.indexOf('자문 후 중단') >= 0) { m = s.match(/2027\s*하반기\s*재개\s*예상/); return { cat: 'stop', label: '매각 중단', detail: m ? m[0] : '' }; }
+    if (s.indexOf('매각 미종결') >= 0) { m = s.match(/(\d{4})년/); return { cat: 'stop', label: '매각 중단', detail: m ? (m[1] + '년 미종결') : '' }; }
+    if (s.indexOf('매각 제외') === 0) return { cat: 'hold', label: '매각 제외 · 보유', detail: '' };
+    if (s.indexOf('매각 재추진') >= 0) return { cat: 'sale', label: '매각 재추진 예정', detail: '임대 재구성 후' };
+    /* 매각 추진 · 검토 */
+    if (s === '매각 추진') return { cat: 'sale', label: '매각 추진', detail: '' };
+    if (s === '매각 추진(티저)') return { cat: 'sale', label: '매각 추진', detail: '티저' };
+    if (s === '매각 추진(TM)') return { cat: 'sale', label: '매각 추진', detail: 'TM' };
+    if (s === '매각 검토 중') return { cat: 'sale', label: '매각 검토', detail: '' };
+    if (s.indexOf('매각 검토') === 0) { m = s.match(/2027\s*상반기\s*착수\s*예정/); return { cat: 'sale', label: '매각 검토', detail: m ? m[0] : '' }; }
+    if (s.indexOf('리모델링') >= 0) return { cat: 'sale', label: '매각 검토', detail: '임대 안정화 후' };
+    if (s.indexOf('잠재 매수자 물색') >= 0) return { cat: 'sale', label: '매각 추진', detail: '잠재 매수자 물색' };
+    if (s.indexOf('수의계약 마케팅') >= 0) return { cat: 'sale', label: '매각 추진', detail: '수의계약 마케팅' };
+    if (s.indexOf('티저·IM 배포') === 0) return { cat: 'sale', label: '매각 추진', detail: '티저·IM 배포' };
+    if (s.indexOf('포트폴리오 중') === 0) return { cat: 'sale', label: '매각 추진', detail: '포트폴리오 2개 자산' };
+    if (s.indexOf('보유자산 매각 방침') === 0) return { cat: 'sale', label: '매각 예정', detail: '2027년' };
+    if (s.indexOf('밸류애드 후 매각') >= 0) return { cat: 'sale', label: '매각 예정', detail: '밸류애드 후' };
+    if (s.indexOf('원매자 접촉') === 0) return { cat: 'sale', label: '매각 검토', detail: '2027년 착수' };
+    if (s === '상시 매각') return { cat: 'sale', label: '상시 매각', detail: '' };
+    if (s.indexOf('선매입 구조') === 0) return { cat: 'sale', label: '매각 검토', detail: '선매입 구조' };
+    if (s.indexOf('펀드 만기 2027.7') >= 0) return { cat: 'sale', label: '매각 예정', detail: '2027 상반기 매각 목표' };
+    /* 보유 · 만기 */
+    if (s.indexOf('보유 —') === 0) return { cat: 'hold', label: '보유', detail: s.indexOf('매각 후보') >= 0 ? '2027 매각 후보' : '' };
+    if (s.indexOf('펀드 만기 도래') === 0) { m = s.match(/\((\d{4}\.\d+[HQ])\)/); return { cat: 'hold', label: '펀드 만기 도래', detail: m ? m[1] : '' }; }
+    if (s.indexOf('펀드 만기 대응') === 0) return { cat: 'hold', label: '펀드 만기 대응', detail: '' };
+    if (s === '출현 예상') return { cat: 'hold', label: '출현 예상', detail: '' };
+    /* 기타 */
+    if (s === '인수 추진') return { cat: 'etc', label: '인수 추진', detail: '' };
+    if (s.indexOf('개발 전환') === 0) return { cat: 'etc', label: '개발 전환', detail: 'PF 만기' };
+    if (s.indexOf('개발·매각 검토') === 0) return { cat: 'sale', label: '개발·매각 검토', detail: 'RFP 추진 중' };
+    if (s.indexOf('개발중') === 0) return { cat: 'etc', label: '개발 진행', detail: '미착공' };
+    if (s === '선임차 제안') return { cat: 'etc', label: '선임차 제안', detail: '' };
+    /* 원문에 없는 새 문구는 만들지 않습니다 — stage 로만 짧게, 그것도 없으면 첫 절만 */
+    if (stg === 'tf') return hasAdv ? { cat: 'adv', label: '자문사 선정', detail: '티저·마케팅' } : { cat: 'adv', label: '티저·마케팅', detail: '' };
+    if (stg === 'rfp') return { cat: 'bid', label: 'RFP·입찰', detail: '' };
+    if (stg === 'ex') return { cat: 'deal', label: '우협 선정', detail: '' };
+    var head = s.split(/[—(]/)[0].trim().slice(0, 16);
+    return { cat: 'etc', label: head || '—', detail: '' };
+  }
+  function asDistStatHTML(p) {
+    var x = asDistStatus(p);
+    return '<span class="asds asds-' + x.cat + '">' + esc(x.label) + '</span>' +
+      (x.detail ? '<span class="asds-d">' + esc(x.detail) + '</span>' : '');
+  }
   function asDistRowHTML(p) {
     var pn = eoGet('prop:' + p.id + ':pn', '');
     var zn = zoneValOf(p, p.sec);
@@ -1710,6 +1808,7 @@
       '<td class="asd-own">' + (ow ? esc(ow) : '<span class="mut">—</span>') + '</td>' +
       '<td class="asd-mat">' + esc(fmtMat(p.mat)) + (p.matType ? '<span class="asd-b">' + esc(p.matType) + '</span>' : '') + '</td>' +
       '<td class="num asd-amt">' + asDistAmtHTML(p) + '</td>' +
+      '<td class="asd-st">' + asDistStatHTML(p) + '</td>' +
       '<td class="asd-pn">' + (pn ? esc(pn).replace(/\n/g, '<br>') : '<span class="mut">—</span>') + '</td></tr>';
   }
   function asDistBlockHTML(st, list) {
@@ -1721,13 +1820,13 @@
         '<div class="asd-meta">기준 ' + esc(asof) + ' · ' + esc(asFilterSummary(st)) + ' · 총 ' + lang(list.length) + '건 · NAI Korea Capital Markets</div>' +
       '</div>' +
       '<div class="tablewrap asd-wrap"><table class="asdtable asdist">' +
-        '<colgroup><col style="width:7%"><col style="width:19%"><col style="width:19%"><col style="width:9%"><col style="width:11.5%"><col style="width:9.5%"><col style="width:11%"><col style="width:14%"></colgroup>' +
+        '<colgroup><col style="width:6.5%"><col style="width:17%"><col style="width:16.5%"><col style="width:8%"><col style="width:10.5%"><col style="width:8.5%"><col style="width:9.5%"><col style="width:10.5%"><col style="width:13%"></colgroup>' +
         '<thead><tr>' +
-        '<th class="asd-sec">구분</th><th>물건명</th><th>권역 / 소재지</th><th class="num">규모(면적)</th><th>운용사 / 소유</th><th class="asd-mat">만기(원문)</th><th class="num">금액</th><th>배포용 비고</th></tr></thead><tbody>' +
+        '<th class="asd-sec">구분</th><th>물건명</th><th>권역 / 소재지</th><th class="num">규모(면적)</th><th>운용사 / 소유</th><th class="asd-mat">만기(원문)</th><th class="num">금액</th><th class="asd-st">진행 상황</th><th>배포용 비고</th></tr></thead><tbody>' +
         list.map(asDistRowHTML).join('') +
-        (list.length ? '' : '<tr><td colspan="8" class="empty">조건에 맞는 물건이 없습니다.</td></tr>') +
+        (list.length ? '' : '<tr><td colspan="9" class="empty">조건에 맞는 물건이 없습니다.</td></tr>') +
       '</tbody></table></div>' +
-      '<p class="kv-note asd-dist-foot no-print">배포용 — IRR·역산 매각가·탭핑·진행 상황, 자본구조(에쿼티·대출·LTV·금리)와 내부 메모는 싣지 않습니다. 금액은 매입가·거론가·보도 금액이며 현재 가치가 아닙니다. 문서 전체에 NAI KOREA 워터마크가 표시됩니다.</p>' +
+      '<p class="kv-note asd-dist-foot no-print">배포용 — IRR·역산 매각가·탭핑·자문사 실명, 자본구조(에쿼티·대출·LTV·금리)와 내부 메모는 싣지 않습니다. 진행 상황은 공개된 매각·자문·리파이낸싱 단계만 요약한 배지입니다. 금액은 매입가·거론가·보도 금액이며 현재 가치가 아닙니다. 문서 전체에 NAI KOREA 워터마크가 표시됩니다.</p>' +
       '</div>';
   }
   /* 배포용 화면 — 내부 항목을 싣지 않은 표만. 필터·정렬은 내부용과 같은 ST.f.props 를 씁니다. */
