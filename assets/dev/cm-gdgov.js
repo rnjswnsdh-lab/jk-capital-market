@@ -505,6 +505,12 @@
     return { coreIrr: 7.0, coreCoc: 5.5, vaIrr: 12.0, ltv: 60, rate: 5.7, hold: 5, capOffice: null, capLog: null, capHotel: null, capAdj: 0 };
   }
   function isAdm() { var E = exMod(); try { return !!(E && E.isAdmin && E.isAdmin()); } catch (e) { return false; } }
+  /* Project GD 자문·진행 한 줄 — 표시 규칙(내부 이름 노출 / 배포용·팀 열람 이름 숨김)은 app.js 의 JKCM_GD_ADV_TEXT 하나만 따릅니다. */
+  function gdAdvLine() {
+    try { if (typeof window.JKCM_GD_ADV_TEXT === 'function') return window.JKCM_GD_ADV_TEXT(); } catch (e) { /* noop */ }
+    var a = (window.JKCM_GN18 && window.JKCM_GN18.meta && window.JKCM_GN18.meta.adv) || {};
+    return [a.contract === 'signed' ? '자문 계약 완료' : '', a.status].filter(Boolean).join(' · ') || a.label || '';
+  }
   function sigNow() {
     var p = profNow(), a = adjNow();
     return [p.coreIrr, p.coreCoc, p.vaIrr, a.ltv, a.rate, a.hold, a.capOffice, a.capAdj].join('|');
@@ -1275,6 +1281,7 @@
       '</span></h2>' + tabs;
 
     if (isGD) {
+      if (gdAdvLine()) h += '<p class="kv-note gdgov-adv"><b>자문·진행</b> — ' + esc(gdAdvLine()) + '</p>';
       var nDev = 0; rows.forEach(function (x) { if (x.dev.ok) nDev++; });
       var totPy = 0, totHbu = 0, totOffice = 0, totCur = 0, prioN = 0, prioPy = 0, prioHbu = 0, prioCur = 0;
       rows.forEach(function (x) {
@@ -1379,18 +1386,21 @@
         OPEN = {}; OPEN[k] = true;
         var tab = (v[0] === 'gd') ? GD_TAB : GOV_TAB;
         if (exMod() && exMod().sector) { try { exMod().sector(tab); } catch (e1) { /* noop */ } }
-        PENDING_ALL = true;
+        /* 2026-12-25 — 물건 탭 하위 탭의 「역산 매각가 우선순위」 표에서 그 행을 펼쳐 보여 줍니다.
+           (예전에는 #/assets 전체 표로 보내 Project GD·종전부동산 분석이 사라졌습니다.) */
+        var target = (v[0] === 'gd') ? '#/assets/gn18' : '#/assets/gov';
+        var want = target.replace(/^#\/?/, '');
         var hh = (location.hash || '').replace(/^#\/?/, '').split('?')[0];
-        if (hh === 'assets' || hh === '') {
-          if (window.JKCM_APP_RERENDER) { PENDING_ALL = true; window.JKCM_APP_RERENDER(); }
+        if (hh === want) {
+          if (window.JKCM_APP_RERENDER) window.JKCM_APP_RERENDER();
           else rerenderBlock();
         } else {
-          location.hash = '#/assets';
+          location.hash = target;
         }
         setTimeout(function () {
           var el = document.querySelector('.gdgov-drow');
           if (el && el.scrollIntoView) { try { el.scrollIntoView({ block: 'center' }); } catch (e2) { /* noop */ } }
-        }, 120);
+        }, 180);
         return;
       }
       /* ✏️ 개발(신축·재건축) 가정 수정 펼치기/접기 */

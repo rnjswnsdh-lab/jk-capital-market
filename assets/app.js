@@ -1659,14 +1659,67 @@
       ['#/assets/gov', '종전부동산', GM.length]
     ]), curKey);
   }
+  /* Project GD 자문·진행 한 줄 — 내부(관리자·내부용)에서만 NAI Korea 이름을 보이고,
+     배포용(dist)·일반 모드·팀 열람에서는 이름과 '당사' 표현을 빼고 사실만 보입니다. */
+  function gdAdvCanName() { return isAdminMode() && asMode() !== 'dist'; }
+  function gdAdvText() {
+    var a = GNM.adv || {};
+    if (!a || (!a.name && !a.label && !a.status)) return '';
+    if (gdAdvCanName()) return (a.name ? '자문사 ' + a.name + ' · ' : '') + [a.label, a.status].filter(Boolean).join(' · ');
+    return [a.contract === 'signed' ? '자문 계약 완료' : '', a.status].filter(Boolean).join(' · ') || a.label || '';
+  }
+  window.JKCM_GD_ADV_TEXT = function () { return gdAdvText(); };
+
+  /* 물건 하위 탭 안에서 지도·목록 화면(gn18View / govView)을 다시 그릴 때도 탭 막과 분석 우선순위 링크를 유지합니다. */
+  function assetsSubDetailChrome(which) {
+    var isGD = which === 'gn18';
+    var bar = document.createElement('div');
+    bar.innerHTML = assetsSubTabBar(isGD ? 'Project GD' : '종전부동산');
+    var back = document.createElement('div');
+    back.className = 'lsttools gdgov-back';
+    back.innerHTML = '<a class="btn sm" href="#/assets/' + which + '">📈 역산 매각가 우선순위 보기</a>' +
+      '<span class="note">' + (isGD ? 'Project GD 18개 블록' : '종전부동산 276건') + ' 분석 우선순위 표로 돌아갑니다.</span>';
+    if (view.firstChild) {
+      view.insertBefore(back, view.firstChild);
+      view.insertBefore(bar.firstChild, back);
+    } else {
+      view.appendChild(bar.firstChild);
+      view.appendChild(back);
+    }
+  }
+  function assetsGdGovDetailRerender(which) {
+    var y = (typeof window.scrollY === 'number') ? window.scrollY : 0;
+    if (which === 'gn18') gn18View(); else govView();
+    view.className = 'wrap mapwide';
+    assetsSubDetailChrome(which);
+    window.scrollTo(0, y);
+  }
   function assetsSubView(which, arg) {
     ST.sec = which;
-    if (which === 'gn18') { document.title = 'Project GD · 물건 · JK 캐피탈마켓'; gn18View(arg ? decodeURIComponent(arg) : ''); }
-    else { document.title = '종전부동산 · 물건 · JK 캐피탈마켓'; govView(); }
+    var isGD = which === 'gn18';
+    var key = isGD ? 'Project GD' : '종전부동산';
+    var a = arg ? decodeURIComponent(arg) : '';
+    /* 물건 탭 하위 탭(Project GD · 종전부동산)의 기본 화면은 물건 탭과 같은 「역산 매각가 우선순위」 분석 표입니다.
+       지도·전체 목록은 각각 #/assets/gn18/map · #/assets/gov/list (옛 #/gn18 · #/gov 포함)에서 그대로 봅니다. */
+    var detail = isGD ? (a === 'map' || /^\d+$/.test(a)) : (a === 'list' || a === 'map');
+    document.title = key + ' · 물건 · JK 캐피탈마켓';
     view.className = 'wrap mapwide';
-    var tb = document.createElement('div');
-    tb.innerHTML = assetsSubTabBar(which === 'gn18' ? 'Project GD' : '종전부동산');
-    if (view.firstChild) view.insertBefore(tb.firstChild, view.firstChild); else view.appendChild(tb.firstChild);
+    if (detail) {
+      if (isGD) gn18View(a === 'map' ? '' : a); else govView();
+      assetsSubDetailChrome(which);
+    } else if (window.JKCM_GDGOV && window.JKCM_GDGOV.blockHTML) {
+      if (window.JKCM_EXIT && window.JKCM_EXIT.sector) { try { window.JKCM_EXIT.sector(key); } catch (e) { /* noop */ } }
+      var h = assetsSubTabBar(key) +
+        '<div class="lsttools gdgov-detail-link"><a class="btn sm" href="#/assets/' + which + (isGD ? '/map' : '/list') + '">' +
+        (isGD ? '🗺️ 지도·블록 목록 보기' : '📋 기관 목록·지도 보기') + '</a>' +
+        '<span class="note">' + (isGD ? '강남 18개 블록의 지도·필지 경계·블록 목록을 봅니다.' : '276개 기관·청사의 목록과 지도에서 보기를 봅니다.') + '</span></div>' +
+        window.JKCM_GDGOV.blockHTML(key);
+      view.innerHTML = h;
+    } else {
+      /* 분석 모듈을 불러오지 못하면 기존 지도·목록 화면으로 되돌립니다. */
+      if (isGD) gn18View(''); else govView();
+      assetsSubDetailChrome(which);
+    }
     window.scrollTo(0, 0);
     setTimeout(mountOpenAna, 30);
   }
@@ -6051,7 +6104,8 @@
 
     var h = '<div class="mapshell"><div class="phead"><div><h1>Project GD</h1>' +
       '<p class="lead">강남 대치동·삼성동 ' + GNB.length + '개 블록(' + nf.format(totalParcels) + '필지)의 위치와 필지 경계를 3D 지도에서 봅니다. 왼쪽 목록이나 필지·번호를 누르면 그 블록으로 이동합니다. 2D 지적도는 [2D] 버튼으로 볼 수 있습니다.</p></div>' +
-      '<span class="sp"></span><div class="asof">기준 ' + esc(GNM.asOf || META.asof || '-') + '<br>' + GNB.length + '블록 · ' + nf.format(totalParcels) + '필지 · 대지 ' + nf.format(totalPy) + '평</div></div>';
+      '<span class="sp"></span><div class="asof">기준 ' + esc(GNM.asOf || META.asof || '-') + '<br>' + GNB.length + '블록 · ' + nf.format(totalParcels) + '필지 · 대지 ' + nf.format(totalPy) + '평' +
+      (gdAdvText() ? '<br><b class="gdadv">' + esc(gdAdvText()) + '</b>' : '') + '</div></div>';
     h += '<div class="tools"><div class="chips">' +
       [{ v: 'ALL', label: '전체' }].concat(clusters.map(function (c) { return { v: c, label: c }; })).map(function (c) {
         var n = c.v === 'ALL' ? GNB.length : GNB.filter(function (b) { return b.cluster === c.v; }).length;
@@ -6076,7 +6130,8 @@
         ? '<p class="kv-note">3D 지도입니다. 선으로 그린 지적도 필지 경계(브이월드 연속지적도 강남구, 2026-11 기준)를 그대로 돌출했습니다. 돌출 높이는 용도지역 법정 상한 용적률 기준 개략 매스(용적률 ÷ 건폐율 × 층고 4.0m — 지구단위계획·일조권·사선제한·공개공지 완화 미반영)로, 실제 건물 높이나 확정 계획이 아닙니다. 배경은 OpenFreeMap 벡터 타일(딜브릿지 3D와 같은 구성)입니다. 드래그=이동, 오른쪽 드래그=회전·기울기, 휠=확대. 필지 또는 번호를 누르면 3D 지도 위에 요약 카드가 뜨고 오른쪽/아래 상세 패널이 열립니다.</p>'
         : '<p class="kv-note">마커는 통합 자산 DB에 등록된 블록 좌표이고, 선으로 그린 필지 경계는 브이월드 연속지적도(강남구, 2026-11 기준)입니다. 경계 또는 마커를 누르면 해당 블록이 선택됩니다.</p>') +
       '</div><div class="mapside" id="gnside"></div></div></div>';
-    h += '<div class="block"><h2>블록 목록</h2><p class="hint">' + GNB.length + '개 블록 · ' + nf.format(totalParcels) + '필지 · 대지 ' + nf.format(totalPy) + '평. 지번·면적·용도지역·현황은 블록별 정리자료 기준이며, 가격·소유자 정보는 싣지 않았습니다.</p>' +
+    h += '<div class="block"><h2>블록 목록</h2><p class="hint">' + GNB.length + '개 블록 · ' + nf.format(totalParcels) + '필지 · 대지 ' + nf.format(totalPy) + '평. 지번·면적·용도지역·현황은 블록별 정리자료 기준이며, 가격·소유자 정보는 싣지 않았습니다.' +
+      (gdAdvText() ? ' · ' + esc(gdAdvText()) : '') + '</p>' +
       '<div class="tablewrap"><table class="gn18"><thead><tr><th>No</th><th>블록</th><th>지번</th><th class="num">대지면적</th><th>용도지역</th><th>현황</th></tr></thead><tbody>' +
       GNB.map(function (b) {
         return '<tr class="row" data-gnrow="' + esc(b.no) + '"><td>' + esc(b.no) + '</td><td class="nm">' + esc(b.name) + '</td><td class="tx">' + esc(b.address) + '</td>' +
@@ -6114,7 +6169,7 @@
           /* 3D 엔진·WebGL 을 쓸 수 없으면 2D(카카오 지적도)로 내려서 다시 그립니다. */
           GNST.mode = '2d';
           try { localStorage.setItem('jkcm:gn18mode', '2d'); } catch (eM) { /* noop */ }
-          gn18View();
+          assetsGdGovDetailRerender('gn18');
         }
       });
     } else if (host && window.JKMap) {
@@ -6128,11 +6183,11 @@
         if (m === GNST.mode) return;
         GNST.mode = m;
         try { localStorage.setItem('jkcm:gn18mode', m); } catch (eM) { /* noop */ }
-        gn18View();
+        assetsGdGovDetailRerender('gn18');
       });
     });
     document.querySelectorAll('[data-gncluster]').forEach(function (b) {
-      b.addEventListener('click', function () { GNST.cluster = b.getAttribute('data-gncluster'); GNST.sel = ''; gn18View(); });
+      b.addEventListener('click', function () { GNST.cluster = b.getAttribute('data-gncluster'); GNST.sel = ''; assetsGdGovDetailRerender('gn18'); });
     });
     document.querySelectorAll('[data-gnsel]').forEach(function (b) {
       b.addEventListener('click', function () { gn18Select(b.getAttribute('data-gnsel')); });
@@ -6341,16 +6396,16 @@
     document.querySelectorAll('[data-gmf]').forEach(function (b) {
       b.addEventListener('click', function () {
         var v = String(b.getAttribute('data-gmf')).split('|');
-        f[v[0]] = v[1]; save(); govView();
+        f[v[0]] = v[1]; save(); assetsGdGovDetailRerender('gov');
       });
     });
     var q = $('#gmq');
-    if (q) q.addEventListener('keydown', function (e) { if (e.key === 'Enter') { f.q = q.value.trim(); save(); govView(); } });
+    if (q) q.addEventListener('keydown', function (e) { if (e.key === 'Enter') { f.q = q.value.trim(); save(); assetsGdGovDetailRerender('gov'); } });
     document.querySelectorAll('[data-gmopen]').forEach(function (b) {
       b.addEventListener('click', function (e) {
         e.stopPropagation();
         var id = b.getAttribute('data-gmopen');
-        ST.govOpen = (ST.govOpen === id) ? '' : id; save(); govView();
+        ST.govOpen = (ST.govOpen === id) ? '' : id; save(); assetsGdGovDetailRerender('gov');
       });
     });
     document.querySelectorAll('[data-grf]').forEach(function (b) {
@@ -6358,16 +6413,16 @@
         var v = String(b.getAttribute('data-grf')).split('|');
         if (v[0] === 'reset') { rf.badge = ''; rf.q = ''; }
         else { rf[v[0]] = v[1] || ''; }
-        ST.govROpen = ''; save(); govView();
+        ST.govROpen = ''; save(); assetsGdGovDetailRerender('gov');
       });
     });
     var rqEl = $('#grq');
-    if (rqEl) rqEl.addEventListener('keydown', function (e) { if (e.key === 'Enter') { rf.q = rqEl.value.trim(); ST.govROpen = ''; save(); govView(); } });
+    if (rqEl) rqEl.addEventListener('keydown', function (e) { if (e.key === 'Enter') { rf.q = rqEl.value.trim(); ST.govROpen = ''; save(); assetsGdGovDetailRerender('gov'); } });
     document.querySelectorAll('[data-gropen]').forEach(function (b) {
       b.addEventListener('click', function (e) {
         e.stopPropagation();
         var id = b.getAttribute('data-gropen');
-        ST.govROpen = (ST.govROpen === id) ? '' : id; save(); govView();
+        ST.govROpen = (ST.govROpen === id) ? '' : id; save(); assetsGdGovDetailRerender('gov');
         if (ST.govROpen) { var el = document.querySelector('[data-gr-id="' + id + '"]'); if (el && el.scrollIntoView) { try { el.scrollIntoView({ block: 'nearest' }); } catch (e2) { /* noop */ } } }
       });
     });
@@ -6477,8 +6532,8 @@
       if (parts[1] === 'own' && parts[2]) mapView('', decodeURIComponent(parts[2]));
       else mapView(parts[1]);
     }
-    else if (cur === 'gn18') { assetsSubView('gn18', parts[1] || ''); return; }   /* 옛 링크 호환 — 물건 탭 안 Project GD */
-    else if (cur === 'gov') { assetsSubView('gov', ''); return; }                   /* 옛 링크 호환 — 물건 탭 안 종전부동산 */
+    else if (cur === 'gn18') { assetsSubView('gn18', parts[1] || 'map'); return; }   /* 옛 링크 호환 — 물건 탭 안 Project GD 지도·목록 */
+    else if (cur === 'gov') { assetsSubView('gov', 'list'); return; }                  /* 옛 링크 호환 — 물건 탭 안 종전부동산 목록 */
     else if (cur === 'hotel') { document.title = '호텔 · JK 캐피탈마켓'; hotelView(); }
     else if (cur === 'market') { document.title = '시장분석 · JK 캐피탈마켓'; marketView(); }
     else if (cur === 'owners') { document.title = 'AMC·투자사 · JK 캐피탈마켓'; ownersView(); }
