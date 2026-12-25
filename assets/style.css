@@ -1567,3 +1567,11 @@ table.asdist tbody td::after{content:"NAI KOREA";position:absolute;left:50%;top:
   body.asdist-on .asd-dist-hd h3{font-size:17px}
   body.asdist-on .asd-brand{font-size:11px}
 }
+
+/* ── 2026-12-25 — 상태·실거래 칸 자문사·우협 대상자 줄 / 물류 입주업체 → SI 고객 링크 ── */
+.li .c-st .st-adv,.li .c-st .st-uyup{display:block;font-size:12px;color:var(--muted);margin-top:2px;line-height:1.35}
+.li .c-st .st-uyup{font-weight:700;color:var(--ink2)}
+.li .c-st .st-adv .k{font-size:11px;margin-right:4px}
+.nlic-link{color:#1f4e79;font-weight:700;text-decoration:none;border-bottom:1px dotted #9fb3c8}
+.nlic-link:hover{color:var(--accent);border-color:var(--accent)}
+.nlic-ct{display:inline-block;margin-left:4px;font-size:10.5px;font-weight:700;color:#245420;background:#e3efe0;border:1px solid #c3dcbc;border-radius:2px;padding:0 4px;vertical-align:1px;white-space:nowrap}

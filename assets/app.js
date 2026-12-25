@@ -1136,6 +1136,50 @@
     if (p.stage) return STAGE_LABEL[p.stage] || p.stage;
     return '';
   }
+  /* ── 2026-12-25 지시 — 자문사명 · 우협 대상자 표기 ─────────────────────────────
+     · 자문사 선정 물건(p.advs)은 「상태 · 실거래」 칸과 배포용 「진행 상황」에 자문사명을 함께 표시합니다.
+     · 우협 단계 물건은 우협 대상자명을 표시합니다 — 아래 map 은 각 물건의 prep·price·deal(예상매물대장)에
+       확인된 대상자만 옮긴 것입니다. 확인되지 않은 건은 넣지 않습니다(추측 없음).
+     · 배포용은 당사(nai·'당사') 표기를 빼고 타 자문사 실명만 표시합니다(2026-12-09 외부 NAI 제거 규칙). */
+  var UYUP_TARGET = {
+    'deal-abl': '코람코자산신탁',                            /* prep: 10/7 코람코자산신탁 우협(하드디파짓 조건) */
+    'deal-renesq': '한국토지신탁',                            /* prep: 11/24 한국토지신탁 우협 6,750억 */
+    'off-fnd-097': '이지스자산운용',                           /* prep: 10/29 이지스 우협 */
+    'off-rst-025': 'GRE자산운용(한화갤러리아·우미글로벌 컨소시엄)', /* prep: 10/27 GRE자산운용(한화갤러리아·우미글로벌 컨소) 우협 */
+    'deal-gwangmyeong-u': '베스타스자산운용',                    /* prep: 10/29 베스타스자산운용 우협 */
+    'off-woori-dt': '그래비티자산운용',                         /* prep: 7/3 그래비티자산운용 우협 */
+    'off-rst-041': '한화갤러리아·코람코자산신탁 컨소시엄',          /* prep: 10/29 한화갤러리아·코람코자산신탁 컨소시엄 우협(공시) */
+    'off-063': 'HDC자산운용',                               /* prep: 12/1~2 HDC자산운용 우협 선정 */
+    'log-093': '이지스자산운용',                              /* prep: 11/26 이지스자산운용 우협 */
+    'deal-mokdong-samsungfire': 'CBRE투자자문(하이컨시 컨소시엄)',   /* prep: 8/6 CBRE투자자문(하이컨시 컨소시엄) 우협 */
+    'dc-040': '캡스톤자산운용',                               /* prep: 캡스톤자산운용 우협(2026-11-30) */
+    'log-063': '이지스+베인',                                /* status: 이지스+베인 우협 선정, 클로징 진행 중 */
+    'exp-exp-22': '골드만삭스 주도 컨소시엄'                    /* deal-timewalk prep: 골드만삭스 주도 컨소시엄이 우협 */
+  };
+  /* 물건의 자문사 이름 목록 — advs 코드를 이름으로. off-063 은 advs 'etc' 이나 prep 에 자문사 실명(알스퀘어·에이커트리)이 확인됨. */
+  function advisorListOf(p) {
+    if (!p || !p.advs || !p.advs.length) return [];
+    if (p.id === 'off-063') return ['알스퀘어', '에이커트리'];
+    var out = [];
+    p.advs.forEach(function (a) { var nm = ADVMAP[a] || a; if (nm && out.indexOf(nm) < 0) out.push(nm); });
+    return out;
+  }
+  /* 배포용 자문사 이름 — 당사(nai·'당사')와 실명이 아닌 분류(기타 중개·증권)는 뺍니다. */
+  function distAdvisorListOf(p) {
+    return advisorListOf(p).filter(function (nm) { return !/NAI|당사/.test(nm) && !/^기타\s/.test(nm); });
+  }
+  function uyupTargetOf(p) { return (p && UYUP_TARGET[p.id]) ? UYUP_TARGET[p.id] : ''; }
+  /* 상태 문구에 대상자명이 이미 들어 있으면(예: '이지스+베인 우협 선정') 중복 표시하지 않습니다. */
+  function uyupExtraOf(p) {
+    var t = uyupTargetOf(p);
+    if (!t) return '';
+    var s = String(propStatusText(p) || '').replace(/\s+/g, '');
+    if (s.indexOf(t.replace(/\s+/g, '')) >= 0) return '';
+    return t;
+  }
+  window.JKCM_ADV_LIST = advisorListOf;
+  window.JKCM_UYUP_EXTRA = uyupExtraOf;
+  window.JKCM_UYUP_TARGET = uyupTargetOf;
   function propSortSel(st, redraw) {
     var opt = [['qi', '만기 분기'], ['value', '금액'], ['area', '면적'], ['name', '물건명'], ['owner', '운용사']];
     return '<select id="propSort">' + opt.map(function (o) {
@@ -1194,7 +1238,9 @@
           '<div class="c-st">' + judgeChips(p) + (c ? '<span class="badge ' + capClass(c.grade) + '">' + esc(capGrade(c.grade)) + '</span>' : '<span class="badge b-priv">자본구조 미확보</span>') +
             (c && (c.ltv || c.rate) ? '<span class="sub">' + (c.ltv ? 'LTV ' + esc(shortName(c.ltv, 12)) + ' ' : '') + (c.rate ? '금리 ' + esc(shortName(c.rate, 12)) : '') + '</span>' : '') +
             (exg && exg.tone ? '<span class="exbadge exb-' + exg.tone + '" title="' + esc(exg.note || exg.label) + '">' + esc(exg.label) + '</span>' : '') +
-            '<span class="sub">' + esc(propStatusText(p) || '-') + (propStatusText(p) !== String(p.status || '') ? ' <span class="badge b-hold">수정됨</span>' : '') + '</span></div>' +
+            '<span class="sub">' + esc(propStatusText(p) || '-') + (propStatusText(p) !== String(p.status || '') ? ' <span class="badge b-hold">수정됨</span>' : '') + '</span>' +
+            (advisorListOf(p).length ? '<span class="sub st-adv"><span class="k">자문사</span>' + esc(advisorListOf(p).join(' · ')) + '</span>' : '') +
+            (uyupExtraOf(p) ? '<span class="sub st-uyup">' + esc(uyupExtraOf(p)) + ' 우협</span>' : '') + '</div>' +
           '<div class="c-pin"><span class="chev">' + (open ? '닫기' : '상세') + '</span></div>' +
         '</div>' +
         (open ? '<div class="detail">' + assetDetailHTML(p) + '</div>' : '') +
@@ -1726,10 +1772,11 @@
 
   /* ── 물건 탭(2027년 만기·매각 예상 물건) 배포용 · 내부용 (2026-12-24 지시) ──────────────────────────
      · 대상은 '물건' 탭(#/assets, PROPS 166건)입니다 — '2027 수익·손익' 딜리스트(PL_DEALS)가 아닙니다. Project GD·종전부동산 하위 탭은 assetsSubView가 따로 그리므로 이 토글의 영향을 받지 않습니다.
-     · 배포용(asMode() === 'dist'): IRR·역산 매각가·탭핑·자문사 실명·내부 메모·자본구조를 싣지 않고
+     · 배포용(asMode() === 'dist'): IRR·역산 매각가·탭핑·내부 메모·자본구조를 싣지 않고
        구분(용도) · 물건명 · 권역/소재지 · 규모(면적) · 운용사/소유 · 만기(원문) · 금액(매입/거론가) · 진행 상황 · 배포용 비고 9열만 표시.
        진행 상황(2026-12-25 지시)은 p.status 를 배포용으로 정리한 짧은 배지(매각 완료·자문사 선정·우협 선정·매매계약·RFP·입찰·매각 추진·매각 철회·중단·리파이낸싱·만기 연장·보유)로만 적고,
-       자문사 실명·등급 표시((C))·구두 청취·확인 필요·철회설·'당사' 표기·내부 메모는 뺍니다(asDistStatus).
+       자문사는 타 자문사 실명만(당사·NAI 제외 — 2026-12-09 규칙), 우협 건은 우협 대상자명을 덧붙입니다.
+       등급 표시((C))·구두 청취·확인 필요·철회설·'당사' 표기·내부 메모는 뺍니다(asDistStatus · asDistStatHTML).
        NAI KOREA 워터마크(td::after 글자 — 배경 그래픽 설정과 무관하게 인쇄) + 「PDF로 저장」(A4 가로).
      · 내부용: 기존 물건 화면 전체 유지 + 물건마다 「자본구조」(prop:<id>:cap) · 「배포용 비고」(prop:<id>:pn) 제자리 편집(ST.eo 저장).
        내부용에서 적은 「배포용 비고」가 배포용 표의 비고 칸에 그대로 들어갑니다.
@@ -1767,7 +1814,7 @@
       '<button class="btn sm asd-mbtn' + (m === 'dist' ? ' on' : '') + '" type="button" data-asmode="dist" aria-pressed="' + (m === 'dist') + '">배포용</button>' +
       (m === 'dist' ? '<button class="btn sm asd-pdf" type="button" data-aspdf="1">PDF로 저장</button>' : '') +
       '<span class="cnt">' + (team ? '팀 열람 모드 — 배포용으로 표시됩니다' : (m === 'dist'
-        ? '배포용 — IRR·역산 매각가·수임 추진·자문사 실명·내부 자본구조를 숨기고 외부 공개 항목, 진행 상황 배지, 「배포용 비고」만 표시합니다'
+        ? '배포용 — IRR·역산 매각가·수임 추진·내부 자본구조를 숨기고 외부 공개 항목, 진행 상황 배지(타 자문사·우협 대상자 포함), 「배포용 비고」만 표시합니다'
         : '내부용 — 기존 물건 목록 전체와 물건별 「자본구조」·「배포용 비고」를 함께 편집합니다')) + '</span>' +
       '</div>';
   }
@@ -1811,7 +1858,8 @@
     return '<b>' + num(p.value) + '억</b>' + (b && b !== '미공개' ? '<span class="asd-b">' + esc(b) + '</span>' : '');
   }
   /* 배포용 「진행 상황」 — p.status 원문을 배포용으로 정리한 짧은 배지 + 덧말로 바꿉니다(2026-12-25 지시).
-     싣지 않는 것: 자문사 실명, 등급 표시((C)), 구두 청취, 확인 필요, 철회설, 클로징 가능성, '당사' 표기, 내부 메모.
+     싣지 않는 것: 당사 자문 표기(nai·'당사'), 등급 표시((C)), 구두 청취, 확인 필요, 철회설, 클로징 가능성, 내부 메모.
+     타 자문사 실명과 우협 대상자명은 확인된 것만 표시합니다(2026-12-25 지시 — asDistStatHTML).
      매각 완료는 날짜·금액만 남기고(매수자 이름은 뺌) status 가 비면 stage 로만 짧게 채웁니다. */
   function asDistStatus(p) {
     var s = String(p.status || '').trim();
@@ -1827,9 +1875,12 @@
     }
     /* 매매계약 */
     if (/^매매계약/.test(s) || stg === 'spa') return { cat: 'deal', label: '매매계약', detail: /진행\s*중/.test(s) ? '진행 중' : '' };
-    /* 우협 — '우협 선정 예정'은 입찰 단계로 보냅니다 */
+    /* 우협 — '우협 선정 예정'은 입찰 단계로 보냅니다. 우협 대상자명은 확인된 것만 표시합니다(2026-12-25 지시) */
     if (/우협\s*선정\s*예정/.test(s)) return { cat: 'bid', label: 'RFP·입찰', detail: '우협 선정 예정' };
-    if (s.indexOf('우협') >= 0 && !/무산|철회/.test(s)) return { cat: 'deal', label: '우협 선정', detail: /클로징\s*진행/.test(s) ? '클로징 진행 중' : '' };
+    if (s.indexOf('우협') >= 0 && !/무산|철회/.test(s)) {
+      var ut0 = uyupTargetOf(p);
+      return { cat: 'deal', label: '우협 선정', detail: [ut0 ? (ut0 + ' 우협') : '', /클로징\s*진행/.test(s) ? '클로징 진행 중' : ''].filter(Boolean).join(' · ') };
+    }
     /* 리파이낸싱·만기 연장 */
     if (/만기\s*연장\s*가능성|연장\s*가능성/.test(s)) return { cat: 'refi', label: '만기 연장 가능성', detail: s.indexOf('리파이낸싱') >= 0 ? '리파이낸싱' : '' };
     if (/만기\s*연장\s*예상|만기연장\s*예상/.test(s)) return { cat: 'refi', label: '만기 연장 예상', detail: '' };
@@ -1897,14 +1948,20 @@
     /* 원문에 없는 새 문구는 만들지 않습니다 — stage 로만 짧게, 그것도 없으면 첫 절만 */
     if (stg === 'tf') return hasAdv ? { cat: 'adv', label: '자문사 선정', detail: '티저·마케팅' } : { cat: 'adv', label: '티저·마케팅', detail: '' };
     if (stg === 'rfp') return { cat: 'bid', label: 'RFP·입찰', detail: '' };
-    if (stg === 'ex') return { cat: 'deal', label: '우협 선정', detail: '' };
+    if (stg === 'ex') { var ut1 = uyupTargetOf(p); return { cat: 'deal', label: '우협 선정', detail: ut1 ? (ut1 + ' 우협') : '' }; }
     var head = s.split(/[—(]/)[0].trim().slice(0, 16);
     return { cat: 'etc', label: head || '—', detail: '' };
   }
   function asDistStatHTML(p) {
     var x = asDistStatus(p);
+    var ut = uyupTargetOf(p);
+    var det = x.detail || '';
+    /* 우협 대상자명은 확인된 것만 명확히 — 아직 detail 에 없으면 덧붙입니다(2026-12-25 지시). */
+    if (ut && det.indexOf(ut) < 0) det = det ? (ut + ' 우협 · ' + det) : (ut + ' 우협');
+    var advs = distAdvisorListOf(p);
     return '<span class="asds asds-' + x.cat + '">' + esc(x.label) + '</span>' +
-      (x.detail ? '<span class="asds-d">' + esc(x.detail) + '</span>' : '');
+      (det ? '<span class="asds-d">' + esc(det) + '</span>' : '') +
+      (advs.length ? '<span class="asds-d asds-advline">자문 ' + esc(advs.join(' · ')) + '</span>' : '');
   }
   function asDistRowHTML(p) {
     var pn = eoGet('prop:' + p.id + ':pn', '');
@@ -1938,7 +1995,7 @@
         list.map(asDistRowHTML).join('') +
         (list.length ? '' : '<tr><td colspan="9" class="empty">조건에 맞는 물건이 없습니다.</td></tr>') +
       '</tbody></table></div>' +
-      '<p class="kv-note asd-dist-foot no-print">배포용 — IRR·역산 매각가·수임 추진·자문사 실명, 자본구조(에쿼티·대출·LTV·금리)와 내부 메모는 싣지 않습니다. 진행 상황은 공개된 매각·자문·리파이낸싱 단계만 요약한 배지입니다. 금액은 매입가·거론가·보도 금액이며 현재 가치가 아닙니다. 문서 전체에 NAI KOREA 워터마크가 표시됩니다.</p>' +
+      '<p class="kv-note asd-dist-foot no-print">배포용 — IRR·역산 매각가·수임 추진, 자본구조(에쿼티·대출·LTV·금리)와 내부 메모는 싣지 않습니다. 진행 상황은 공개된 매각·자문·리파이낸싱 단계와 타 자문사·우협 대상자만 요약한 배지입니다(당사 자문 표기는 제외). 금액은 매입가·거론가·보도 금액이며 현재 가치가 아닙니다. 문서 전체에 NAI KOREA 워터마크가 표시됩니다.</p>' +
       '</div>';
   }
   /* 배포용 화면 — 내부 항목을 싣지 않은 표만. 필터·정렬은 내부용과 같은 ST.f.props 를 씁니다. */
@@ -5272,6 +5329,60 @@
       '<div class="droom-body" id="droombody-' + esc(p.id) + '">' + drTabHTML(mod, cur) + '</div></div>';
   }
 
+  /* ── 2026-12-25 지시 — 물류 입주업체(등록 창고업체) 이름 → SI 고객 상세 연결 ──────────────
+     · 법인격 표기((주)·㈜·주식회사·유한회사·(유))·공백·기호를 뺀 이름이 SI 고객 이름과 같으면 연결합니다.
+     · 같은 법인의 지점·센터·보세창고 이름은 아래 SI_TENANT_ALIAS 로만 연결합니다(추정 매칭 없음).
+     · 다른 계열사 오매칭 금지 — 예: 비지에프로지스는 BGF리테일(si123)과 다른 법인이므로 연결하지 않습니다. */
+  function siNameKey(s) {
+    return String(s || '').replace(/\s+/g, '').replace(/\(주\)|\(유\)|㈜|주식회사|유한회사/g, '').replace(/[·ㆍ,\-]/g, '').toLowerCase();
+  }
+  var SI_BY_KEY = (function () {
+    var m = {}, cnt = {};
+    SI.forEach(function (x) {
+      var k = siNameKey(x.name);
+      if (!k) return;
+      cnt[k] = (cnt[k] || 0) + 1;
+      if (!m[k]) m[k] = x.id;
+    });
+    /* 같은 키가 2건 이상이면(예: 'CJ 대한통운'·'CJ대한통운') 임의 선택을 피하고 비웁니다 — 아래 alias 로만 연결 */
+    Object.keys(cnt).forEach(function (k) { if (cnt[k] > 1) m[k] = ''; });
+    return m;
+  })();
+  var SI_TENANT_ALIAS = [
+    [/^쿠팡/, 'si121'],                                      /* 쿠팡(주) — 쿠팡로지스틱스서비스·쿠팡풀필먼트서비스 포함 */
+    [/^씨제이대한통운|^cj대한통운/, 'si57'],                    /* CJ대한통운 */
+    [/^씨제이프레시웨이|^cj프레시웨이/, 'si124'],                 /* CJ 프레시웨이 */
+    [/^용마로지스/, 'si60'],
+    [/^우아한청년들/, 'si189'],
+    [/^동원로엑스/, 'si44'],
+    [/^지에스네트웍스|^gs네트웍스/, 'si1822'],                    /* ㈜지에스네트웍스 */
+    [/^에이치엘홀딩스|^hl홀딩스/, 'si38'],                        /* HL홀딩스 */
+    [/^한익스프레스풀필먼트솔루션/, 'si2533'],                    /* 한익스프레스 풀필먼트솔루션 */
+    [/^한익스프레스/, 'si65'],                                /* 한익스프레스 */
+    [/^롯데글로벌로지스/, 'si92'],
+    [/^삼성전자로지텍/, 'si74'],
+    [/^케이씨티시/, 'si61'],
+    [/^지마켓/, 'si1991'],                                    /* (주)지마켓 */
+    [/^엘엑스판토스|^lx판토스/, 'si71'],                         /* LX판토스 */
+    [/^평택컬리|^컬리/, 'si122'],                              /* (주)컬리 */
+    [/^농협물류/, 'si84'],
+    [/^로젠/, 'si91'],
+    [/^한솔로지스유/, 'si104'],
+    [/^현대그린푸드/, 'si139'],
+    [/^케이엠티씨로지스틱스/, 'si1758'],                           /* 기케이엠티씨로지스틱스(구 고려해운항공) */
+    [/^태은물류/, 'si70'],
+    [/^비투엘물류/, 'si176']
+  ];
+  var SI_IDX = {};
+  SI.forEach(function (x) { SI_IDX[x.id] = x; });
+  function siIdForTenant(name) {
+    var k = siNameKey(name);
+    if (!k) return '';
+    for (var i = 0; i < SI_TENANT_ALIAS.length; i++) {
+      if (SI_TENANT_ALIAS[i][0].test(k)) return SI_TENANT_ALIAS[i][1];
+    }
+    return SI_BY_KEY[k] || '';
+  }
   /* 🏭 입주업체 현황 — 물류창고 등록현황 주소 매칭 (2026-12-25, 출처 표기 제거·사용면적 비중 추가) */
   function nlicTenantsHTML(p) {
     var T = window.JKCM_NLIC || {};
@@ -5325,7 +5436,7 @@
     }
 
     h += '<p class="kv-note">주소 ' + esc(rec.basis) + ' · 등록 ' + rec.t.length + '건 · ' +
-      (self ? '소유·자가운영 / ' : '') + '입주·임차(등록 기준, 실제 계약과 차이 가능)</p>';
+      (self ? '소유·자가운영 / ' : '') + '입주·임차(등록 기준, 실제 계약과 차이 가능) — 업체명을 누르면 SI 고객 상세(기업 정보·재무·컨택 포인트)로 연결됩니다.</p>';
     h += '<ul style="list-style:none;margin:0;padding:0">';
     rec.t.forEach(function (t) {
       var area = [];
@@ -5333,8 +5444,18 @@
       if (+t.cold > 0) area.push('저온 ' + mf(t.cold) + '㎡');
       if (+t.other > 0) area.push((/관세/.test(t.law) ? '보세 ' : '타법률 ') + mf(t.other) + '㎡');
       if (+t.store > 0) area.push('보관장소 ' + mf(t.store) + '㎡');
+      /* 2026-12-25 지시 — 매칭되는 SI 고객이 있으면 회사명을 클릭 링크로, 컨택이 있으면 옆에 배지로 */
+      var sid = siIdForTenant(t.name), srec = sid ? SI_IDX[sid] : null;
+      var nameH;
+      if (srec) {
+        var ctn = (srec.ct && srec.ct.n) ? String(srec.ct.n).split(',')[0].trim() : '';
+        nameH = '<a class="nlic-link" href="#/co/' + encodeURIComponent(srec.id) + '" title="' + esc(srec.name + ' — 기업 정보·컨택 포인트 보기') + '">' + esc(t.name) + '</a>' +
+          (srec.ct ? ' <span class="nlic-ct" title="' + esc('컨택 ' + (srec.ct.n || '') + (srec.ct.t ? ' · ' + srec.ct.t : '')) + '">컨택 ' + esc(ctn || '있음') + '</span>' : '');
+      } else {
+        nameH = '<b>' + esc(t.name) + '</b>';
+      }
       h += '<li style="padding:5px 0;border-bottom:1px dashed #e2e8f0;font-size:12.5px;line-height:1.45">' +
-        '<b>' + esc(t.name) + '</b>' + (t.rel === '소유·자가운영' ? ' <em style="font-style:normal;font-size:10.5px;color:#0b7a50;border:1px solid #a7d7c5;border-radius:3px;padding:0 3px">소유·자가운영</em>' : '') +
+        nameH + (t.rel === '소유·자가운영' ? ' <em style="font-style:normal;font-size:10.5px;color:#0b7a50;border:1px solid #a7d7c5;border-radius:3px;padding:0 3px">소유·자가운영</em>' : '') +
         '<div style="color:#475569;font-size:11.5px">' + esc((area.join(' · ') || '면적 미기재') + (t.law ? ' · ' + t.law : '') + (t.reg ? ' · 등록 ' + t.reg : '')) + '</div></li>';
     });
     h += '</ul></div>';
@@ -5399,6 +5520,7 @@
           (p.buyConf ? ' <span class="sub2">' + esc(p.buyConf) + '</span>' : '') + '</dd>';
       })() : '') +
       '<dt>자문사</dt><dd>' + ((p.advs && p.advs.length) ? esc(advNames(p)) + (p.advUnconfirmed ? ' <span class="badge b-hold">확인 중</span>' : '') + (p.stage ? ' <span class="badge b-hold">' + esc(STAGE_LABEL[p.stage] || p.stage) + '</span>' : '') : (p.advNote ? '<span class="mut">자문사 미확인</span>' : '<span class="mut">자문사 미선정</span>') + (p.stage ? ' <span class="badge b-hold">' + esc(STAGE_LABEL[p.stage] || p.stage) + '</span>' : '')) + (p.advNote ? ' <span class="sub2">' + esc(p.advNote) + '</span>' : '') + '</dd>' +
+      (uyupExtraOf(p) ? '<dt>우협 대상</dt><dd><b>' + esc(uyupExtraOf(p)) + '</b> 우협</dd>' : '') +
       '<dt>출처</dt><dd class="srcq">' + (Array.isArray(p.src)
         ? p.src.map(function (s) { return s.url ? '<a class="lnk" href="' + esc(s.url) + '" target="_blank" rel="noopener">' + esc(s.label || s.url) + '</a>' : esc(s.label || s); }).join(' · ')
         : esc(p.src || '-')) + '</dd>' +

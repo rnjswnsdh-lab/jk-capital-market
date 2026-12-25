@@ -2564,6 +2564,9 @@
     if (!st) st = ast || '미기재';
     if (ovs) st = ovs;
     var so = saleOfEff(p, r.gray.tone);
+    /* 2026-12-25 지시 — 「상태 · 실거래」 칸에 자문사명 · 우협 대상자명 표시(app.js 의 advs·우협 map 재사용). */
+    var advs = (window.JKCM_ADV_LIST ? window.JKCM_ADV_LIST(p) : []);
+    var uy = (window.JKCM_UYUP_EXTRA ? window.JKCM_UYUP_EXTRA(p) : '');
     var saleH = '';
     if (so) {
       saleH = '<span class="exsale"><b>' + comma(so.amount) + '억</b>' + (so.perPy ? ' · 평당 ' + comma(so.perPy) + '만원' : ' · 평당 미확인(면적 미기재)') + (so.date ? ' · ' + esc(so.date) : '') + (so.buyer ? ' · ' + esc(so.buyer) : '') + '</span>';
@@ -2574,6 +2577,8 @@
       '<button type="button" class="exstbtn" data-pst-edit="' + esc(p.id) + '" title="눌러서 상태 문구·실거래(금액·시점·매수자)를 고칩니다">' +
         '<span class="scoremut exsttxt">' + esc(st) + '</span>' + (edited ? ' <span class="exstmod">수정됨</span>' : '') + ' <span class="exstpen">✎</span></button>' +
       (edited ? '<button type="button" class="exstreset" data-pst-reset="' + esc(p.id) + '" title="이 물건의 수정을 지우고 원래 값으로">↺ 원래 값으로</button>' : '') +
+      (uy ? '<span class="exuyup">' + esc(uy) + ' 우협</span>' : '') +
+      (advs.length ? '<span class="exadvs"><span class="k">자문사</span> ' + esc(advs.join(' · ')) + '</span>' : '') +
       saleH + '</td>';
   }
   function pstEditRowHTML(r) {
@@ -3069,7 +3074,14 @@
       '<div><span>적용 전략 · 매각가</span><b>' + (r.appLabel ? esc(r.appLabel) + ' ' + comma(r.appPrice) + '억' : '—') + '</b><i>산출 가능한 전략 중 최고(조건부·참고 제외)</i></div>' +
       '<div><span>매도인 에쿼티 IRR (가격 차익 · 레버드)</span><b class="' + (r.seller && r.seller.eqIrr >= 10 ? 'scoregood' : (r.seller && r.seller.eqIrr < 0 ? 'scorebad' : '')) + '">' + (r.seller ? sgn(r.seller.eqIrr, 1) : '—') + '</b><i>' + (r.seller ? esc(sellerKpiSub(r.seller)) : (r.buy && !r.buy.when ? '매입시점 미확인' : (r.buy ? '매각가 미산출' : '매입원본 미확인'))) + '</i></div>' +
       (r.gray.tone === 'done' ? (function () { var so0 = saleOfEff(p, 'done'); return '<div class="exsales"><span>실제 거래가 (매각 완료)</span><b>' + (so0 ? comma(so0.amount) + '억' : '미확인') + '</b><i>' + esc(so0 ? ((so0.perPy ? '평당 ' + comma(so0.perPy) + '만원' : '평당 미확인(면적 미기재)') + (so0.date ? ' · 종결 ' + so0.date : '') + (so0.buyer ? ' · 매수자 ' + so0.buyer : '') + (so0.basis ? ' · ' + so0.basis : '')) : '실제 거래가 미확인') + '</i></div>'; })() : '') +
-      '<div><span>상태 (회색톤)</span><b>' + (r.gray.tone ? esc(r.gray.label) : '우선 검토 대상') + '</b><i>' + esc(r.gray.tone ? (r.gray.note || '') : '자문사 선정 전 · 진행 전') + '</i></div>' +
+      '<div><span>상태 (회색톤)</span><b>' + (r.gray.tone ? esc(r.gray.label) : '우선 검토 대상') + '</b><i>' + esc((function () {
+        var z = r.gray.tone ? (r.gray.note || '') : '자문사 선정 전 · 진행 전';
+        var uy0 = (window.JKCM_UYUP_EXTRA ? window.JKCM_UYUP_EXTRA(p) : '');
+        var ad0 = (window.JKCM_ADV_LIST ? window.JKCM_ADV_LIST(p) : []);
+        if (uy0) z = z ? (z + ' · ' + uy0 + ' 우협') : (uy0 + ' 우협');
+        if (ad0.length) z = z ? (z + ' · 자문사 ' + ad0.join(' · ')) : ('자문사 ' + ad0.join(' · '));
+        return z;
+      })()) + '</i></div>' +
       '</div>';
   }
   function assetCardHTML(p) {
