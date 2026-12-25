@@ -234,9 +234,32 @@
       if (el.tagName === 'LABEL') { var inp = el.querySelector('input'); if (inp) inp.checked = on; }
     }
   }
+  /* 2026-12-25 지시 — '수임 추진'(go)과 '탭핑 지정'(ST.pin['asset:<id>'])은 같은 상태입니다.
+     판단(ST.judge)을 바꾸는 이 한 곳에서 상단 「수임 추진 물건」 목록(=탭핑 기록 ST.pin)·활동 기록을 함께 맞춥니다.
+     · 수임 추진으로 바꾸면 탭핑 지정: ST.pin['asset:<id>'] = { at } (지정 시각) · 기록 「수임 추진 — 회의 안건으로 올림」
+     · 보류·미정으로 바꾸면 탭핑 해제: ST.pin 기록을 지우고 · 기록 「수임 추진 해제 — 재개」 */
+  function setJudge(id, v) {
+    var to = judgeNorm(v), prev = judgeNorm((ST.judge || {})[id]);
+    ST.judge = ST.judge || {}; ST.judge[id] = to;
+    ST.pin = ST.pin || {};
+    var pk = 'asset:' + id;
+    if (to === 'go') {
+      if (!ST.pin[pk]) ST.pin[pk] = { at: nowStr() };
+      if (prev !== 'go') tapAct(id, '수임 추진 — 회의 안건으로 올림');
+    } else if (prev === 'go') {
+      delete ST.pin[pk];
+      tapAct(id, '수임 추진 해제 — 재개');
+    }
+    save();
+  }
+  function tapAct(id, note) {
+    var arr = readAct('asset', id);
+    arr.push({ d: todayStr(), type: '수임 추진', who: '', note: note, next: '', nd: '', at: nowStr() });
+    writeAct('asset', id, arr);
+  }
   window.JKCM_JUDGE = {
     get: function (id) { return judgeNorm((ST.judge || {})[id]); },
-    set: function (id, v) { ST.judge = ST.judge || {}; ST.judge[id] = judgeNorm(v); save(); syncJudge(id); }
+    set: function (id, v) { setJudge(id, v); syncJudge(id); }
   };
   /* ── 물건 상태·실거래 오버라이드 (2026-12-24 지시) ─────────────────────────
      물건 목록·역산 매각가 표의 「상태 · 실거래」 칸에서 고친 값을 이 브라우저에만 저장합니다.
@@ -343,7 +366,16 @@
   function emailGate() { var g = gateState(); return !!(g && g.who && String(g.who) !== 'code' && String(g.who).indexOf('@') > 0); }
   function memLoginPending() { return emailGate() && !sessGet(); }
   function statusOf(kind, id, dflt) { return ST.st[kind + ':' + id] || dflt || '진행중'; }
-  function pinned(kind, id) { return ST.pin[kind + ':' + id]; }
+  /* 2026-12-25 지시 — 물건의 '탭핑 지정'은 판단 '수임 추진'(ST.judge[id]==='go') 하나로 정합니다.
+     두 상태가 따로 놀지 않게, 읽는 쪽(pinned)은 판단만 보고 ST.pin['asset:<id>']은 지정 시각(at)만 보관합니다. */
+  function pinned(kind, id) {
+    if (kind === 'asset') {
+      if (judgeNorm((ST.judge || {})[id]) !== 'go') return undefined;
+      var o = (ST.pin || {})['asset:' + id];
+      return { at: (o && o.at) || '' };
+    }
+    return ST.pin[kind + ':' + id];
+  }
   function nowStr() { return kstNow(); }
   /* 옛 기록(한 줄 메모)을 날짜 기록으로 옮깁니다 — 지우지 않고 그대로 살립니다. */
   (function migrateLogs() {
@@ -368,6 +400,33 @@
     }
     ST.pjMig1 = 1;
     try { localStorage.setItem(SKEY, JSON.stringify(ST)); } catch (e) {}
+  })();
+  /* 2026-12-25 지시 — 수임 추진 = 탭핑 지정 일원화에 맞춘 옛 상태 정리(여러 번 돌아도 결과가 같습니다).
+     · 옛 '탭핑 지정'만 있고 판단이 없으면 → 판단 '수임 추진'(go)
+     · 판단이 '수임 추진'인데 탭핑 기록이 없으면 → ST.pin['asset:<id>'] = { at } (상단 목록에 오릅니다)
+     · 옛 활동 기록의 '탭핑' 라벨 → '수임 추진' */
+  (function unifyPinJudge() {
+    ST.judge = ST.judge || {}; ST.pin = ST.pin || {};
+    var changed = false;
+    Object.keys(ST.pin).forEach(function (k) {
+      if (k.indexOf('asset:') !== 0) return;
+      var id = k.slice(6);
+      if (judgeNorm(ST.judge[id]) !== 'go') { ST.judge[id] = 'go'; changed = true; }
+    });
+    Object.keys(ST.judge).forEach(function (id) {
+      if (judgeNorm(ST.judge[id]) === 'go' && !ST.pin['asset:' + id]) {
+        ST.pin['asset:' + id] = { at: nowStr() };
+        changed = true;
+      }
+    });
+    Object.keys(ST.act || {}).forEach(function (k) {
+      (ST.act[k] || []).forEach(function (r) {
+        if (!r) return;
+        if (r.type === '탭핑') { r.type = '수임 추진'; changed = true; }
+        if (typeof r.note === 'string' && /^탭핑\s/.test(r.note)) { r.note = r.note.replace(/^탭핑/, '수임 추진'); changed = true; }
+      });
+    });
+    if (changed) save();
   })();
 
   /* ── 표기 규칙 ── */
@@ -989,11 +1048,11 @@
   }
   function tapBarHTML(pop, st) {
     var n = pop.filter(function (p) { return pinned('asset', p.id); }).length;
-    return '<div class="frow"><span class="fl">탭핑</span><div class="chips">' +
+    return '<div class="frow"><span class="fl">수임 추진</span><div class="chips">' +
       '<button type="button" class="chip' + (st.tap === 'ALL' ? ' on' : '') + '" data-tap="ALL">전체 <b>' + nf.format(pop.length) + '</b></button>' +
-      '<button type="button" class="chip' + (st.tap === 'normal' ? ' on' : '') + '" data-tap="normal">정상 진행 <b>' + nf.format(pop.length - n) + '</b></button>' +
-      '<button type="button" class="chip' + (st.tap === 'pin' ? ' on' : '') + '" data-tap="pin">탭핑 보류 <b>' + nf.format(n) + '</b></button>' +
-      '</div></div><p class="hint" style="margin:-2px 0 8px">탭핑하면 그 물건이 <b>회의 안건</b>으로 넘어갑니다. 지정한 날짜가 물건 기록에 남고, 회의 탭에서 논의·다음 액션을 날짜별로 쌓습니다. 다시 누르면 해제됩니다.</p>';
+      '<button type="button" class="chip' + (st.tap === 'normal' ? ' on' : '') + '" data-tap="normal">수임 추진 외 <b>' + nf.format(pop.length - n) + '</b></button>' +
+      '<button type="button" class="chip' + (st.tap === 'pin' ? ' on' : '') + '" data-tap="pin">수임 추진 <b>' + nf.format(n) + '</b></button>' +
+      '</div></div><p class="hint" style="margin:-2px 0 8px"><b>수임 추진</b>을 누르면 그 물건이 <b>회의 안건</b>으로 넘어가고 위 「수임 추진 물건」 목록에 바로 올라옵니다. 지정한 날짜가 물건 기록에 남고, 회의 탭에서 논의·다음 액션을 날짜별로 쌓습니다. 다시 누르면 해제됩니다.</p>';
   }
   function yearBarHTML(pop, st) {
     var ys = pipelineYears(), cnt = {};
@@ -1065,7 +1124,7 @@
   /* ── 물건 행 ── */
   function pinBtn(id, extra) {
     var on = !!pinned('asset', id);
-    return '<button type="button" class="pinbtn' + (on ? ' on' : '') + '" data-pin="' + esc(id) + '">' + (on ? '탭핑 해제' : '탭핑 지정') + '</button>';
+    return '<button type="button" class="pinbtn' + (on ? ' on' : '') + '" data-pin="' + esc(id) + '">' + (on ? '수임 추진 해제' : '수임 추진') + '</button>';
   }
   /* 물건 행에서 바로 지도로 — 좌표가 있는 건만 */
   function mapBtn(p) {
@@ -1136,7 +1195,7 @@
             (c && (c.ltv || c.rate) ? '<span class="sub">' + (c.ltv ? 'LTV ' + esc(shortName(c.ltv, 12)) + ' ' : '') + (c.rate ? '금리 ' + esc(shortName(c.rate, 12)) : '') + '</span>' : '') +
             (exg && exg.tone ? '<span class="exbadge exb-' + exg.tone + '" title="' + esc(exg.note || exg.label) + '">' + esc(exg.label) + '</span>' : '') +
             '<span class="sub">' + esc(propStatusText(p) || '-') + (propStatusText(p) !== String(p.status || '') ? ' <span class="badge b-hold">수정됨</span>' : '') + '</span></div>' +
-          '<div class="c-pin">' + pinBtn(p.id) + '<span class="chev">' + (open ? '닫기' : '상세') + '</span></div>' +
+          '<div class="c-pin"><span class="chev">' + (open ? '닫기' : '상세') + '</span></div>' +
         '</div>' +
         (open ? '<div class="detail">' + assetDetailHTML(p) + '</div>' : '') +
       '</div>';
@@ -1152,11 +1211,11 @@
         ' ' + pinBtn(p.id) + ' ' + mapBtn(p) + '</div></div>';
     }).join('');
   }
-  var PROPS_HEAD = ['용도', '물건', '위치', '운용사', '만기', '면적(평)', '금액(억)', '상태', '탭핑', '지도'];
+  var PROPS_HEAD = ['용도', '물건', '위치', '운용사', '만기', '면적(평)', '금액(억)', '상태', '수임 추진', '지도'];
   var PROPS_KEY = ['sec', 'name', 'where', 'owner', 'qi', 'area', 'value', 'status', '', ''];
   function propsHead(st) {
     return PROPS_HEAD.map(function (l, i) {
-      if (i === 8) return '<th class="pin">탭핑</th>';
+      if (i === 8) return '<th class="pin">수임 추진</th>';
       if (i === 9) return '<th class="map">지도</th>';
       return th(PROPS_KEY[i], l, (i === 5 || i === 6) ? 'num' : '', st);
     }).join('');
@@ -1164,11 +1223,11 @@
 
   function pinBoxHTML(list, title) {
     if (!list.length) {
-      return '<div class="pinbox"><h2>' + esc(title || '우선 탭핑 대상') + ' 0건</h2>' +
-        '<p class="hint">아직 없습니다. 목록에서 <b>탭핑 지정</b>을 누르면 그 물건이 회의 안건으로 올라오고, 여기와 회의 탭에 함께 붙습니다.</p></div>';
+      return '<div class="pinbox"><h2>' + esc(title || '수임 추진 물건') + ' 0건</h2>' +
+        '<p class="hint">아직 없습니다. 목록에서 <b>수임 추진</b>을 누르면 그 물건이 회의 안건으로 올라오고, 여기와 회의 탭에 함께 붙습니다.</p></div>';
     }
-    return '<div class="pinbox"><h2>' + esc(title || '우선 탭핑 대상') + ' ' + nf.format(list.length) + '건</h2>' +
-      '<p class="hint">탭핑한 물건은 <b>회의 안건</b>입니다. 여기서 물건을 누르면 상세가 펼쳐지고, 운용사를 누르면 그 운용사 카드가 열립니다. 회의에서 정한 논의·다음 액션은 물건 기록에 날짜로 쌓입니다.</p><div class="pinlist">' +
+    return '<div class="pinbox"><h2>' + esc(title || '수임 추진 물건') + ' ' + nf.format(list.length) + '건</h2>' +
+      '<p class="hint">수임 추진한 물건은 <b>회의 안건</b>입니다. 여기서 물건을 누르면 상세가 펼쳐지고, 운용사를 누르면 그 운용사 카드가 열립니다. 회의에서 정한 논의·다음 액션은 물건 기록에 날짜로 쌓입니다. 「수임 추진 해제」를 누르면 판단도 미정으로 돌아갑니다.</p><div class="pinlist">' +
       list.map(function (p) {
         var open = isOpen('asset', p.id), nx = nearestNext('asset', p.id);
         return '<div class="liwrap' + (open ? ' open' : '') + '" id="w-pin-' + esc(p.id) + '">' +
@@ -1655,7 +1714,7 @@
       '<button class="btn sm asd-mbtn' + (m === 'dist' ? ' on' : '') + '" type="button" data-asmode="dist" aria-pressed="' + (m === 'dist') + '">배포용</button>' +
       (m === 'dist' ? '<button class="btn sm asd-pdf" type="button" data-aspdf="1">PDF로 저장</button>' : '') +
       '<span class="cnt">' + (team ? '팀 열람 모드 — 배포용으로 표시됩니다' : (m === 'dist'
-        ? '배포용 — IRR·역산 매각가·탭핑·자문사 실명·내부 자본구조를 숨기고 외부 공개 항목, 진행 상황 배지, 「배포용 비고」만 표시합니다'
+        ? '배포용 — IRR·역산 매각가·수임 추진·자문사 실명·내부 자본구조를 숨기고 외부 공개 항목, 진행 상황 배지, 「배포용 비고」만 표시합니다'
         : '내부용 — 기존 물건 목록 전체와 물건별 「자본구조」·「배포용 비고」를 함께 편집합니다')) + '</span>' +
       '</div>';
   }
@@ -1826,7 +1885,7 @@
         list.map(asDistRowHTML).join('') +
         (list.length ? '' : '<tr><td colspan="9" class="empty">조건에 맞는 물건이 없습니다.</td></tr>') +
       '</tbody></table></div>' +
-      '<p class="kv-note asd-dist-foot no-print">배포용 — IRR·역산 매각가·탭핑·자문사 실명, 자본구조(에쿼티·대출·LTV·금리)와 내부 메모는 싣지 않습니다. 진행 상황은 공개된 매각·자문·리파이낸싱 단계만 요약한 배지입니다. 금액은 매입가·거론가·보도 금액이며 현재 가치가 아닙니다. 문서 전체에 NAI KOREA 워터마크가 표시됩니다.</p>' +
+      '<p class="kv-note asd-dist-foot no-print">배포용 — IRR·역산 매각가·수임 추진·자문사 실명, 자본구조(에쿼티·대출·LTV·금리)와 내부 메모는 싣지 않습니다. 진행 상황은 공개된 매각·자문·리파이낸싱 단계만 요약한 배지입니다. 금액은 매입가·거론가·보도 금액이며 현재 가치가 아닙니다. 문서 전체에 NAI KOREA 워터마크가 표시됩니다.</p>' +
       '</div>';
   }
   /* 배포용 화면 — 내부 항목을 싣지 않은 표만. 필터·정렬은 내부용과 같은 ST.f.props 를 씁니다. */
@@ -1884,7 +1943,7 @@
     document.body.classList.remove('asdist-on');
 
     var h = '<div class="phead"><div><h1>물건</h1>' +
-      '<p class="lead">2027년 만기·매각 예상 물건입니다. 용도·권역·만기 분기·면적·운용사로 좁히고, 탭핑할 건을 그 자리에서 지정합니다.</p></div>' +
+      '<p class="lead">2027년 만기·매각 예상 물건입니다. 용도·권역·만기 분기·면적·운용사로 좁히고, 수임 추진할 건을 그 자리에서 지정합니다.</p></div>' +
       '<span class="sp"></span><div class="asof">기준 ' + esc(META.propsAsOf || META.asof || '2026-12-13') + '<br>만기 리스트 · 자문사 딜 · 자산 DB</div></div>';
 
     /* 2026-12-24 지시 — Project GD · 종전부동산을 물건 탭 하위 탭으로 통합(같은 목록·상세 구조로 따로 검토) */
@@ -1897,7 +1956,7 @@
     h += '<div class="sumline"><div><b>' + nf.format(pop.length) + '</b>전체</div>' +
       SECS.map(function (s) { return '<div><b>' + nf.format(bySec[s] || 0) + '</b>' + esc(s) + '</div>'; }).join('') +
       (st.sec === '데이터센터' ? '<div><b>' + nf.format(DC.length) + '</b>DC 전수</div>' : '') +
-      '<div class="ex"><b>' + nf.format(pins.length) + '</b>탭핑 대상</div></div>';
+      '<div class="ex"><b>' + nf.format(pins.length) + '</b>수임 추진</div></div>';
 
     if (st.sec !== '데이터센터') h += yearBarHTML(pop, st);
     h += tapBarHTML(pop, st);
@@ -1906,7 +1965,7 @@
       (st.sec !== 'ALL' || st.zone !== 'ALL' || st.qtr !== 'ALL' || st.area !== 'ALL' || st.owner !== 'ALL' || st.txt ? '· 필터 적용' : '· 필터 없음') +
       ' · 면적 미기재 ' + nf.format(list.filter(function (p) { return p.area == null; }).length) + '건</span></div>';
 
-    h += pinBoxHTML(pins, '우선 탭핑 대상');
+    h += pinBoxHTML(pins, '수임 추진 물건');
     /* 2026-12-24 지시 — 역산 매각가 · 매도인 IRR 우선순위는 상단 용도 탭(subTabs: 전체·오피스·물류·호텔·데이터센터·골프)을
        그대로 따릅니다. 전에는 st.sec === 'ALL' 일 때만 떠서 용도 탭을 누르면 표가 사라졌고, 대신 표 안의 섹터 탭이 상단 용도 탭과 중복이었습니다.
        이제 필터(list — 용도·권역·만기 분기·면적·운용사·검색·만기 연도)를 그대로 넘겨 표와 아래 물건 목록이 함께 좁혀집니다. */
@@ -1951,13 +2010,13 @@
     h += '<div class="sumline"><div><b>' + nf.format(pop.length) + '</b>만기·매각 대상</div>' +
       '<div><b>' + nf.format(pop.filter(function (p) { return p.area != null; }).length) + '</b>면적 확인</div>' +
       '<div><b>' + nf.format(Object.keys(pop.reduce(function (o, p) { o[p.owner] = 1; return o; }, {})).length) + '</b>운용사</div>' +
-      '<div class="ex"><b>' + nf.format(pins.length) + '</b>탭핑 대상</div></div>';
+      '<div class="ex"><b>' + nf.format(pins.length) + '</b>수임 추진</div></div>';
     if (sec !== '데이터센터') h += yearBarHTML(pop, st);
     h += tapBarHTML(pop, st);
     h += fbarHTML(pop, st, true);
     h += '<div class="fcount"><b>' + nf.format(list.length) + '</b><span class="note">건 표시' +
       (st.zone !== 'ALL' || st.qtr !== 'ALL' || st.area !== 'ALL' || st.owner !== 'ALL' || st.txt ? ' · 필터 적용' : ' · 필터 없음') + '</span></div>';
-    h += pinBoxHTML(pins, '우선 탭핑 대상');
+    h += pinBoxHTML(pins, '수임 추진 물건');
     h += '<div class="lsttools">' + propSortSel(st, null) + '<span class="note">행을 누르면 그 자리에서 상세가 펼쳐집니다.</span></div>';
     h += propListHTML(list);
     h += '<p class="hint">' + esc(MAT_LEGEND) + '</p>';
@@ -1965,7 +2024,7 @@
   }
 
   function logisticsView() {
-    var r = sectorPage('물류', 'log', '만기·매각 대상 물류센터입니다. 권역·만기 분기·면적·운용사로 좁히고 탭핑할 건을 지정합니다. 아래에 용도지역 전수 확인 목록을 함께 둡니다.', META.asof || '2026-12-13');
+    var r = sectorPage('물류', 'log', '만기·매각 대상 물류센터입니다. 권역·만기 분기·면적·운용사로 좁히고 수임 추진할 건을 지정합니다. 아래에 용도지역 전수 확인 목록을 함께 둡니다.', META.asof || '2026-12-13');
     var h = r.html;
     var stL = ST.fl || (ST.fl = { q: '', key: 'pyeong', dir: -1, limit: 200 });
     var lo = LOG.filter(function (x) { return pass(stL.q, [x.name, x.jibun, x.zone, x.district, x.farLegal, x.farApplied, x.jimok]); });
@@ -2229,7 +2288,7 @@
     var mail = o.mailn ? '<span class="k">메일</span>' + lang(o.mailn) + '명' : '<span class="mut">메일 미확보</span>';
     return '<div class="liwrap' + (open ? ' open' : '') + '" id="w-owner-' + esc(o.n) + '">' +
       '<div class="li owner compact' + (o.pin ? ' pinon' : '') + '" data-kind="owner" data-id="' + esc(o.n) + '">' +
-        '<div class="c-nm"><b>' + esc(o.n) + '</b><span class="sub">' + esc(ownGrp(o)) + (o.pin ? ' · 탭핑 ' + lang(o.pin) + '건' : '') + '</span></div>' +
+        '<div class="c-nm"><b>' + esc(o.n) + '</b><span class="sub">' + esc(ownGrp(o)) + (o.pin ? ' · 수임 추진 ' + lang(o.pin) + '건' : '') + '</span></div>' +
         '<div class="c-ct"><span class="k">담당</span>' + lang(o.ctn) + '명 ' + mail + '</div>' +
         '<div class="c-num"><span class="k">보유·만기</span>' + lang(o.cnt) + '건' +
           (nx ? '<span class="k">다음</span>' + esc(nx.nd || '') : '') + '</div>' +
@@ -2239,7 +2298,7 @@
   function ownerDetailHTML(o) {
     var x = XO[o.n] || {};
     var h = '';
-    h += '<div class="dsum"><div><b>' + lang(o.cnt) + '</b>보유·만기 물건</div><div><b>' + lang(o.pin) + '</b>탭핑</div>' +
+    h += '<div class="dsum"><div><b>' + lang(o.cnt) + '</b>보유·만기 물건</div><div><b>' + lang(o.pin) + '</b>수임 추진</div>' +
       '<div><b>' + lang(o.ctn) + '</b>컨택</div><div><b>' + lang(o.mailn) + '</b>이메일 확보</div>' +
       '<div><b>' + lang(o.actn) + '</b>기록</div></div>';
     if (!o.cnt && x.note) h += '<p class="kv-note">' + esc(x.note) + '</p>';
@@ -2306,7 +2365,7 @@
       '<div><b>' + lang(rows.reduce(function (a, o) { return a + o.ctn; }, 0)) + '</b>담당자</div>' +
       '<div><b>' + lang(withMail) + '</b>메일 있는 회사</div>' +
       '<div><b>' + lang(rows.reduce(function (a, o) { return a + o.cnt; }, 0)) + '</b>보유·만기 물건</div>' +
-      '<div class="ex"><b>' + lang(rows.reduce(function (a, o) { return a + o.pin; }, 0)) + '</b>탭핑</div></div>';
+      '<div class="ex"><b>' + lang(rows.reduce(function (a, o) { return a + o.pin; }, 0)) + '</b>수임 추진</div></div>';
 
     h += '<div class="tools"><input type="search" id="oq" placeholder="회사명·유형 검색 (예: 코람코, 증권, 자문)" value="' + esc(st.q) + '">' +
       '<div class="chips">' +
@@ -4557,7 +4616,7 @@
      회의 결과는 다시 그 물건·운용사 기록에 날짜로 쌓입니다. */
   function agendaItems(day) {
     var out = [], seen = {};
-    var AUTO_SRC = { '탭핑': 1, '자문사 진행': 1, '경쟁 자문사': 1, '만기·자본구조': 1, '운용사 마케팅': 1 };
+    var AUTO_SRC = { '수임 추진': 1, '자문사 진행': 1, '경쟁 자문사': 1, '만기·자본구조': 1, '운용사 마케팅': 1 };
     function add(src, kind, id, label, why, ev) {
       var k = kind + ':' + id + '|' + src;
       if (seen[k]) return;
@@ -4565,7 +4624,8 @@
       out.push({ src: src, kind: kind, id: id, label: label, why: why, ev: ev || '', key: kind + ':' + id, auto: !!AUTO_SRC[src] });
     }
     PROPS.filter(function (x) { return pinned('asset', x.id); }).forEach(function (p) {
-      add('탭핑', 'asset', p.id, p.name, '탭핑 지정 ' + ((pinned('asset', p.id) || {}).at || ''), ownKeys(p.owner).join('·') + ' · 만기 ' + fmtMat(p.mat));
+      var pa = pinned('asset', p.id) || {};
+      add('수임 추진', 'asset', p.id, p.name, '수임 추진' + (pa.at ? ' · ' + pa.at : ''), ownKeys(p.owner).join('·') + ' · 만기 ' + fmtMat(p.mat));
     });
     /* 자문사 진행 — 우리(NAI)가 자문사인 건만. 경쟁 자문사 건은 '경쟁 자문사'로 따로 모아 기본 숨김. */
     PROPS.filter(function (p) { return (p.advs && p.advs.length) && p.stage !== 'done' && advOwnerOf(p) === 'ours'; }).forEach(function (p) {
@@ -4590,7 +4650,7 @@
       add('연락·미팅 약속', kind, id, actLabel(x.k), (x.r.nd ? x.r.nd + ' · ' : '') + (x.r.next || ''), (x.r.type || '') + ' ' + (x.r.d || ''));
     });
     amcRows().filter(function (o) { return o.pin > 0 || o.next; }).slice(0, 40).forEach(function (o) {
-      add('운용사 마케팅', 'owner', o.n, o.n, o.pin ? '탭핑 물건 ' + o.pin + '건' : '다음 액션 ' + (o.next ? o.next.nd : ''),
+      add('운용사 마케팅', 'owner', o.n, o.n, o.pin ? '수임 추진 물건 ' + o.pin + '건' : '다음 액션 ' + (o.next ? o.next.nd : ''),
         '컨택 ' + o.ctn + '명 · 이메일 ' + o.mailn + '명');
     });
     topicsOf(day).forEach(function (t) { add('직접 추가', t.kind || 'topic', t.id || t.label, t.label, t.kind === 'topic' ? '회의에서 직접 올린 안건' : '회의에서 연결한 대상', ''); });
@@ -4638,7 +4698,7 @@
       '<p class="lead">물건·고객 화면에서 세팅한 것 중 <b>판단·액션이 필요한 것</b>만 안건으로 모입니다. 안건을 누르면 그 물건·운용사 기록으로 들어가고, 회의 결과는 그 항목에 날짜로 다시 쌓입니다.</p></div>' +
       '<span class="sp"></span><div class="asof">' + esc(day) + '<br>안건 ' + lang(ag.length) + '건 · 기록 ' + lang(acts.length) + '건</div></div>';
 
-    /* 회의 보드에는 실제 회의·미팅·연락 약속만 올립니다. 탭핑·자문사·만기·마케팅 같은 자동 목록은 기본 숨김(토글로 보기). */
+    /* 회의 보드에는 실제 회의·미팅·연락 약속만 올립니다. 수임 추진·자문사·만기·마케팅 같은 자동 목록은 기본 숨김(토글로 보기). */
     var autoN = ag.filter(function (x) { return x.auto; }).length;
     var mtgN = ag.length - autoN;
     var shown = (ST.mtgAuto ? ag : ag.filter(function (x) { return !x.auto; }));
@@ -4715,7 +4775,7 @@
         }).join('') + '</div>';
     }).join('') + '</div></div>';
 
-    h += '<p class="footnote">안건은 저장본이 아니라 물건·운용사 화면의 탭핑·자문사·만기·자본구조·기록에서 매번 다시 모읍니다. 기록은 이 브라우저에만 저장됩니다.</p>';
+    h += '<p class="footnote">안건은 저장본이 아니라 물건·운용사 화면의 수임 추진·자문사·만기·자본구조·기록에서 매번 다시 모읍니다. 기록은 이 브라우저에만 저장됩니다.</p>';
     view.innerHTML = h;
     var md = $('#mtgDate');
     if (md) md.addEventListener('change', function () { if (md.value) meetingView(md.value); });
@@ -4783,11 +4843,11 @@
 
   /* ══ 날짜 기록 — 마케팅·회의 기록은 자유 메모가 아니라 날짜가 붙은 기록입니다 ══
      남기는 즉시 그 운용사·물건에 붙고, 회의 탭에도 같은 기록이 뜹니다. */
-  var ACT_TYPES = ['미팅', '메일', '전화', '방문', 'RFP 작성', 'RFP 발송', '제안서 접수', '탭핑', '메모'];
+  var ACT_TYPES = ['미팅', '메일', '전화', '방문', 'RFP 작성', 'RFP 발송', '제안서 접수', '수임 추진', '메모'];
   var RFP_STAGE = { 'RFP 작성': 'rfp', 'RFP 발송': 'rfp', '제안서 접수': 'ex' };
   var STAGE_KEYS = [['tf', '티저·마케팅'], ['rfp', 'RFP·입찰'], ['ex', '우협'], ['spa', '매매계약'], ['done', '종결']];
   function actTypeClass(t) {
-    return { '미팅': 'b-run', '전화': 'b-hold', '메일': 'b-team', '방문': 'b-own', '탭핑': 'b-ex', '메모': 'b-del' }[t] || 'b-ex';
+    return { '미팅': 'b-run', '전화': 'b-hold', '메일': 'b-team', '방문': 'b-own', '수임 추진': 'b-ex', '탭핑': 'b-ex', '메모': 'b-del' }[t] || 'b-ex';
   }
   function actLabel(k) {
     var s = String(k || ''), i = s.indexOf(':'), kind = i >= 0 ? s.slice(0, i) : s, id = i >= 0 ? s.slice(i + 1) : '';
@@ -4963,7 +5023,7 @@
   function contactStage(kind, id) {
     var acts = readAct(kind, id), s = 0;
     acts.forEach(function (r) {
-      if (/메일|전화|방문|탭핑/.test(r.type || '') && s < 1) s = 1;
+      if (/메일|전화|방문|수임 추진|탭핑/.test(r.type || '') && s < 1) s = 1;
       if (r.type === '미팅' && s < 2) s = 2;
       if (/RFP/.test(r.type || '') || r.type === '제안서 접수') { if (s < 3) s = 3; }
     });
@@ -5678,7 +5738,7 @@
     var upd = '';
     readAct('asset', p.id).forEach(function (r) { var d = String(r.at || r.d || '').slice(0, 10); if (d > upd) upd = d; });
     if (!upd && a.cm && a.cm['갱신']) upd = String(a.cm['갱신']).slice(0, 10);
-    var meta = '<span class="mc-pin' + (pin ? ' on' : '') + '">' + (pin ? '탭핑' + (pin.at ? ' · ' + esc(String(pin.at).slice(5, 10)) : '') : '탭핑 없음') + '</span>' +
+    var meta = '<span class="mc-pin' + (pin ? ' on' : '') + '">' + (pin ? '수임 추진' + (pin.at ? ' · ' + esc(String(pin.at).slice(5, 10)) : '') : judgeLabel((ST.judge || {})[p.id])) + '</span>' +
       (upd ? '<span class="mc-upd">업데이트 ' + esc(upd) + '</span>' : '');
     h += '<div class="mc-row mc-meta"><span>진행</span><b>' + meta + '</b></div>';
 
@@ -6516,28 +6576,26 @@
         var jcur = judgeNorm((ST.judge || {})[jj[0]]);
         var jto = (jg.hasAttribute('data-jtoggle') && jcur === jopt) ? 'none' : jopt;
         var jid = jj[0];
-        ST.judge = ST.judge || {}; ST.judge[jid] = jto; save();
+        setJudge(jid, jto);   /* 수임 추진 = 탭핑 지정 · 상단 「수임 추진 물건」 목록·기록·건수까지 함께 맞춤 */
         syncJudge(jid);
         /* <input type="checkbox"> 직접 클릭 시 e.preventDefault() 때문에 핸들러 종료 직후 브라우저가 checked를 원복하므로,
            한 틱 뒤에 다시 맞춰 체크 표시가 유지되게 함. */
         setTimeout(function () { syncJudge(jid); }, 0);
-        return;   /* 재그림 없이 같은 물건의 모든 판단 표시만 갱신 — 스크롤 위치 유지 */
+        /* 상단 「수임 추진 물건」 목록·건수·필터 칩·역산 매각가 표 체크가 바로 따라 바뀌도록 다시 그립니다(스크롤 위치 유지). */
+        var yj = window.scrollY;
+        route();
+        window.scrollTo(0, yj);
+        return;
       }
       var pb = e.target.closest('[data-pin]');
       if (pb) {
         e.preventDefault(); e.stopPropagation();
         var pid = pb.getAttribute('data-pin');
         if (pinned('asset', pid)) {
-          if (!window.confirm('이 물건의 탭핑을 해제할까요? 목록·회의 안건에서 함께 빠지고, 해제 기록이 남습니다.')) return;
-          delete ST.pin['asset:' + pid]; save();
-          var arr1 = readAct('asset', pid);
-          arr1.push({ d: todayStr(), type: '탭핑', who: '', note: '탭핑 해제 — 재개', next: '', nd: '', at: nowStr() });
-          writeAct('asset', pid, arr1);
+          if (!window.confirm('이 물건의 수임 추진을 해제할까요? 판단은 미정으로 돌아가고 상단 목록·회의 안건에서 함께 빠지며, 해제 기록이 남습니다.')) return;
+          setJudge(pid, 'none');
         } else {
-          ST.pin['asset:' + pid] = { at: nowStr() }; save();
-          var arr0 = readAct('asset', pid);
-          arr0.push({ d: todayStr(), type: '탭핑', who: '', note: '탭핑 지정 — 회의 안건으로 올림', next: '', nd: '', at: nowStr() });
-          writeAct('asset', pid, arr0);
+          setJudge(pid, 'go');
         }
         var y = window.scrollY;
         route();
