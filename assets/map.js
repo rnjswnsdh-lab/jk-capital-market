@@ -137,6 +137,7 @@ window.JKMap = (function () {
     if (p.building) rows.push('<div class="jpin-row"><span>건물명</span><b>' + esc(p.building) + '</b></div>');
     if (!rows.length) rows.push('<div class="jpin-row"><span>주소</span><b>' + esc(p.loading ? '주소를 확인하는 중…' : '주소를 확인할 수 없습니다') + '</b></div>');
     rows.push('<div class="jpin-row"><span>좌표</span><b>' + Number(p.lat).toFixed(5) + ', ' + Number(p.lng).toFixed(5) + '</b></div>');
+    if (p.note) rows.push('<div class="jpin-row jpin-note"><span>안내</span><b>' + esc(p.note) + '</b></div>');
     return '<div class="jpin-card" role="dialog" aria-label="지도 위치 정보">' +
       '<div class="jpin-head"><b>📍 ' + esc(p.title || p.building || p.addr || '지도 위치') + '</b><button type="button" class="jpin-x" data-jpin-close aria-label="위치 정보 닫기">×</button></div>' +
       '<div class="jpin-rows">' + rows.join('') + '</div>' +
@@ -162,7 +163,7 @@ window.JKMap = (function () {
       st.pointPopup = new kakao.maps.CustomOverlay({ position: pos, content: pointPopupHtml(p), xAnchor: 0.5, yAnchor: 1.55, zIndex: 31, clickable: true });
       st.pointPopup.setMap(st.map);
     } catch (e0) { /* noop */ }
-    st.pointData = { lat: p.lat, lng: p.lng, title: p.title || '', addr: p.addr || '', road: p.road || '', building: p.building || '' };
+    st.pointData = { lat: p.lat, lng: p.lng, title: p.title || '', addr: p.addr || '', road: p.road || '', building: p.building || '', note: p.note || '' };
     if (RV.open) { try { openRoadview({ lat: p.lat, lng: p.lng, name: p.title || p.addr || '' }); } catch (e1) { /* noop */ } }
   }
   /* 카카오 응답은 snake_case(road_address·building_name) — camelCase(roadAddress)도 함께 읽습니다 */
@@ -173,7 +174,7 @@ window.JKMap = (function () {
   }
   function showPoint(lat, lng, opts) {
     opts = opts || {};
-    var p = { lat: Number(lat), lng: Number(lng), title: opts.title || opts.building || opts.addr || '', addr: opts.addr || '', road: opts.road || '', building: opts.building || '', loading: !opts.addr && !opts.road };
+    var p = { lat: Number(lat), lng: Number(lng), title: opts.title || opts.building || opts.addr || '', addr: opts.addr || '', road: opts.road || '', building: opts.building || '', note: opts.note || '', loading: !opts.addr && !opts.road };
     if (!isFinite(p.lat) || !isFinite(p.lng)) return;
     if (p.loading && st.geocoder) {
       paintPoint(p);
@@ -181,7 +182,7 @@ window.JKMap = (function () {
         st.geocoder.coord2Address(p.lng, p.lat, function (result, status) {
           if (!st.pointData || Math.abs(st.pointData.lat - p.lat) > 1e-7 || Math.abs(st.pointData.lng - p.lng) > 1e-7) return;
           var f = (status === kakao.maps.services.Status.OK && result && result[0]) ? geoFields(result[0]) : { jibun: '', road: '', building: '' };
-          paintPoint({ lat: p.lat, lng: p.lng, title: f.building || f.jibun || '', addr: f.jibun, road: f.road, building: f.building, loading: false });
+          paintPoint({ lat: p.lat, lng: p.lng, title: f.building || f.jibun || '', addr: f.jibun, road: f.road, building: f.building, note: p.note, loading: false });
         });
       } catch (e) { /* noop */ }
     } else {
@@ -645,6 +646,64 @@ window.JKMap = (function () {
       '<span>오른쪽 위 <b>카카오맵에서 보기</b>로 해당 위치를 확인할 수 있고, 목록·물건 상세는 그대로 씁니다.</span></div>';
   }
 
+  /* ── 주소 기반 폴백 (2026-12-25) ────────────────────────────────────────────
+     자산 DB에 좌표가 없는 물건(#/map/<id>)으로 명시 진입했을 때, 주소·물건명으로
+     카카오 주소검색(Geocoder.addressSearch) → 없으면 장소검색(Places.keywordSearch)을 시도해
+     임시 파란 핀 + 정보 팝업을 띄웁니다. 등록 좌표가 아니므로 팝업·화면에 그렇게 표시합니다.
+     좌표 데이터(coords.js)는 바꾸지 않습니다. */
+  var PENDING_LOC = null;
+  function locateByAddress(addr, opts) {
+    opts = opts || {};
+    var finish = function (ok, msg) { try { if (opts.done) opts.done(ok, msg || ''); } catch (e) { /* noop */ } };
+    if (!st.map || !(window.kakao && kakao.maps && kakao.maps.services)) { finish(false, '지도를 불러오지 못해 주소 검색을 하지 못했습니다 — 외부 지도에서 확인하세요.'); return false; }
+    var raw = String(addr || '').trim();
+    var clean = raw.replace(/\([^)]*\)/g, ' ').replace(/\s+/g, ' ').trim();
+    var cands = [];
+    if (clean) cands.push({ t: 'addr', q: clean });
+    if (raw && raw !== clean) cands.push({ t: 'addr', q: raw });
+    if (opts.name) cands.push({ t: 'place', q: String(opts.name).trim() });
+    if (!cands.length) { finish(false, '주소가 없어 위치를 찾지 못했습니다 — 외부 지도에서 확인하세요.'); return false; }
+    var i = 0;
+    function found(lat, lng, f) {
+      if (!isFinite(lat) || !isFinite(lng)) { next(); return; }
+      try { st.map.setLevel(4); st.map.setCenter(new kakao.maps.LatLng(lat, lng)); st.view = { lat: lat, lng: lng, level: 4 }; } catch (e) { /* noop */ }
+      showPoint(lat, lng, { title: opts.name || f.building || f.jibun || '', addr: f.jibun || '', road: f.road || '', building: f.building || '',
+        note: '주소 검색으로 찾은 임시 위치 — 자산 DB 등록 좌표가 아닙니다' });
+      finish(true, '');
+    }
+    function next() {
+      if (i >= cands.length) { finish(false, '주소·물건명으로 위치를 찾지 못했습니다 — 외부 지도에서 확인하세요.'); return; }
+      var c = cands[i++];
+      try {
+        if (c.t === 'addr') {
+          var gc = st.geocoder || new kakao.maps.services.Geocoder();
+          st.geocoder = gc;
+          gc.addressSearch(c.q, function (res, status) {
+            if (status === kakao.maps.services.Status.OK && res && res.length) {
+              var r = res[0]; found(Number(r.y), Number(r.x), geoFields(r));
+            } else next();
+          });
+        } else {
+          var ps = new kakao.maps.services.Places();
+          ps.keywordSearch(c.q, function (res, status) {
+            if (status === kakao.maps.services.Status.OK && res && res.length) {
+              var r = res[0];
+              found(Number(r.y), Number(r.x), { jibun: r.address_name || '', road: r.road_address_name || '', building: r.place_name || '' });
+            } else next();
+          });
+        }
+      } catch (e) { next(); }
+    }
+    next();
+    return true;
+  }
+  function runPendingLocate(failed) {
+    var pl = PENDING_LOC; PENDING_LOC = null;
+    if (!pl) return;
+    if (failed || !st.map) { try { if (pl.opts && pl.opts.done) pl.opts.done(false, '지도를 불러오지 못해 주소 검색을 하지 못했습니다 — 외부 지도에서 확인하세요.'); } catch (e) { /* noop */ } return; }
+    locateByAddress(pl.addr, pl.opts);
+  }
+
   function esc(s) {
     return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
       return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
@@ -672,9 +731,15 @@ window.JKMap = (function () {
       loadSDK().then(function () {
         try { make(el); draw(); govApplyFocus(); }
         catch (e) { failBox(el, String((e && e.message) || e)); }
+        runPendingLocate();
       }).catch(function (e) {
-        failDetail().then(function (d) { failBox(el, d || String((e && e.message) || e)); });
+        failDetail().then(function (d) { failBox(el, d || String((e && e.message) || e)); runPendingLocate(true); });
       });
+    },
+    /* 주소 기반 폴백 — 좌표 없는 물건의 주소·물건명으로 임시 위치 핀 (SDK 로드 전이면 render 뒤로 미룹니다) */
+    locateAddress: function (addr, opts) {
+      if (!st.map) { PENDING_LOC = { addr: addr, opts: opts || {} }; return true; }
+      return locateByAddress(addr, opts || {});
     },
     /* 🏛️ 종전부동산 / 공공기관 레이어 켜기·끗기 (2026-12-23) — mapView 의 토글 칩이 부릅니다. */
     setGov: function (on) {

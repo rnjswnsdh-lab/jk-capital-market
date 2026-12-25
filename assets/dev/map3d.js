@@ -137,8 +137,9 @@
     if (go) go.addEventListener('click', function () { var pid = id; close(); if (S.onPick) S.onPick(pid); });
   }
 
-  function open(items, onPick) {
+  function open(items, onPick, opts) {
     if (S.open) close();
+    var focusId = (opts && opts.selectedId) ? String(opts.selectedId) : '';
     S.items = items || []; S.onPick = onPick || null;
     var root = document.createElement('div');
     root.className = 'p3wrap';
@@ -405,6 +406,12 @@
         });
         /* 첫 화면: 밀집 구역(있으면)부터 보여 주고, 물건이 적으면 전체를 핏합니다. */
         fitTo(core.fit && core.fit.length ? core.fit : pts, 13.6);
+        /* 2026-12-25 — 2D 지도에서 선택한 물건(selectedId)이 있으면 3D에서도 그 물건으로 포커스(핀 자리로 이동 + 요약 카드). */
+        var fpt = focusId ? pts.filter(function (x) { return x.p.id === focusId; })[0] : null;
+        if (fpt) {
+          try { map.jumpTo({ center: [fpt.lng, fpt.lat], zoom: 14.6, pitch: 55, bearing: -18 }); } catch (eFoc) { /* noop */ }
+          showCard(focusId);
+        }
         root.querySelector('#p3note').textContent = '배경: OpenFreeMap 벡터 타일·건물 입체(딜브릿지 3D와 같은 구성) · 브이월드 3D 키는 딜브릿지 도메인 전용이라 이 화면에서는 쓰지 않습니다.';
       });
       map.on('error', function (e) { try { root.querySelector('#p3note').textContent = '3D 타일 오류 — ' + (e && e.error && e.error.message ? e.error.message : '네트워크 확인'); } catch (x) { /* noop */ } });

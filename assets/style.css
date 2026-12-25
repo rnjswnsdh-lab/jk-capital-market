@@ -1575,3 +1575,52 @@ table.asdist tbody td::after{content:"NAI KOREA";position:absolute;left:50%;top:
 .nlic-link{color:#1f4e79;font-weight:700;text-decoration:none;border-bottom:1px dotted #9fb3c8}
 .nlic-link:hover{color:var(--accent);border-color:var(--accent)}
 .nlic-ct{display:inline-block;margin-left:4px;font-size:10.5px;font-weight:700;color:#245420;background:#e3efe0;border:1px solid #c3dcbc;border-radius:2px;padding:0 4px;vertical-align:1px;white-space:nowrap}
+
+/* ── 2026-12-25 — 📍 위치 확인(외부 지도·주소·좌표 교차 확인) 팝오버 · 좌표 미확보 안내 · 주소 폴백 핀 ── */
+.locchk{position:fixed;z-index:1300;background:#fff;border:1px solid var(--line);border-radius:8px;box-shadow:0 14px 34px rgba(15,23,42,.22);padding:10px 12px 11px;font-size:12.5px;color:var(--ink);max-width:calc(100vw - 16px);box-sizing:border-box;text-align:left;line-height:1.45}
+.locchk-hd{display:flex;align-items:center;gap:6px;margin-bottom:4px}
+.locchk-hd b{font-size:13px;flex:1}
+.locchk-x{border:0;background:none;font-size:18px;line-height:1;color:var(--muted);cursor:pointer;padding:0 3px}
+.locchk-x:hover{color:var(--ink)}
+.locchk-nm{font-weight:700;font-size:13px;margin-bottom:5px;word-break:break-all}
+.locchk-tag{display:inline-block;font-size:10.5px;font-weight:700;color:#b45309;border:1px solid #f1d5b5;border-radius:20px;padding:0 6px;line-height:1.6;white-space:nowrap}
+.locchk-tag.ok{color:#1f5d3a;border-color:#bfd9c6;background:#f1f8f2}
+.locchk-row{display:grid;grid-template-columns:52px 1fr auto;gap:6px;align-items:start;padding:4px 0;border-top:1px solid var(--line2);font-size:12px;line-height:1.45}
+.locchk-row>span{color:var(--muted)}
+.locchk-row>b{font-weight:600;word-break:break-all}
+.locchk-cp{flex:none;border:1px solid var(--line);background:var(--paper);border-radius:4px;font-size:10.5px;padding:1px 6px;color:var(--accent);font-weight:700;cursor:pointer;white-space:nowrap}
+.locchk-cp:hover{border-color:var(--accent)}
+.locchk-cp.on{background:#e3efe0;border-color:#c3dcbc;color:#245420}
+.locchk-warn{margin:6px 0 2px;padding:6px 8px;background:#fbf7f2;border-left:3px solid #b45309;font-size:11.5px;color:var(--ink2);line-height:1.5}
+.locchk-links{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.locchk-a{display:inline-block;text-decoration:none;border:1px solid var(--accent);color:var(--accent);background:#fff;border-radius:5px;font-size:11.5px;font-weight:700;padding:4px 8px;white-space:nowrap}
+.locchk-a:hover{background:#f7ece6}
+.locchk-sub{flex-basis:100%;font-size:11px}
+.locchk-sub a{color:var(--muted);text-decoration:underline}
+.locchk-note{margin:7px 0 0;font-size:10.5px;color:var(--faint);line-height:1.45}
+.locchk-btn{display:inline-block;margin-left:6px;border:1px solid var(--line);background:#fff;border-radius:20px;font-size:10.5px;font-weight:700;color:var(--accent);padding:0 7px;line-height:1.6;vertical-align:1px;cursor:pointer;white-space:nowrap}
+.locchk-btn:hover,.locchk-btn.on{background:#f7ece6;border-color:var(--accent)}
+.asd-locchk{display:inline-block;margin-top:2px;border:1px solid var(--line2);background:#fff;border-radius:20px;font-size:10px;font-weight:700;color:var(--accent);padding:0 6px;line-height:1.6;cursor:pointer;white-space:nowrap}
+.asd-locchk:hover{background:#f7ece6;border-color:var(--accent)}
+.kmap-nocoord{display:flex;flex-direction:column;gap:3px;align-items:flex-start;padding:8px 10px;margin-bottom:8px;border:1px solid #f1d5b5;border-left:4px solid #b45309;background:#fdf6ec;font-size:12px;color:var(--ink2);line-height:1.5;border-radius:4px;flex:0 0 auto}
+.kmap-nocoord .knc-t{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.kmap-nocoord .knc-t b{font-size:12.5px;color:#7c3f0a}
+.kmap-nocoord .knc-d{font-weight:600}
+.kmap-nocoord .knc-addr{color:var(--muted);font-size:11.5px}
+.kmap-nocoord .knc-act{display:flex;gap:6px;flex-wrap:wrap;margin-top:3px}
+.jpin-row.jpin-note b{color:#8a4b08}
+@media(max-width:760px){
+  .locchk{font-size:12px}
+  .locchk-a{padding:5px 9px}
+  .kmap-nocoord .knc-act .btn{font-size:11px;padding:4px 7px}
+}
+@media print{
+  .locchk,.asd-locchk,.locchk-btn{display:none !important}
+}
+
+/* 2026-12-25 — 모바일에서 물건 상세를 열면 「판단 근거」 분석 카드의 넓은 표가 화면 밖으로 넘치던 것(기존)을
+   카드 안 가로 스크롤로 가둡니다(상세 390px 가로 넘침 0). */
+@media(max-width:1100px){
+  .ana .anabody{grid-template-columns:minmax(0,1fr)}
+  .ana .anacard{min-width:0;max-width:100%;overflow-x:auto}
+}

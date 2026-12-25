@@ -1230,6 +1230,8 @@
           '<div class="c-nm">' + naiTag(p) + '<b>' + esc(p.name) + '</b> ' + (p.form ? '<span class="badge b-hold">' + esc(p.form) + '</span> ' : '') + regBadge(p) +
             '<span class="sub">' + esc(p.where || p.region || '-') +
             (advNames(p) ? ' · 자문사 ' + esc(advNames(p)) : (p.gap ? ' · 자문사 미선정' : '')) + '</span>' +
+            /* 위치 확인 — 캐마 지도로 가기(상세의 「지도에서 보기」·「지도로 가기」)와 별개로 외부 지도·주소·좌표를 교차 확인 (2026-12-25) */
+            '<button type="button" class="locchk-btn" data-locchk="' + esc(p.id) + '" aria-expanded="false" title="주소·좌표를 외부 지도(카카오맵·네이버지도)에서 교차 확인">📍 위치 확인</button>' +
             asNotesHTML(p) + '</div>' +
           '<div class="c-own"><span class="k">운용사</span>' + ownLink(p.owner) + '</div>' +
           '<div class="c-mat"><span class="k">만기</span>' + esc(fmtMat(p.mat)) + '</div>' +
@@ -1972,7 +1974,9 @@
       '<td class="asd-sec">' + secTag(p.sec) + '</td>' +
       '<td class="nm"><b>' + esc(p.name) + '</b></td>' +
       '<td class="asd-loc">' + (zn ? '<b>' + esc(zn) + '</b>' : '') +
-        (p.where ? '<span class="asd-where">' + esc(p.where) + '</span>' : '') + '</td>' +
+        (p.where ? '<span class="asd-where">' + esc(p.where) + '</span>' : '') +
+        /* 위치 확인 — 배포용 표에서도 한 번에 외부 지도로 교차 확인. 인쇄(PDF)에는 나오지 않습니다. */
+        '<button type="button" class="asd-locchk no-print" data-locchk="' + esc(p.id) + '" aria-expanded="false" title="주소·좌표를 외부 지도에서 교차 확인">📍 위치 확인</button></td>' +
       '<td class="num">' + asDistAreaHTML(p) + '</td>' +
       '<td class="asd-own">' + (ow ? esc(ow) : '<span class="mut">—</span>') + '</td>' +
       '<td class="asd-mat">' + esc(fmtMat(p.mat)) + (p.matType ? '<span class="asd-b">' + esc(p.matType) + '</span>' : '') + '</td>' +
@@ -5548,6 +5552,7 @@
     h += '</div></div>';
 
     h += '<div class="dacts"><button class="btn sm" type="button" data-kind="asset" data-id="' + esc(p.id) + '" data-mapto="' + esc(p.id) + '">지도에서 보기</button>' +
+      '<button class="btn sm locchk-trigger" type="button" data-locchk="' + esc(p.id) + '" aria-expanded="false" title="주소·좌표를 외부 지도(카카오맵·네이버지도)에서 교차 확인">📍 위치 확인</button>' +
       (ownKeys(p.owner).length ? '<button class="btn sm" type="button" data-kind="owner" data-id="' + esc(ownKeys(p.owner)[0]) + '">운용사 카드 열기</button>' : '') +
       '<button class="btn sm" type="button" data-doc="' + esc(p.id) + '">📄 자료 만들기 (티저·IM)</button>' +
       '<button class="btn sm" type="button" data-close2="asset|' + esc(p.id) + '">닫기</button></div>';
@@ -5871,6 +5876,118 @@
     return { txt: t, cls: cls };
   }
 
+  /* ── 📍 위치 확인 (2026-12-25 지시) ─────────────────────────────────────────────
+     · 「지도에서 보기」(지도로 가기)는 캐마 안의 지도 #/map/<id> 로 이동하는 버튼입니다.
+     · 「위치 확인」은 그와 별개로 외부 지도(카카오맵·네이버지도)에서 좌표·주소를 교차 확인하는 작은 팝오버입니다.
+       좌표가 있으면 좌표로(카카오맵 link/map·네이버지도 c=), 좌표가 없으면 주소·물건명 검색으로 엽니다. 주소·좌표 복사도 함께 줍니다.
+       자산 DB 좌표(coords.js)는 고치지 않으며, 추정 좌표를 넣지 않습니다. */
+  var LOCCHK = { el: null, id: '', btn: null };
+  function locHasCoord(p) { return !!(p && p.lat && p.lng && isFinite(Number(p.lat)) && isFinite(Number(p.lng))); }
+  function locAddrOf(p) { return String((p && (p.where || p.region)) || '').trim(); }
+  function locLinks(p) {
+    var has = locHasCoord(p);
+    var name = String((p && p.name) || '').trim();
+    var addr = locAddrOf(p);
+    var q = addr || name;
+    if (has) {
+      var lat = Number(p.lat), lng = Number(p.lng);
+      return {
+        has: true,
+        kakao: 'https://map.kakao.com/link/map/' + encodeURIComponent(name || addr || '위치') + ',' + lat + ',' + lng,
+        naver: 'https://map.naver.com/p/?c=' + lng.toFixed(6) + ',' + lat.toFixed(6) + ',16',
+        kakaoSearch: 'https://map.kakao.com/link/search/' + encodeURIComponent(q || name),
+        naverSearch: 'https://map.naver.com/p/search/' + encodeURIComponent(q || name)
+      };
+    }
+    return {
+      has: false, kakao: '', naver: '',
+      kakaoSearch: 'https://map.kakao.com/link/search/' + encodeURIComponent(q || name),
+      naverSearch: 'https://map.naver.com/p/search/' + encodeURIComponent(q || name)
+    };
+  }
+  function locCoordTxt(p) { return locHasCoord(p) ? (Number(p.lat).toFixed(6) + ', ' + Number(p.lng).toFixed(6)) : ''; }
+  function locChkHTML(p) {
+    var has = locHasCoord(p);
+    var L = locLinks(p);
+    var addr = locAddrOf(p) || '주소 미기재';
+    var h = '<div class="locchk-hd"><b>📍 위치 확인</b><span class="locchk-tag' + (has ? ' ok' : '') + '">' + (has ? '좌표 있음' : '좌표 미확보') + '</span><button type="button" class="locchk-x" data-locchk-close aria-label="위치 확인 닫기">×</button></div>';
+    h += '<div class="locchk-nm">' + esc(p.name || '') + '</div>';
+    h += '<div class="locchk-row"><span>주소</span><b>' + esc(addr) + '</b>' +
+      '<button type="button" class="locchk-cp" data-locchk-copy="' + esc(addr) + '">복사</button></div>';
+    if (has) {
+      h += '<div class="locchk-row"><span>좌표</span><b>' + locCoordTxt(p) + '</b>' +
+        '<button type="button" class="locchk-cp" data-locchk-copy="' + locCoordTxt(p) + '">복사</button></div>';
+      if (p.cg || p.cp) h += '<div class="locchk-row"><span>좌표 등급</span><b>' + esc([p.cg || '', p.cp || ''].filter(Boolean).join(' · ')) + '</b></div>';
+    } else {
+      h += '<p class="locchk-warn">자산 DB에 등록된 좌표가 없어 캐마 지도에는 핀이 찍히지 않습니다. 아래 외부 지도에서 주소·물건명으로 확인하세요(추정 좌표를 넣지 않았습니다).</p>';
+    }
+    h += '<div class="locchk-links">' +
+      (has
+        ? '<a class="locchk-a" href="' + esc(L.kakao) + '" target="_blank" rel="noopener noreferrer">카카오맵에서 보기 ↗</a>' +
+          '<a class="locchk-a" href="' + esc(L.naver) + '" target="_blank" rel="noopener noreferrer">네이버지도에서 보기 ↗</a>' +
+          '<span class="locchk-sub"><a href="' + esc(L.naverSearch) + '" target="_blank" rel="noopener noreferrer">네이버지도 주소·물건명 검색 ↗</a></span>'
+        : '<a class="locchk-a" href="' + esc(L.kakaoSearch) + '" target="_blank" rel="noopener noreferrer">카카오맵에서 찾기 ↗</a>' +
+          '<a class="locchk-a" href="' + esc(L.naverSearch) + '" target="_blank" rel="noopener noreferrer">네이버지도에서 찾기 ↗</a>') +
+      '</div>' +
+      '<p class="locchk-note">캐마 지도 핀은 자산 DB 등록 좌표 기준입니다. 외부 지도에서 교차 확인하세요.</p>';
+    return h;
+  }
+  function closeLocChk() {
+    if (LOCCHK.el && LOCCHK.el.parentNode) LOCCHK.el.parentNode.removeChild(LOCCHK.el);
+    if (LOCCHK.btn) { try { LOCCHK.btn.classList.remove('on'); LOCCHK.btn.setAttribute('aria-expanded', 'false'); } catch (e0) { /* noop */ } }
+    LOCCHK.el = null; LOCCHK.id = ''; LOCCHK.btn = null;
+  }
+  function copyFallback(txt) {
+    try {
+      var ta = document.createElement('textarea'); ta.value = txt; ta.style.position = 'fixed'; ta.style.left = '-9999px';
+      document.body.appendChild(ta); ta.select(); document.execCommand('copy'); document.body.removeChild(ta);
+    } catch (e) { /* noop */ }
+  }
+  function copyTxt(txt, btn) {
+    var done = function () {
+      if (!btn || !btn.parentNode) return;
+      var o = btn.textContent; btn.textContent = '복사됨'; btn.classList.add('on');
+      setTimeout(function () { if (btn.parentNode) { btn.textContent = o; btn.classList.remove('on'); } }, 1200);
+    };
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(txt).then(done, function () { copyFallback(txt); done(); }); return; }
+    } catch (e) { /* noop */ }
+    copyFallback(txt); done();
+  }
+  function openLocChk(btn, id) {
+    var p = PROPS.filter(function (x) { return x.id === id; })[0];
+    if (!p) return;
+    if (LOCCHK.el && LOCCHK.id === id && LOCCHK.btn === btn) { closeLocChk(); return; }
+    closeLocChk();
+    var el = document.createElement('div');
+    el.className = 'locchk'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', '위치 확인 — ' + (p.name || ''));
+    el.innerHTML = locChkHTML(p);
+    document.body.appendChild(el);
+    var r = btn.getBoundingClientRect();
+    var vw = window.innerWidth || document.documentElement.clientWidth;
+    var vh = window.innerHeight || document.documentElement.clientHeight || 800;
+    var w = Math.min(336, vw - 16);
+    el.style.width = w + 'px';
+    el.style.left = Math.max(8, Math.min(r.left, vw - w - 8)) + 'px';
+    el.style.top = Math.max(8, Math.min(r.bottom + 6, vh - 40)) + 'px';
+    /* 버튼 아래로 넘치면 버튼 위로 올립니다. */
+    var eh = el.offsetHeight || 240;
+    if (r.bottom + 6 + eh > vh - 8) el.style.top = Math.max(8, r.top - eh - 6) + 'px';
+    LOCCHK.el = el; LOCCHK.id = id; LOCCHK.btn = btn;
+    try { btn.classList.add('on'); btn.setAttribute('aria-expanded', 'true'); } catch (e1) { /* noop */ }
+  }
+  function noCoordBannerHTML(p) {
+    var L = locLinks(p);
+    var addr = locAddrOf(p);
+    return '<div class="kmap-nocoord" id="kmapNoCoord" role="status">' +
+      '<div class="knc-t"><b>📍 좌표 미확보 — 「' + esc(p.name) + '」</b><span class="mc-cg">좌표 미확보</span></div>' +
+      '<span class="knc-d" id="kncStatus">자산 DB에 등록된 좌표가 없어 이 물건의 핀을 지도에 찍지 못했습니다. 주소로 임시 위치를 찾는 중…</span>' +
+      (addr ? '<span class="knc-addr">주소: ' + esc(addr) + '</span>' : '') +
+      '<span class="knc-act"><a class="btn sm" target="_blank" rel="noopener noreferrer" href="' + esc(L.kakaoSearch) + '">카카오맵에서 찾기 ↗</a>' +
+      '<a class="btn sm" target="_blank" rel="noopener noreferrer" href="' + esc(L.naverSearch) + '">네이버지도에서 찾기 ↗</a>' +
+      '<button class="btn sm" type="button" data-locchk="' + esc(p.id) + '" aria-expanded="false">📍 위치 확인</button></span></div>';
+  }
+
   /* 지도 옆 카드 — 지도는 위치 판단용이라 목록의 전체 상세(assetDetailHTML)를 붙이지 않습니다.
      여섯 줄: 이름·위치 / 권역·용도·면적 / 운용사·만기 / 금액·평당가 / 탭핑·업데이트 / 버튼 두 개.
      값이 없는 줄은 통째로 빼고 '미확보'를 늘어놓지 않습니다. */
@@ -5897,7 +6014,7 @@
     var reg = '';
     try { reg = (window.JKCM_EXIT && window.JKCM_EXIT.regionOf) ? window.JKCM_EXIT.regionOf(p) : ''; } catch (e0) { reg = ''; }
     h += row('권역·용도', [reg ? esc(reg) : (zone ? esc(zone) : ''), p.sec ? esc(p.sec) : '', p.area ? num(p.area) + '평' : ''].filter(Boolean).join(' · '));
-    if (!(p.lat && p.lng)) h += '<p class="kv-note">좌표 미확인 — 지도에는 핀을 표시하지 않았고, 아래 단추로 상세를 열 수 있습니다.</p>';
+    if (!(p.lat && p.lng)) h += '<p class="kv-note">좌표 미확인 — 지도에는 핀을 표시하지 않았습니다. 「📍 위치 확인」으로 외부 지도에서 주소로 확인할 수 있습니다.</p>';
 
     /* 3줄 — 운용사 · 만기 */
     h += row('운용사·만기', [p.owner ? esc(ownLabel(p.owner)) : '', p.mat ? esc(fmtMat(p.mat)) : ''].filter(Boolean).join(' · '));
@@ -5917,11 +6034,10 @@
       (upd ? '<span class="mc-upd">업데이트 ' + esc(upd) + '</span>' : '');
     h += '<div class="mc-row mc-meta"><span>진행</span><b>' + meta + '</b></div>';
 
-    /* 6줄 — 버튼 두 개 */
-    var q = ((p.where || p.region || '') + ' ' + p.name).trim();
+    /* 6줄 — 버튼 두 개 (2026-12-25 — 외부 「카카오맵」 링크를 「📍 위치 확인」 팝오버로 바꿈: 카카오맵·네이버지도·주소·좌표) */
     h += '<div class="mc-act"><a class="btn sm" href="#/asset/' + esc(p.id) + '">상세 열기</a>' +
       (p.lat && p.lng ? '<button class="btn sm map-rv-btn" type="button" data-maproadview="' + esc(p.id) + '" title="이 위치의 카카오 로드뷰를 엽니다">📷 로드뷰</button>' : '') +
-      '<a class="btn sm" target="_blank" rel="noopener" href="https://map.kakao.com/?q=' + encodeURIComponent(q) + '">카카오맵</a></div>';
+      '<button class="btn sm locchk-trigger" type="button" data-locchk="' + esc(p.id) + '" aria-expanded="false" title="주소·좌표·외부 지도(카카오맵·네이버지도) 교차 확인">📍 위치 확인</button></div>';
     return h + '</div>';
   }
 
@@ -6014,6 +6130,8 @@
     var list = base.filter(function (p) { return p.lat && p.lng; });
     var missing = base.filter(function (p) { return !(p.lat && p.lng); });
     var sel = PROPS.filter(function (p) { return p.id === st.sel; })[0] || list[0] || null;
+    /* 명시 진입(#/map/<id>)한 물건에 좌표가 없으면 아래에서 전체 보기로 맞추고 주소 폴백을 안내합니다 (2026-12-25). */
+    var noCoordSel = explicit && sel && !locHasCoord(sel) ? sel : null;
     var ownList = {};
     PROPS.forEach(function (p) { if (p.lat && p.lng) ownList[p.owner] = (ownList[p.owner] || 0) + 1; });
     var ownKeys = Object.keys(ownList).sort(function (a, b) { return ownList[b] - ownList[a] || col.compare(a, b); });
@@ -6045,6 +6163,7 @@
         secTag(p.sec) + '<span class="nm">' + esc(p.name) + '</span><span class="mt">' + esc(p.where || p.region || '-') + ' · ' + esc(p.owner) + '</span>' +
         '<span class="cg no">좌표 미확보</span></button>';
     }).join('') : '') + '</div><div class="mapbox">' +
+      (noCoordSel ? noCoordBannerHTML(noCoordSel) : '') +
       '<div class="kmap" id="kmap"><div class="kmap-load">지도를 불러오는 중입니다…</div></div>' +
       '<div class="kmapbar"><div class="lg">' + SECS.map(function (s) {
         return '<span><i style="background:' + ((window.JKMap && JKMap.colors[s]) || '#0f4c81') + '"></i>' + esc(s) + ' ' + nf.format(list.filter(function (p) { return p.sec === s; }).length) + '</span>';
@@ -6086,6 +6205,25 @@
       b.addEventListener('click', function () { selectMap(b.getAttribute('data-mapsel')); });
     });
     if (st.sel) selectMap(st.sel, { open: !mapIsNarrow() || explicit });
+    /* 좌표 미확보 물건으로 명시 진입하면, 이전에 보던 물건 자리(st.view)에 그대로 두면 다른 위치를 보여 주게 됩니다.
+       → 전체 마커 보기로 맞추고, 주소→카카오 주소·장소 검색 폴백으로 임시 핀을 찾아봅니다(등록 좌표 아님 표시). */
+    if (noCoordSel && window.JKMap) {
+      try { window.JKMap.fit(); } catch (eF) { /* noop */ }
+      if (window.JKMap.locateAddress) {
+        try {
+          window.JKMap.locateAddress(noCoordSel.where || noCoordSel.region || '', {
+            name: noCoordSel.name,
+            done: function (ok, msg) {
+              var s = $('#kncStatus');
+              if (!s) return;
+              s.textContent = ok
+                ? '주소로 찾은 임시 위치를 파란 핀으로 표시했습니다 — 자산 DB 등록 좌표가 아닙니다. 외부 지도에서 교차 확인하세요.'
+                : (msg || '주소로 위치를 찾지 못했습니다 — 아래 외부 지도에서 확인하세요.');
+            }
+          });
+        } catch (eL) { /* noop */ }
+      }
+    }
     var os = $('#mapOwn');
     if (os) os.addEventListener('change', function () { st.own = os.value; st.fitNext = true; mapView(); });
     var oc = $('#mapOwnClear');
@@ -6111,7 +6249,7 @@
         if (a.price) o.priceTxt = a.price;
         return o;
       });
-      window.JKCM_3D.open(items3d, function (id) { location.hash = '#/asset/' + id; });
+      window.JKCM_3D.open(items3d, function (id) { location.hash = '#/asset/' + id; }, { selectedId: st.sel || '' });
     });
     var mzo = $('#mapZoomOut');
     if (mzo) mzo.addEventListener('click', function () { if (window.JKMap && JKMap.zoomOut) JKMap.zoomOut(); });
@@ -6612,6 +6750,7 @@
   window.JKCM_APP_RERENDER = function () { var y = (typeof window.scrollY === 'number') ? window.scrollY : 0; route(); window.scrollTo(0, y); };
   function route() {
     if (memLoginPending()) { memLoginView(); return; }
+    closeLocChk();
     var h = (location.hash || '#/').replace(/^#\/?/, '').split('?')[0];
     var parts = h.split('/');
     var cur = { '': 'home', 'assets': 'assets', 'log': 'assets', 'hotel': 'assets', 'market': 'market', 'owners': 'customers', 'si': 'customers', 'customers': 'customers', 'dc': 'assets', 'plan': 'plan', 'meeting': 'meeting', 'share': 'share', 'co': 'customers', 'asset': 'assets', 'advisors': 'advisors', 'map': 'map', 'gn18': 'gn18', 'gov': 'gov' }[parts[0]] || 'home';
@@ -6736,6 +6875,14 @@
       if (cl2) { e.preventDefault(); e.stopPropagation(); var pp = String(cl2.getAttribute('data-close2')).split('|'); closeDetail(pp[0], pp[1]); return; }
       var mg = e.target.closest('[data-mapgo]');
       if (mg) { e.preventDefault(); e.stopPropagation(); location.hash = '#/map/' + mg.getAttribute('data-mapgo'); return; }
+      /* 📍 위치 확인 — 외부 지도·주소·좌표 교차 확인 팝오버 (2026-12-25) */
+      var lcb = e.target.closest('[data-locchk]');
+      if (lcb) { e.preventDefault(); e.stopPropagation(); openLocChk(lcb, lcb.getAttribute('data-locchk')); return; }
+      var lcc = e.target.closest('[data-locchk-close]');
+      if (lcc) { e.preventDefault(); e.stopPropagation(); closeLocChk(); return; }
+      var lcp = e.target.closest('[data-locchk-copy]');
+      if (lcp) { e.preventDefault(); e.stopPropagation(); copyTxt(lcp.getAttribute('data-locchk-copy') || '', lcp); return; }
+      if (LOCCHK.el && !e.target.closest('.locchk')) closeLocChk();
       var pk2 = e.target.closest('[data-precheck]');
       if (pk2) {
         e.preventDefault(); e.stopPropagation();
@@ -6969,7 +7116,7 @@
       if (ar) { openArticle(Number(ar.getAttribute('data-art'))); }
     });
     document.addEventListener('keydown', function (e) {
-      if (e.key === 'Escape') { if (modalEl) { closeModal(); return; } closeDrawer(); }
+      if (e.key === 'Escape') { if (LOCCHK.el) { closeLocChk(); return; } if (modalEl) { closeModal(); return; } closeDrawer(); }
     });
     /* ── 2027 사업계획 — 제자리 편집 저장(이벤트 위임) (2026-12-24 지시) ──
        contenteditable(.ed)은 focusout, select(data-eosel)·날짜(data-edate)는 change 때 ST.eo에 저장합니다. */
