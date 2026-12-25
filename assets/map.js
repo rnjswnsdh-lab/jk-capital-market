@@ -658,9 +658,11 @@ window.JKMap = (function () {
     if (!st.map || !(window.kakao && kakao.maps && kakao.maps.services)) { finish(false, '지도를 불러오지 못해 주소 검색을 하지 못했습니다 — 외부 지도에서 확인하세요.'); return false; }
     var raw = String(addr || '').trim();
     var clean = raw.replace(/\([^)]*\)/g, ' ').replace(/\s+/g, ' ').trim();
+    /* 시·군·구까지만 적힌 주소(예: '충남 천안시')는 주소검색을 건너뛰고 물건명 키워드로 찾습니다 — 시청 좌표에 꽂히지 않게. */
+    var coarse = function (q) { return !!q && !/\d/.test(q) && !/(동|읍|면|리|로|길)(\s|$)/.test(q); };
     var cands = [];
-    if (clean) cands.push({ t: 'addr', q: clean });
-    if (raw && raw !== clean) cands.push({ t: 'addr', q: raw });
+    if (clean && !coarse(clean)) cands.push({ t: 'addr', q: clean });
+    if (raw && raw !== clean && !coarse(raw)) cands.push({ t: 'addr', q: raw });
     if (opts.name) cands.push({ t: 'place', q: String(opts.name).trim() });
     if (!cands.length) { finish(false, '주소가 없어 위치를 찾지 못했습니다 — 외부 지도에서 확인하세요.'); return false; }
     var i = 0;
