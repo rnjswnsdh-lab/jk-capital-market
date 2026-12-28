@@ -528,9 +528,12 @@
   (function migrateLogs() {
     ST.act = ST.act || {};
     Object.keys(ST.log || {}).forEach(function (k) {
-      if ((ST.act[k] || []).length) return;
-      (ST.log[k] || []).forEach(function (r) {
-        ST.act[k] = ST.act[k] || [];
+      var cur = actArr(ST.act[k]);
+      ST.act[k] = cur;
+      if (cur.length) return;
+      var old = Array.isArray(ST.log[k]) ? ST.log[k] : [];
+      old.forEach(function (r) {
+        if (!r) return;
         ST.act[k].push({ d: r.date || '', type: '메모', who: '', note: r.memo || '', next: r.next || '', nd: '', at: (r.date || '') + ' 00:00' });
       });
     });
@@ -567,7 +570,8 @@
       }
     });
     Object.keys(ST.act || {}).forEach(function (k) {
-      (ST.act[k] || []).forEach(function (r) {
+      if (!Array.isArray(ST.act[k])) { ST.act[k] = actArr(ST.act[k]); changed = true; }
+      actArr(ST.act[k]).forEach(function (r) {
         if (!r) return;
         if (r.type === '탭핑') { r.type = '수임 추진'; changed = true; }
         if (typeof r.note === 'string' && /^탭핑\s/.test(r.note)) { r.note = r.note.replace(/^탭핑/, '수임 추진'); changed = true; }
@@ -870,7 +874,19 @@
     } catch (e) { return new Date().toISOString().slice(0, 16).replace('T', ' '); }
   }
   function actKey(kind, id) { return kind + ':' + id; }
-  function readAct(kind, id) { ST.act = ST.act || {}; return ST.act[actKey(kind, id)] || []; }
+  /* 옛 저장본 호환 (2026-12-28 회의 탭 오류 수정) — 기록은 배열이 원칙이지만,
+     문자열 한 줄·객체 하나·null 이 섞여 저장된 옛 값이 있어도 화면이 멈추지 않게 레코드 모양으로 바꿔 읽습니다. */
+  function actRec(r) {
+    if (r == null) return null;
+    if (typeof r !== 'object') return { d: '', type: '메모', note: String(r) };
+    return r;
+  }
+  function actArr(v) {
+    if (!v) return [];
+    if (!Array.isArray(v)) v = (typeof v === 'object') ? [v] : [{ d: '', type: '메모', note: String(v) }];
+    return v.map(actRec).filter(Boolean);
+  }
+  function readAct(kind, id) { ST.act = ST.act || {}; return actArr(ST.act[actKey(kind, id)]); }
   function writeAct(kind, id, arr) { ST.act = ST.act || {}; ST.act[actKey(kind, id)] = arr; save(); }
   function nearestNext(kind, id) {
     var t = todayStr(), best = null;
@@ -883,7 +899,7 @@
     ST.act = ST.act || {};
     var out = [];
     Object.keys(ST.act).forEach(function (k) {
-      (ST.act[k] || []).forEach(function (r) { out.push({ k: k, r: r }); });
+      actArr(ST.act[k]).forEach(function (r) { out.push({ k: k, r: r }); });
     });
     return out;
   }
@@ -4884,12 +4900,28 @@
   }
 
   /* ── 회의 ── */
-  function mtgStore() { ST.mtg = ST.mtg || {}; ST.topics = ST.topics || {}; return ST.mtg; }
-  function topicsOf(day) {
+  function mtgStore() {
+    ST.mtg = ST.mtg || {};
+    if (!ST.topics || typeof ST.topics !== 'object' || Array.isArray(ST.topics)) ST.topics = {};
+    return ST.mtg;
+  }
+  /* 그 날짜의 직접 안건 배열 — 옛 값(문자열·객체·null 섞임)도 배열로 정리해 돌려줍니다(2026-12-28 회의 탭 오류 수정). */
+  function topicArr(day) {
     mtgStore();
-    return (ST.topics[day] || []).map(function (t) {
-      return (typeof t === 'string') ? { label: t, kind: 'topic', id: t } : t;
-    });
+    var a = ST.topics[day];
+    if (!Array.isArray(a)) a = (a == null) ? [] : (typeof a === 'object' ? [a] : [String(a)]);
+    ST.topics[day] = a;
+    return a;
+  }
+  function topicsOf(day) {
+    return topicArr(day).map(function (t) {
+      if (t == null) return null;
+      if (typeof t === 'string') return { label: t, kind: 'topic', id: t };
+      if (typeof t !== 'object') return { label: String(t), kind: 'topic', id: String(t) };
+      var lb = String(t.label != null && t.label !== '' ? t.label : (t.id != null ? t.id : ''));
+      if (!lb) return null;
+      return { label: lb, kind: t.kind || 'topic', id: String(t.id != null ? t.id : lb) };
+    }).filter(Boolean);
   }
   /* ══ 이름 정규화 검색 — 띄어쓰기·약칭(엘↔L) 차이를 흡수합니다.
      추정으로 붙이지 않고 후보만 보여 주고, 고른 것만 연결합니다. ══ */
@@ -4971,7 +5003,7 @@
         '컨택 ' + o.ctn + '명 · 이메일 ' + o.mailn + '명');
     });
     topicsOf(day).forEach(function (t) { add('직접 추가', t.kind || 'topic', t.id || t.label, t.label, t.kind === 'topic' ? '회의에서 직접 올린 안건' : '회의에서 연결한 대상', ''); });
-    var ord = ST.agOrd || [];
+    var ord = Array.isArray(ST.agOrd) ? ST.agOrd : [];
     out.sort(function (a, b) {
       var ia = ord.indexOf(a.key), ib = ord.indexOf(b.key);
       if (ia < 0 && ib < 0) return 0;
@@ -4983,7 +5015,7 @@
   }
   function moveAgenda(key, dir) {
     var items = agendaItems(todayStr()).map(function (x) { return x.key; });
-    ST.agOrd = (ST.agOrd || []).filter(function (k) { return items.indexOf(k) >= 0; });
+    ST.agOrd = (Array.isArray(ST.agOrd) ? ST.agOrd : []).filter(function (k) { return items.indexOf(k) >= 0; });
     items.forEach(function (k) { if (ST.agOrd.indexOf(k) < 0) ST.agOrd.push(k); });
     var i = ST.agOrd.indexOf(key), j = i + dir;
     if (i < 0 || j < 0 || j >= ST.agOrd.length) return;
@@ -5103,8 +5135,7 @@
         var b = e.target.closest('[data-topicpick]');
         if (!b) return;
         var v = String(b.getAttribute('data-topicpick')).split('|');
-        mtgStore();
-        ST.topics[day] = (ST.topics[day] || []).concat([{ label: v[2], kind: v[0], id: v[1] }]);
+        topicArr(day).push({ label: v[2], kind: v[0], id: v[1] });
         save(); meetingView(day);
       });
     }
@@ -5115,8 +5146,8 @@
       if (ta) ta.addEventListener('click', function () {
         var v = ($('#topicIn') || {}).value || '';
         if (!v.trim()) return;
-        if (!(ST.topics[day] || []).some(function (t) { return (t.label || t) === v.trim(); })) {
-          mtgStore(); ST.topics[day] = (ST.topics[day] || []).concat([{ label: v.trim(), kind: 'topic', id: v.trim() }]); save();
+        if (!topicArr(day).some(function (t) { return ((t && (t.label || t)) || '') === v.trim(); })) {
+          topicArr(day).push({ label: v.trim(), kind: 'topic', id: v.trim() }); save();
         }
         meetingView(day);
       });
@@ -5128,7 +5159,7 @@
       });
       document.querySelectorAll('[data-agtopic]').forEach(function (b) {
         b.addEventListener('click', function () {
-          mtgStore(); ST.topics[day] = (ST.topics[day] || []).concat(['참고 → ' + b.getAttribute('data-agtopic')]); save(); meetingView(day);
+          topicArr(day).push('참고 → ' + b.getAttribute('data-agtopic')); save(); meetingView(day);
         });
       });
     }
@@ -5165,6 +5196,26 @@
   var STAGE_KEYS = [['tf', '티저·마케팅'], ['rfp', 'RFP·입찰'], ['ex', '우협'], ['spa', '매매계약'], ['done', '종결']];
   function actTypeClass(t) {
     return { '미팅': 'b-run', '전화': 'b-hold', '메일': 'b-team', '방문': 'b-own', '수임 추진': 'b-ex', '탭핑': 'b-ex', '메모': 'b-del' }[t] || 'b-ex';
+  }
+  /* 기록·안건 키(kind:id) → 화면에 쓸 이름. 2026-12-28: 이 함수(labelOf)가 빠져 있어 기록이 하나라도 있으면
+     회의 탭이 ReferenceError 로 멈췄습니다(탭만 회의로 바뀌고 본문은 이전 화면 그대로). 여기서 정의합니다. */
+  function labelOf(k) {
+    var s = String(k == null ? '' : k), i = s.indexOf(':');
+    var kind = i >= 0 ? s.slice(0, i) : '', id = i >= 0 ? s.slice(i + 1) : s;
+    if (kind === 'asset') {
+      var p = PROPS.filter(function (x) { return x.id === id; })[0];
+      return p ? p.name : (id || '물건');
+    }
+    if (kind === 'owner') return ownLabel(id);
+    if (kind === 'co' || kind === 'si') {
+      var c = SI.filter(function (x) { return x.id === id; })[0];
+      return c ? c.name : id;
+    }
+    if (kind === 'adv') {
+      var a = ADV.filter(function (x) { return x.id === id; })[0] || ADVS.filter(function (x) { return x.id === id; })[0];
+      return a ? (a.name || id) : id;
+    }
+    return id || s || '(알 수 없음)';
   }
   function actLabel(k) {
     var s = String(k || ''), i = s.indexOf(':'), kind = i >= 0 ? s.slice(0, i) : s, id = i >= 0 ? s.slice(i + 1) : '';
@@ -6948,7 +6999,31 @@
   }
   /* 2026-12-24 — cm-exit.js 의 ✏️ 가정 수정(전역 가정) 등에서 화면 재그림을 요청할 때 씁니다(스크롤 위치 유지). */
   window.JKCM_APP_RERENDER = function () { var y = (typeof window.scrollY === 'number') ? window.scrollY : 0; route(); window.scrollTo(0, y); };
+  /* 2026-12-28 — 화면을 그리다 예외가 나면 탭만 바뀌고 본문은 이전 화면 그대로 남는 일이 있었습니다(회의 탭).
+     그래서 route 는 항상 try 로 감싸고, 실패하면 이전 화면을 남기지 않고 오류 내용을 그 자리에 보여 줍니다.
+     (실제 원인이던 labelOf 누락은 아래 labelOf 정의로 따로 고쳤습니다 — 이 try 는 재발 방지용 안전망입니다.) */
   function route() {
+    try { routeInner(); } catch (err) { showRouteError(err); }
+  }
+  function showRouteError(err) {
+    try { console.error('route error', err); } catch (e0) { }
+    try { (window.__JKERR = window.__JKERR || []).push('route: ' + ((err && err.message) || err)); } catch (e1) { }
+    try {
+      var msg = String((err && err.message) || err || '알 수 없는 오류');
+      var stk = String((err && err.stack) || '').split('\n').slice(0, 5).join('\n');
+      if (view) view.innerHTML = '<div class="phead"><div><h1>화면을 그리지 못했습니다</h1>' +
+        '<p class="lead">이 화면에서 오류가 나 그리기를 멈췄습니다. 아래 내용을 그대로 담당자에게 보내 주세요. 다른 탭은 그대로 쓸 수 있습니다.</p></div></div>' +
+        '<div class="dsec"><p class="kv-val"><b>' + esc(msg) + '</b></p>' +
+        (stk ? '<pre style="white-space:pre-wrap;font-size:12px;color:#666;overflow:auto">' + esc(stk) + '</pre>' : '') +
+        '<p class="kv-note">주소 ' + esc(String(location.hash || '#/')) + '</p>' +
+        '<button class="btn sm" type="button" onclick="location.reload()">새로 고침</button></div>';
+      document.title = '오류 · JK 캐피탈마켓';
+      window.scrollTo(0, 0);
+    } catch (e2) {
+      try { if (view) view.textContent = '화면 오류: ' + String((err && err.message) || err); } catch (e3) { }
+    }
+  }
+  function routeInner() {
     if (memLoginPending()) { memLoginView(); return; }
     closeLocChk();
     var h = (location.hash || '#/').replace(/^#\/?/, '').split('?')[0];
@@ -7045,7 +7120,7 @@
      화면이 다시 보일 때(탭 복귀·창 포커스) app.html 의 app.js?v= 값을 확인해 지금 버전(APP_VER)과 다르면
      같은 해시(#/…)를 유지한 채 캐시를 무시하고 새 문서를 불러옵니다.
      ⚠ app.html 의 app.js?v= 를 올릴 때 APP_VER 도 같이 올립니다. */
-  var APP_VER = '20261228g';
+  var APP_VER = '20261228j';
   var verBusy = false, verAt = 0;
   function checkAppVer() {
     if (verBusy) return;
