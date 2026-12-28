@@ -506,7 +506,8 @@
         else who.innerHTML = isTeam() ? '<span class="badge b-team">팀 열람</span>' : '<span class="badge b-own">관리자</span>';
       }
     }
-    var mbt = $('#mailBtn'); if (mbt) mbt.style.display = isTeam() ? 'none' : '';
+    /* 2026-12-28 지시 — 메일 발송은 팀원(일반 모드·미리보기)도 엽니다. 버튼을 숨기지 않습니다. */
+    var mbt = $('#mailBtn'); if (mbt) mbt.style.display = '';
   }
   var ADMIN_ONLY_TABS = { mass: 1, val: 1 };
   function emailGate() { var g = gateState(); return !!(g && g.who && String(g.who) !== 'code' && String(g.who).indexOf('@') > 0); }
@@ -663,7 +664,10 @@
     location.replace('index.html');
   }
   function ctInternal() {
-    if (CTS.role) return /^(admin|internal|logi|logistics_tft|code)$/.test(CTS.role);
+    /* 2026-12-28 지시 — 팀원(일반 모드, role=member)도 메일 발송기를 씁니다. 서버 gate_data 는 jkcm 허용 명단이면
+       역할과 무관하게 담당자 주소를 내려 주므로(member 포함), 팀원 세션도 사내 세션으로 봅니다.
+       관리자 전용 담당자(via:'rm' 리멤버 명함첩)는 ctShow·isAdminMode 로 그대로 관리자만 보입니다. */
+    if (CTS.role) return /^(admin|internal|logi|logistics_tft|member|code)$/.test(CTS.role);
     var g = gateState();
     /* 게이트를 통과했으면 내부 화면입니다. 이메일 세션의 역할을 서버가 알려 주면 그 값을 우선하고,
        확인이 실패해도 화면을 잠그지 않습니다(주소는 서버에서만 오므로 노출 위험은 없습니다). */
@@ -926,16 +930,51 @@
     var mb = $('#moreBtn');
     if (mb) mb.addEventListener('click', function () { st.limit += 300; var y = window.scrollY; redraw(); window.scrollTo(0, y); });
   }
+  /* ── 검색 입력 (2026-12-28 수정) ──────────────────────────────────────────
+     예전에는 입력 후 200ms 만에 화면 전체를 다시 그려 <input> 노드 자체가 새것으로 바뀌었고,
+     st[key] 에 trim() 한 값을 넣어 다시 채우고 포커스·캐럿을 끝으로 옮겼습니다.
+     → 한글 조합(IME) 중에 노드가 바뀌어 자모가 끊기고, 띄어쓰기가 사라지고, 빠르게 치면 글자가 빠졌습니다.
+     이제는 ① 조합 중에는 다시 그리지 않고(compositionstart~compositionend),
+             ② 다시 그린 뒤에도 살아 있는 원래 <input> 노드를 그 자리에 되돌려 넣어 입력값(공백 포함)·포커스·캐럿·
+                모바일 키보드를 그대로 유지하며,
+             ③ 필터에는 trim 한 값만 쓰고 입력칸에 보이는 값은 건드리지 않습니다. */
   function searchBind(sel, st, key, redraw) {
     var el = $(sel);
     if (!el) return;
-    var timer;
-    el.addEventListener('input', function () {
+    var timer = null, composing = false;
+    function apply() {
+      var cur = $(sel);
+      if (!cur || composing) return;
+      var q = cur.value.trim();
+      if (q === st[key]) return;                 /* 검색어가 그대로면 다시 그리지 않습니다 */
+      var focused = (document.activeElement === cur);
+      var ss = null, se = null;
+      try { ss = cur.selectionStart; se = cur.selectionEnd; } catch (e) { }
+      st[key] = q; st.limit = 200;
+      redraw();
+      var n = $(sel);
+      if (n && n !== cur && cur.parentNode !== n.parentNode) {
+        /* redraw 가 view.innerHTML 를 통째로 바꿔 cur 가 문서에서 떨어져 나갔으므로,
+           새로 그린 입력칸 자리에 원래 입력칸 노드를 그대로 다시 끼웁니다. */
+        if (n.parentNode) n.parentNode.replaceChild(cur, n);
+      }
+      if (focused && cur !== document.activeElement) {
+        try { cur.focus({ preventScroll: true }); } catch (e2) { try { cur.focus(); } catch (e3) { } }
+        try { if (ss != null) cur.setSelectionRange(ss, se == null ? ss : se); } catch (e4) { }
+      }
+    }
+    function schedule() {
       clearTimeout(timer);
-      timer = setTimeout(function () {
-        st[key] = el.value.trim(); st.limit = 200; redraw();
-        var n = $(sel); if (n) { n.focus(); try { n.setSelectionRange(n.value.length, n.value.length); } catch (e) {} }
-      }, 200);
+      timer = setTimeout(apply, 200);
+    }
+    el.addEventListener('compositionstart', function () { composing = true; clearTimeout(timer); });
+    el.addEventListener('compositionend', function () { composing = false; schedule(); });
+    el.addEventListener('input', function (e) {
+      if (composing || (e && e.isComposing)) return;
+      schedule();
+    });
+    el.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) { clearTimeout(timer); setTimeout(apply, 0); }
     });
   }
 
@@ -2356,7 +2395,7 @@
   function rollBarHTML() {
     return '<div class="rollbar' + (ctInternal() ? ' on' : '') + '">' +
       '<div class="rb-l"><b>담당자 연락처</b> ' + esc(ctStatusText()) + '</div>' +
-      (isTeam() ? '' : '<div class="rb-r"><button class="btn sm" type="button" id="mailLaunchBtn" title="캐마 투자자 메일 발송기 — 레이아웃 4종·테마·그룹 개별 발송·발송 로그">✉ 메일 발송기 · 그룹</button></div>') + '</div>';
+      '<div class="rb-r"><button class="btn sm" type="button" id="mailLaunchBtn" title="캐마 투자자 메일 발송기 — 레이아웃 4종·테마·그룹 개별 발송·발송 로그">✉ 메일 발송기 · 그룹</button></div>' + '</div>';
   }
 
   /* ══ 담당자 전체(2026-12-24 탭 제거 — 함수는 보존, 화면에서는 쓰지 않음) — 운용사 담당자를 한 줄로 모아 팀(투자·운영)으로 가름 ══ */
@@ -2394,11 +2433,7 @@
     h += '<div class="cts">' + (rows.slice(0, 400).map(function (x) { return ctRowHTML(x.c, x.o, true); }).join('') || '<p class="kv-note">조건에 맞는 담당자가 없습니다.</p>') + '</div>';
     h += '<p class="footnote">팀 구분(투자·운영)은 부서·직책 문자열만으로 나누고, 판단이 안 되면 <b>미분류</b>로 둡니다. 주소는 화면에 쓰지 않고, 담당자를 누르면 메일 쓰기 창에서만 채웁니다.</p>';
     view.innerHTML = h;
-    var el = $('#cq');
-    if (el) {
-      var tmr;
-      el.addEventListener('input', function () { clearTimeout(tmr); tmr = setTimeout(function () { CTQ.q = el.value; var y = window.scrollY; contactsView(head); window.scrollTo(0, y); }, 180); });
-    }
+    searchBind('#cq', CTQ, 'q', function () { var y = window.scrollY; contactsView(head); window.scrollTo(0, y); });
   }
   /* 담당자 구분 — 부서명으로 투자 PART / AM PART 를 나누고, 부서가 비어 있으면 미기재로 둠니다(추정하지 않음). */
   function partOf(c) {
@@ -5199,11 +5234,8 @@
 
   /* ══ 메일 작성 창 — 보내기 전에 반드시 편집·확인. 자동 발송하지 않습니다. ══ */
   function openMail(owner, who) {
-    /* 2026-12-24 — 메일 발송기(템플릿·테마·그룹·로그)는 관리자 전용. 팀 열람 모드에서는 열지 않습니다. */
-    if (isTeam()) {
-      openModal('✉ 메일 쓰기', '<p class="kv-note">팀 열람 모드에서는 메일 쓰기 창을 열 수 없습니다. 메일 발송기(발송·로그·이메일 주소)는 관리자 전용입니다.</p>');
-      return;
-    }
+    /* 2026-12-28 지시 — 메일 쓰기·메일 발송기는 팀원(일반 모드·미리보기)도 엽니다.
+       (주소는 목록에 쓰지 않고 이 메일 쓰기 창에서만 채웁니다 — 관리자·팀원 공통.) */
     var ct = (XCT[owner] || []).filter(function (x) { return x.n === who; })[0] || { n: who, t: '' };
     var cmail = ct.mail || '';                    /* 서버에서 받은 주소는 메모리에만 둡니다 */
     if (!cmail && ctLookupable()) {
@@ -6431,13 +6463,9 @@
     });
     var mqEl = $('#mapq');
     if (mqEl) {
-      var mqTimer = null;
+      /* 다시 그리기는 searchBind 가 맡습니다(한글 조합 중 재그림 금지 · 입력칸 노드 유지 — 2026-12-28). */
+      searchBind('#mapq', st, 'q', mapView);
       mqEl.addEventListener('input', function () {
-        clearTimeout(mqTimer);
-        mqTimer = setTimeout(function () {
-          st.q = mqEl.value.trim(); st.limit = 200; mapView();
-          var n2 = $('#mapq'); if (n2) { n2.focus(); try { n2.setSelectionRange(n2.value.length, n2.value.length); } catch (e) {} }
-        }, 200);
         /* 🌐 입력 중에도 카카오 주소·장소(모든 지번·건물명·사업지) 검색 후보를 함께 보여 줍니다 */
         clearTimeout(JGEO.timer);
         if (String(mqEl.value || '').trim().length >= 2) JGEO.timer = setTimeout(function () { runJGeoSearch(mqEl.value); }, 300);
@@ -6446,7 +6474,7 @@
       mqEl.addEventListener('keydown', function (e) {
         if (e.key !== 'Enter' || e.isComposing || e.keyCode === 229) return;
         e.preventDefault();
-        clearTimeout(JGEO.timer); clearTimeout(mqTimer);
+        clearTimeout(JGEO.timer);
         st.q = mqEl.value.trim(); st.limit = 200; st.fitNext = true; mapView();
         if (st.q.length >= 2) runJGeoSearch(st.q);
       });
@@ -7006,6 +7034,40 @@
     });
   }
 
+  /* ── 새 배포 자동 반영 (2026-12-28) ───────────────────────────────────────────
+     GitHub Pages 의 app.html 캐시(max-age 600초)와 오래 켜 둔 탭 때문에, 새 버전이 나와도 예전 화면(예전 탭 구성·기능)이
+     그대로 남을 수 있습니다(예: 헤더 1줄 시절 「회의」 탭이 잘려 안 보이던 화면).
+     화면이 다시 보일 때(탭 복귀·창 포커스) app.html 의 app.js?v= 값을 확인해 지금 버전(APP_VER)과 다르면
+     같은 해시(#/…)를 유지한 채 캐시를 무시하고 새 문서를 불러옵니다.
+     ⚠ app.html 의 app.js?v= 를 올릴 때 APP_VER 도 같이 올립니다. */
+  var APP_VER = '20261228g';
+  var verBusy = false, verAt = 0;
+  function checkAppVer() {
+    if (verBusy) return;
+    var now = Date.now();
+    if (now - verAt < 15000) return;
+    verAt = now; verBusy = true;
+    fetch('app.html?_=' + now, { cache: 'no-store' })
+      .then(function (r) { return r.ok ? r.text() : ''; })
+      .then(function (t) {
+        verBusy = false;
+        if (!t) return;
+        var m = t.match(/assets\/app\.js\?v=([0-9A-Za-z_.-]+)/);
+        if (!m || m[1] === APP_VER) return;
+        /* 같은 불일치로 30초 안에 두 번 다시 불러오지 않습니다 — 낡은 문서를 계속 받을 때 무한 새로고침 방지. */
+        try {
+          var last = Number(sessionStorage.getItem('jkcm:verreload') || 0);
+          if (Date.now() - last < 30000) return;
+          sessionStorage.setItem('jkcm:verreload', String(Date.now()));
+        } catch (e0) { }
+        try {
+          var qs = 'v=' + Date.now() + (location.search ? '&' + String(location.search).replace(/^\?/, '').replace(/(^|&)v=[^&]*/g, '').replace(/^&/, '') : '');
+          if (/&$/.test(qs)) qs = qs.slice(0, -1);
+          location.replace(location.pathname + '?' + qs + (location.hash || ''));
+        } catch (e) { try { location.reload(); } catch (e2) { } }
+      })
+      .catch(function () { verBusy = false; });
+  }
   document.addEventListener('DOMContentLoaded', function () {
     var rb = $('#refreshBtn');
     if (rb) rb.addEventListener('click', refreshData);
@@ -7022,8 +7084,7 @@
     });
     var mbtn = $('#mailBtn');
     if (mbtn) {
-      if (isTeam()) mbtn.style.display = 'none';
-      mbtn.addEventListener('click', function () { if (isTeam()) return; if (window.JKCM_MAIL) window.JKCM_MAIL.open(); });
+      mbtn.addEventListener('click', function () { if (window.JKCM_MAIL) window.JKCM_MAIL.open(); });
     }
     var rs = $('#rsync');
     if (rs) { try { var ls = localStorage.getItem('jkcm:lastSync'); if (ls) rs.textContent = '마지막 동기화 ' + ls; } catch (e) {} }
@@ -7349,6 +7410,9 @@
         return;
       }
     });
+    checkAppVer();
+    document.addEventListener('visibilitychange', function () { if (!document.hidden) checkAppVer(); });
+    window.addEventListener('focus', checkAppVer);
     route();
   });
 })();

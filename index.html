@@ -101,7 +101,11 @@
   function unlock(token, who) {
     try { localStorage.setItem(GATE.key, JSON.stringify({ at: Date.now(), tok: token || '', who: who || '' })); } catch (e) { }
   }
-  function go() { location.replace(GATE.target + (location.search || '') + (location.hash || '')); }
+  function go() {
+    /* 2026-12-28 — 캐시를 피해 새 app.html 을 받습니다. 예전 화면·캐시 때문에 탭 구성이 예전대로 남지 않게 합니다. */
+    var qs = 'v=' + Date.now() + (location.search ? '&' + String(location.search).replace(/^\?/, '') : '');
+    location.replace(GATE.target + '?' + qs + (location.hash || ''));
+  }
 
   function normCode(s) { return String(s || '').replace(/[^0-9A-Za-z]/g, '').toUpperCase(); }
   function sha256Hex(text) {

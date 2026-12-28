@@ -15,7 +15,7 @@
      · 수신자 그룹(localStorage) · 수신자별 개별 큐 · {{RECIPIENT}} 자동 치환
      · HTML 서식 복사(ClipboardItem text/html + plain fallback) · 네이버웍스 열기 · mailto 보조
      · 발송 로그(localStorage) · 상태 변경 · CSV 내보내기
-     · 관리자 전용 — 팀 열람 모드(?view=team, role=member) 차단
+     · 팀원(일반 모드)도 사용 — 2026-12-28 지시로 팀 열람 모드 차단을 해제했습니다.
    실제 외부 메일 발송은 하지 않는다. 네이버웍스 작성창에서 사용자가 직접 보낸다.
    ========================================================================== */
 (function () {
@@ -416,23 +416,13 @@
     root = null;
     document.removeEventListener('keydown', onKey, true);
   }
-  function blockMsg() {
-    close();
-    var d = document.createElement('div');
-    d.className = 'mm-modal'; d.id = 'jkMailModal';
-    d.innerHTML = '<div class="mm-card mm-block" role="dialog" aria-modal="true" aria-label="메일 발송기 사용 불가">' +
-      '<div class="mm-head"><strong>✉ 캐마 투자자 메일 발송기</strong><button class="mm-x" type="button" aria-label="닫기">×</button></div>' +
-      '<p class="mm-blockmsg">팀 열람 모드에서는 사용할 수 없습니다.<br>메일 발송기·발송 로그·이메일 주소는 관리자 전용입니다.</p></div>';
-    document.body.appendChild(d);
-    d.addEventListener('click', function (e) { if (e.target === d || (e.target.closest && e.target.closest('.mm-x'))) { if (d.parentNode) d.parentNode.removeChild(d); } });
-  }
   function mount() {
     close();
     root = document.createElement('div');
     root.className = 'mm-modal'; root.id = 'jkMailModal';
     root.innerHTML = '<div class="mm-card" role="dialog" aria-modal="true" aria-label="캐마 투자자 메일 발송기">' +
       '<div class="mm-head"><strong>✉ 캐마 투자자 메일 발송기</strong>' +
-      '<span class="mm-sub">NAI Korea 레이아웃 4종 · 계절·특별일 테마 · 수신자별 개별 메일 · 네이버웍스 서식 복사 · 발송 로그 (관리자 전용)</span>' +
+      '<span class="mm-sub">NAI Korea 레이아웃 4종 · 계절·특별일 테마 · 수신자별 개별 메일 · 네이버웍스 서식 복사 · 발송 로그</span>' +
       '<div class="mm-tabs"><button type="button" data-mmtab="compose">작성</button><button type="button" data-mmtab="groups">수신자 그룹</button><button type="button" data-mmtab="log">발송 로그</button></div>' +
       '<button class="mm-x" type="button" aria-label="닫기">×</button></div>' +
       '<div class="mm-body" id="mmBody"></div></div>';
@@ -1008,14 +998,12 @@
 
   /* ── 열기 ── */
   function open() {
-    if (isTeam()) { blockMsg(); return; }
     if (!TPL_ORDER.length) { window.alert('메일 템플릿을 불러오지 못했습니다.'); return; }
     if (!S.queue.length) { S.queue = [blankRec()]; S.qi = 0; }
     if (root) { close(); }
     mount();
   }
   function openRecipient(o) {
-    if (isTeam()) { blockMsg(); return; }
     if (!TPL_ORDER.length) { window.alert('메일 템플릿을 불러오지 못했습니다.'); return; }
     o = o || {};
     S.queue = [{ own: o.owner || '', n: o.n || o.who || '', t: o.t || '', dept: o.dept || '', e: o.email || '', group: '직접 선택' }];
@@ -1024,7 +1012,6 @@
     mount();
   }
   function openGroup(id) {
-    if (isTeam()) { blockMsg(); return; }
     GED = null; S.tab = 'compose'; useGroup(id);
     if (!root) mount();
   }
