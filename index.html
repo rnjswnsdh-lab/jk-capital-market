@@ -5,14 +5,28 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
 <title>JK 캐피탈마켓 — 접속</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Great+Vibes&display=swap">
 <style>
   :root{color-scheme:dark}
   *{box-sizing:border-box}
-  html,body{margin:0;height:100%}
+  html,body{margin:0;height:100%;overflow-x:clip}
   body{background:radial-gradient(120% 90% at 50% 0%,#1b2b3f 0%,#0d1725 55%,#070d15 100%);
     font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",sans-serif;
     display:flex;align-items:center;justify-content:center;padding:24px 16px;min-height:100vh}
-  .gate-card{width:100%;max-width:430px;background:#121e2d;border:1px solid #24374d;border-radius:18px;
+  /* 2026-12-28 — 배경 필기체 워터마크 'JK Capital Market' (인증 카드 뒤 레이어) */
+  .gate-bg{position:fixed;inset:0;z-index:0;pointer-events:none;user-select:none;-webkit-user-select:none;
+    overflow:hidden;display:flex;flex-direction:column;align-items:center;justify-content:space-between;
+    padding:clamp(10px,1.35vh,18px) 10px;text-align:center}
+  .gate-bg-line{display:block;font-family:'Great Vibes','Snell Roundhand','Apple Chancery','Brush Script MT',cursive;
+    font-weight:400;font-style:normal;font-size:clamp(4.2rem,10.5vw,10rem);line-height:1.25;white-space:nowrap;
+    background:linear-gradient(180deg,#e8f1fb 0%,#9dc0e6 58%,#6f97c2 100%);
+    -webkit-background-clip:text;background-clip:text;color:transparent;-webkit-text-fill-color:transparent;
+    opacity:.22;filter:drop-shadow(0 0 28px rgba(157,192,230,.20))}
+  .gate-bg-l2{opacity:.19}
+  @media (max-width:560px){.gate-bg-line{font-size:clamp(4.2rem,17.5vw,6.4rem)}}
+  .gate-card{position:relative;z-index:1;width:100%;max-width:430px;background:#121e2d;border:1px solid #24374d;border-radius:18px;
     padding:30px 26px 24px;box-shadow:0 26px 70px rgba(0,0,0,.55)}
   .gate-brand{font-size:13px;letter-spacing:.16em;font-weight:800;color:#9dc0e6;text-transform:uppercase}
   .gate-brand b{color:#fff}
@@ -39,6 +53,12 @@
 </style>
 </head>
 <body>
+
+<!-- 배경 워터마크 — 장식용(스크린리더·선택·클릭 제외) -->
+<div class="gate-bg" aria-hidden="true">
+  <span class="gate-bg-line gate-bg-l1">JK Capital</span>
+  <span class="gate-bg-line gate-bg-l2">Market</span>
+</div>
 
 <!-- ─────────── 접속 게이트 — 인증 전에는 데이터 스크립트를 불러오지 않습니다 ─────────── -->
 <section class="gate-card" aria-label="접속 인증">
