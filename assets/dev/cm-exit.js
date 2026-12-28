@@ -2549,6 +2549,13 @@
   var RANK_JUDGE_OPTS = [['go', '수임 추진'], ['pass', '보류']];
   function rankJudgeChips(p) {
     var cur = judgeOf(p.id);
+    /* 팀원(일반 모드)·미리보기에서는 수임 추진·보류를 바꾸지 못하고 현재 상태만 봅니다(2026-12-28). */
+    if (!isAdminMode()) {
+      return '<div class="jchips rjchips">' + RANK_JUDGE_OPTS.map(function (s) {
+        var on = cur === s[0];
+        return '<span class="jchk ro jc-' + s[0] + (on ? ' on' : '') + '" title="관리자만 변경"><span>' + s[1] + '</span></span>';
+      }).join('') + '</div>';
+    }
     return '<div class="jchips rjchips">' + RANK_JUDGE_OPTS.map(function (s) {
       var on = cur === s[0];
       return '<label class="jchk jc-' + s[0] + (on ? ' on' : '') + '" data-judge="' + esc(p.id) + '|' + s[0] + '" data-jtoggle="1">' +

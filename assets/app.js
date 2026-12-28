@@ -263,7 +263,7 @@
   }
   window.JKCM_JUDGE = {
     get: function (id) { return judgeNorm((ST.judge || {})[id]); },
-    set: function (id, v) { setJudge(id, v); syncJudge(id); }
+    set: function (id, v) { if (isTeam()) return; setJudge(id, v); syncJudge(id); }
   };
   /* ── 수임 추진·보류(판단) 서버 동기화 — 2026-12-28 지시 ─────────────────────────
      · 지금까지 판단(ST.judge)·탭핑 지정(ST.pin['asset:<id>'])은 이 브라우저(localStorage jkcm:state:v2)에만 있어
@@ -1336,6 +1336,13 @@
      역산 매각가 표 순위 칸의 체크박스(cm-exit.js rankJudgeChips)와 같은 상태를 씁니다(data-jtoggle). */
   function judgeChips(p) {
     var cur = judgeNorm((ST.judge || {})[p.id]);
+    /* 팀원(일반 모드)은 수임 추진·보류를 바꾸지 못하고 현재 상태만 봅니다(2026-12-28). */
+    if (isTeam()) {
+      return '<div class="jchips">' + [['go', '수임 추진'], ['pass', '보류']].map(function (s) {
+        var on = cur === s[0];
+        return '<span class="jchk ro jc-' + s[0] + (on ? ' on' : '') + '" title="관리자만 변경"><span>' + s[1] + '</span></span>';
+      }).join('') + '</div>';
+    }
     return '<div class="jchips">' + [['go', '수임 추진'], ['pass', '보류']].map(function (s) {
       var on = cur === s[0];
       return '<label class="jchk jc-' + s[0] + (on ? ' on' : '') + '" data-judge="' + esc(p.id) + '|' + s[0] + '" data-jtoggle="1">' +
@@ -1931,8 +1938,9 @@
        내부용에서 적은 「배포용 비고」가 배포용 표의 비고 칸에 그대로 들어갑니다.
      · 자본구조 초기값은 기존 데이터에 있는 값만 옮깁니다 — capOf(p).txt(자본구조 정리) 또는 자산 facts(펀드/리츠 · 매입가 · 매입시기 · 차입).
        없는 물건은 빈칸(새 사실을 넣지 않습니다).
-     · 선택은 ST.asMode(jkcm:state:v2)에 저장 — 관리자 기본 내부용, 팀 열람 모드(isTeam)는 늘 배포용(내부용 버튼 숨김). */
-  function asMode() { if (isTeam()) return 'dist'; return ST.asMode === 'dist' ? 'dist' : 'int'; }
+     · 선택은 ST.asMode(jkcm:state:v2)에 저장 — 기본 내부용(정상 물건 화면). 관리자·팀원 모두 「내부용 ↔ 배포용」 토글로 볼 수 있습니다.
+       (2026-12-28 지시 — 팀원을 배포용으로 강제하지 않고 정상 물건 화면을 보여 줍니다. 수임 추진·자본구조·배포용 비고 편집은 관리자만.) */
+  function asMode() { return ST.asMode === 'dist' ? 'dist' : 'int'; }
   /* 물건별 자본구조 기본 문구 — 데이터에 실제로 있는 값만: ① 자본구조 정리(capOf(p).txt) ② 자산 facts(펀드/리츠·소유·차입·매입가·매입시기) */
   function asCapDef(p) {
     var c = capOf(p);
@@ -1950,6 +1958,14 @@
   /* 내부용 물건 행 — 이름 아래 「자본구조」·「배포용 비고」 제자리 편집 칸 */
   function asNotesHTML(p) {
     var pfx = 'prop:' + p.id + ':';
+    /* 팀원(일반 모드)은 자본구조·배포용 비고를 편집하지 못하고 저장된 값만 봅니다(2026-12-28). */
+    if (isTeam()) {
+      var capV = eoGet(pfx + 'cap', asCapDef(p)), pnV = eoGet(pfx + 'pn', '');
+      return '<span class="asd-notes">' +
+        '<span class="asd-sub asd-capline"><span class="asd-l asd-cap-l">자본구조</span><span class="asd-ro">' + (capV ? esc(capV) : '<span class="mut">—</span>') + '</span></span>' +
+        '<span class="asd-sub asd-pnline"><span class="asd-l asd-pn-l">배포용 비고</span><span class="asd-ro">' + (pnV ? esc(pnV).replace(/\n/g, '<br>') : '<span class="mut">—</span>') + '</span></span>' +
+        '</span>';
+    }
     return '<span class="asd-notes">' +
       '<span class="asd-sub asd-capline"><span class="asd-l asd-cap-l">자본구조</span>' + edMulti(pfx + 'cap', asCapDef(p), 'ed-cap asd-ed') + '</span>' +
       '<span class="asd-sub asd-pnline"><span class="asd-l asd-pn-l">배포용 비고</span>' + edMulti(pfx + 'pn', '', 'ed-pn asd-ed') + ' ' + edRowBadge(pfx) + '</span>' +
@@ -1959,18 +1975,21 @@
     var m = asMode(), team = isTeam();
     return '<div class="asd-mode" role="group" aria-label="물건 리스트 구분">' +
       '<span class="asd-mode-l">리스트</span>' +
-      (team ? '' : '<button class="btn sm asd-mbtn' + (m === 'int' ? ' on' : '') + '" type="button" data-asmode="int" aria-pressed="' + (m === 'int') + '">내부용</button>') +
+      '<button class="btn sm asd-mbtn' + (m === 'int' ? ' on' : '') + '" type="button" data-asmode="int" aria-pressed="' + (m === 'int') + '">내부용</button>' +
       '<button class="btn sm asd-mbtn' + (m === 'dist' ? ' on' : '') + '" type="button" data-asmode="dist" aria-pressed="' + (m === 'dist') + '">배포용</button>' +
       (m === 'dist' ? '<button class="btn sm asd-pdf" type="button" data-aspdf="1">PDF로 저장</button>' : '') +
-      '<span class="cnt">' + (team ? '팀 열람 모드 — 배포용으로 표시됩니다' : (m === 'dist'
-        ? '배포용 — IRR·역산 매각가·수임 추진·내부 자본구조를 숨기고 외부 공개 항목, 진행 상황 배지(타 자문사·우협 대상자 포함), 「배포용 비고」만 표시합니다'
-        : '내부용 — 기존 물건 목록 전체와 물건별 「자본구조」·「배포용 비고」를 함께 편집합니다')) + '</span>' +
+      '<span class="cnt">' + (team
+        ? (m === 'dist'
+          ? '일반 모드 · 배포용 — IRR·역산 매각가·수임 추진·내부 자본구조를 숨기고 외부 공개 항목, 진행 상황 배지, 「배포용 비고」만 표시합니다'
+          : '일반 모드 · 내부용 — 물건 목록 전체와 상세를 봅니다(수임 추진·자본구조·배포용 비고 편집은 관리자만)')
+        : (m === 'dist'
+          ? '배포용 — IRR·역산 매각가·수임 추진·내부 자본구조를 숨기고 외부 공개 항목, 진행 상황 배지(타 자문사·우협 대상자 포함), 「배포용 비고」만 표시합니다'
+          : '내부용 — 기존 물건 목록 전체와 물건별 「자본구조」·「배포용 비고」를 함께 편집합니다')) + '</span>' +
       '</div>';
   }
   function bindAsMode(redraw) {
     document.querySelectorAll('[data-asmode]').forEach(function (b) {
       b.addEventListener('click', function () {
-        if (isTeam()) return;
         ST.asMode = b.getAttribute('data-asmode') === 'dist' ? 'dist' : 'int';
         save();
         var y = (typeof window.scrollY === 'number') ? window.scrollY : 0;
@@ -5681,9 +5700,10 @@
     if (p.sec === '물류' && window.JKCM_NLIC) { try { h += nlicTenantsHTML(p); } catch (eNlic) { /* noop */ } }
 
     /* 판단 층 — 딜브릿지 cm2027 과 같은 값. 2026-12-24 지시로 '수임 추진·보류·미정' 3개만 둡니다. */
-    h += '<div class="dsec"><h3>② 판단 <span class="sub2">회의에서 정하는 값 · 서버에 자동 저장</span></h3>' +
+    h += '<div class="dsec"><h3>② 판단 <span class="sub2">' + (isTeam() ? '회의에서 정하는 값 · 관리자만 변경' : '회의에서 정하는 값 · 서버에 자동 저장') + '</span></h3>' +
       '<div class="chips">' + JUDGE_OPTS.map(function (s) {
         var on = judgeNorm((ST.judge || {})[p.id]) === s[0];
+        if (isTeam()) return '<span class="chip ro' + (on ? ' on' : '') + '" title="관리자만 변경">' + esc(s[1]) + '</span>';
         return '<button type="button" class="chip' + (on ? ' on' : '') + '" data-judge="' + esc(p.id) + '|' + s[0] + '">' + esc(s[1]) + '</button>';
       }).join('') + '</div>' +
       '<p class="kv-note">상태를 정하고 아래 기록에 근거를 남기면 회의 탭·운용사 카드에 함께 뜹니다. 딜브릿지가 시트에 남긴 값(CM·상태·CM·메모)이 있으면 여기에 표시합니다' +
@@ -6917,8 +6937,8 @@
       stf.sec = 'ALL'; stf.zone = 'ALL'; stf.qtr = 'ALL'; stf.area = 'ALL'; stf.owner = 'ALL'; stf.year = 'ALL'; stf.tap = 'ALL'; stf.txt = '';
       if (!stf.limit || stf.limit < PROPS.length) stf.limit = PROPS.length;
       ST.open = ST.open || {}; ST.open['asset:' + parts[1]] = 1; save();
-      /* 2026-12-24 — 배포용(관리자) 상태에서 아티클의 물건 링크(#/asset/<id>)로 들어오면 그 물건 상세가 펼쳐지는 내부용으로 돌립니다(배포용 표에는 상세가 없음). 팀 열람 모드는 배포용 고정. */
-      if (!isTeam() && asMode() === 'dist') { ST.asMode = 'int'; save(); }
+      /* 2026-12-24 — 배포용 상태에서 아티클의 물건 링크(#/asset/<id>)로 들어오면 그 물건 상세가 펼쳐지는 내부용으로 돌립니다(배포용 표에는 상세가 없음). 팀원도 같은 규칙. */
+      if (asMode() === 'dist') { ST.asMode = 'int'; save(); }
       assetsView();
       var _el = document.getElementById('w-asset-' + parts[1]);
       if (_el && _el.scrollIntoView) _el.scrollIntoView({ block: 'center' });
@@ -7043,6 +7063,7 @@
       var jg = e.target.closest('[data-judge]');
       if (jg) {
         e.preventDefault(); e.stopPropagation();
+        if (isTeam()) return;   /* 팀원(일반 모드)은 수임 추진·보류를 바꾸지 못합니다(2026-12-28). */
         var jj = String(jg.getAttribute('data-judge')).split('|');
         var jopt = judgeNorm(jj[1]);
         var jcur = judgeNorm((ST.judge || {})[jj[0]]);
@@ -7271,6 +7292,7 @@
     document.addEventListener('focusout', function (e) {
       var el = e.target && e.target.closest ? e.target.closest('.ed[contenteditable]') : null;
       if (!el) return;
+      if (isTeam()) return;   /* 팀원(일반 모드)은 제자리 편집값을 저장하지 않습니다(2026-12-28). */
       var key = el.getAttribute('data-eo'), dflt = el.getAttribute('data-ed') || '';
       if (!key) return;
       var v = edTextOf(el);
