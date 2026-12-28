@@ -207,6 +207,7 @@
   var SKEY = 'jkcm:state:v2';
   var ST = (function () { try { return JSON.parse(localStorage.getItem(SKEY) || '{}'); } catch (e) { return {}; } })();
   ST.pin = ST.pin || {}; ST.st = ST.st || {}; ST.log = ST.log || {}; ST.f = ST.f || {}; ST.contacts = ST.contacts || {}; ST.proj = ST.proj || {}; ST.moved = ST.moved || {}; ST.sict = ST.sict || {};
+  ST.judge = ST.judge || {}; ST.judgeAt = ST.judgeAt || {};
   function save() { try { localStorage.setItem(SKEY, JSON.stringify(ST)); } catch (e) {} }
   /* 자산 판단 상태 — 2026-12-24 지시로 '수임 추진'·'보류'·'미정' 3개로 축소.
      표시 라벨은 2026-12-24 지시로 '패스' → '보류'로 변경(내부 값·저장값 'pass' 와 옛 표기 '패스'는 그대로 호환).
@@ -240,17 +241,20 @@
      · 보류·미정으로 바꾸면 탭핑 해제: ST.pin 기록을 지우고 · 기록 「수임 추진 해제 — 재개」 */
   function setJudge(id, v) {
     var to = judgeNorm(v), prev = judgeNorm((ST.judge || {})[id]);
+    var at = nowStr();
     ST.judge = ST.judge || {}; ST.judge[id] = to;
+    ST.judgeAt = ST.judgeAt || {}; ST.judgeAt[id] = at;
     ST.pin = ST.pin || {};
     var pk = 'asset:' + id;
     if (to === 'go') {
-      if (!ST.pin[pk]) ST.pin[pk] = { at: nowStr() };
+      if (!ST.pin[pk]) ST.pin[pk] = { at: at };
       if (prev !== 'go') tapAct(id, '수임 추진 — 회의 안건으로 올림');
     } else if (prev === 'go') {
       delete ST.pin[pk];
       tapAct(id, '수임 추진 해제 — 재개');
     }
     save();
+    cmJudgePush(id);   /* 서버에도 비동기로 저장 — 실패해도 이 브라우저 값은 그대로 (2026-12-28) */
   }
   function tapAct(id, note) {
     var arr = readAct('asset', id);
@@ -261,6 +265,148 @@
     get: function (id) { return judgeNorm((ST.judge || {})[id]); },
     set: function (id, v) { setJudge(id, v); syncJudge(id); }
   };
+  /* ── 수임 추진·보류(판단) 서버 동기화 — 2026-12-28 지시 ─────────────────────────
+     · 지금까지 판단(ST.judge)·탭핑 지정(ST.pin['asset:<id>'])은 이 브라우저(localStorage jkcm:state:v2)에만 있어
+       다른 기기·브라우저에서 열거나 로그아웃 뒤 다시 들어오면 사라졌습니다.
+     · 저장: Apps Script `meta` 시트 key-value 한 줄(키 cm_judge_state:jkcm) — CmJudgeState.gs
+         GET  ?type=cm_judge_state&token=…                              → { ok, judge:{ <id>:{ v, at } } }
+         POST  action=cm_judge_save { token, judge:{ <id>:{ v, at } } }  → 서버가 물건별 at 최신 우선으로 병합해 돌려줍니다
+     · 인증: 접속 게이트 토큰(jkcm:gate:v1 의 tok — 접속코드 해시 또는 이메일 OTP 세션 토큰). 서버가 관리자만 허용합니다.
+     · 화면: 누르는 즉시 localStorage 에 저장(즉시 반응) → 서버에는 비동기로 보냅니다.
+       실패하면 `jkcm:judgequeue:v1` 에 남겨 두고 다음 접속·다음 판단 변경 때 다시 보냅니다(로컬 값은 그대로 유지).
+     · 병합: 물건별 시각(at, KST 'YYYY-MM-DD HH:mm')이 더 새로운 쪽이 이깁니다. 'none' 도 at 과 함께 남겨 지운 것도 전파합니다. */
+  var CJS = { busy: false, again: false, state: 'idle', retry: 0 };
+  var CJQ = 'jkcm:judgequeue:v1';
+  function cmJudgeTok() {
+    var g = gateState();
+    return String((g && g.tok) || CTS.tok || '');
+  }
+  function cmJudgeQRead() {
+    try { var o = JSON.parse(localStorage.getItem(CJQ) || '{}'); return (o && typeof o === 'object' && !Array.isArray(o)) ? o : {}; } catch (e) { return {}; }
+  }
+  function cmJudgeQWrite(q) {
+    try { if (q && Object.keys(q).length) localStorage.setItem(CJQ, JSON.stringify(q)); else localStorage.removeItem(CJQ); } catch (e) {}
+  }
+  /* 이 브라우저의 판단 기록 — 값과 물건별 시각(at). 시각이 없는 옛 기록은 at '' 로 둡니다. */
+  function cmJudgeLocalRecs() {
+    var out = {}, j = ST.judge || {}, ja = ST.judgeAt || {}, pin = ST.pin || {};
+    Object.keys(j).forEach(function (id) {
+      var v = judgeNorm(j[id]);
+      out[id] = { v: v, at: String(ja[id] || (v === 'go' ? ((pin['asset:' + id] || {}).at || '') : '') || '') };
+    });
+    /* 2026-12-25 이전 '탭핑 지정'만 있고 판단이 없던 기록 → unifyPinJudge 와 같은 해석으로 '수임 추진' */
+    Object.keys(pin).forEach(function (k) {
+      if (k.indexOf('asset:') !== 0) return;
+      var id = k.slice(6);
+      if (out[id]) return;
+      out[id] = { v: 'go', at: String((pin[k] || {}).at || '') };
+    });
+    return out;
+  }
+  function cmJudgeSnap() {
+    var j = ST.judge || {}, o = {};
+    Object.keys(j).sort().forEach(function (id) { o[id] = judgeNorm(j[id]) + '|' + String((ST.judgeAt || {})[id] || ''); });
+    return JSON.stringify(o);
+  }
+  /* 서버 상태를 이 브라우저에 합칩니다 — 물건별 at 이 더 새로운 쪽이 이깁니다. 바뀌면 true. */
+  function cmJudgeMerge(serverJudge) {
+    var before = cmJudgeSnap();
+    var loc = cmJudgeLocalRecs(), ids = {}, out = {};
+    Object.keys(loc).forEach(function (id) { ids[id] = 1; });
+    Object.keys(serverJudge || {}).forEach(function (id) { ids[id] = 1; });
+    Object.keys(ids).forEach(function (id) {
+      var L = loc[id] || null, S = (serverJudge || {})[id] || null;
+      if (!S && !L) return;
+      var la = L ? String(L.at || '') : '', sa = S ? String(S.at || '') : '';
+      var pick = (S && (!L || sa > la)) ? S : L;
+      out[id] = { v: judgeNorm(pick.v), at: String(pick.at || '') };
+    });
+    ST.judge = ST.judge || {}; ST.judgeAt = ST.judgeAt || {}; ST.pin = ST.pin || {};
+    Object.keys(out).forEach(function (id) {
+      var r = out[id], pk = 'asset:' + id;
+      ST.judge[id] = r.v;
+      if (r.at) ST.judgeAt[id] = r.at;
+      if (r.v === 'go') { if (!ST.pin[pk]) ST.pin[pk] = { at: r.at || nowStr() }; else if (r.at) ST.pin[pk].at = r.at; }
+      else delete ST.pin[pk];
+    });
+    save();
+    return before !== cmJudgeSnap();
+  }
+  function cmJudgeRedraw() {
+    try { var y = (typeof window.scrollY === 'number') ? window.scrollY : 0; route(); window.scrollTo(0, y); } catch (e) {}
+  }
+  function cmJudgeToast(msg) { try { if (typeof window.naiToast === 'function') window.naiToast(msg, true); } catch (e) {} }
+  /* 이 브라우저에만 있는(또는 서버보다 새로운) 기록을 대기열에 올립니다. */
+  function cmJudgeQueueLocal(srv) {
+    var loc = cmJudgeLocalRecs(), q = cmJudgeQRead(), n = 0;
+    Object.keys(loc).forEach(function (id) {
+      var L = loc[id], S = (srv || {})[id];
+      if (judgeNorm(L.v) === 'none' && !L.at) return;   /* 옛 '미정' 메모는 굳이 올리지 않습니다 */
+      var same = S && judgeNorm(S.v) === judgeNorm(L.v) && String(S.at || '') === String(L.at || '');
+      var newer = S && String(L.at || '') > String(S.at || '');
+      if (!same && (!S || newer)) { q[id] = L; n++; }
+    });
+    if (n) cmJudgeQWrite(q);
+    return n;
+  }
+  function cmJudgePush(id) {
+    var recs = cmJudgeLocalRecs();
+    if (!recs[id]) return;
+    var q = cmJudgeQRead();
+    q[id] = recs[id];
+    cmJudgeQWrite(q);
+    cmJudgeFlush();
+  }
+  function cmJudgeFlush() {
+    if (CJS.busy) { CJS.again = true; return; }
+    if (CJS.state === 'denied') return;
+    var tok = cmJudgeTok(); if (!tok) return;
+    var q = cmJudgeQRead(); var ids = Object.keys(q);
+    if (!ids.length) return;
+    var now = nowStr(), sent = {};
+    ids.forEach(function (id) { if (!q[id].at) q[id].at = now; sent[id] = String(q[id].at || ''); });
+    cmJudgeQWrite(q);
+    CJS.busy = true;
+    fetch(CMAPI, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'cm_judge_save', token: tok, judge: q }) })
+      .then(function (r) { return r.text(); })
+      .then(function (t) { try { return JSON.parse(t); } catch (e) { return null; } })
+      .then(function (j) {
+        if (!j || !j.ok) {
+          if (j && (j.error === 'readonly' || j.error === 'unauthorized')) { CJS.state = 'denied'; return; }
+          throw new Error((j && j.error) || 'save_failed');
+        }
+        CJS.state = 'ready';
+        var cur = cmJudgeQRead();
+        Object.keys(sent).forEach(function (id) { if (cur[id] && String(cur[id].at || '') <= sent[id]) delete cur[id]; });
+        cmJudgeQWrite(cur);
+        if (j.judge) { var ch = cmJudgeMerge(j.judge); if (ch && !memLoginPending()) cmJudgeRedraw(); }
+      })
+      .catch(function () {
+        CJS.state = 'fail';
+        cmJudgeToast('수임 추진 서버 저장 실패 — 이 브라우저에 보관하고 다시 시도합니다');
+        clearTimeout(CJS.retry);
+        CJS.retry = setTimeout(function () { cmJudgeFlush(); }, 20000);
+      })
+      .then(function () {
+        CJS.busy = false;
+        if (CJS.again) { CJS.again = false; cmJudgeFlush(); }
+      });
+  }
+  /* 페이지를 열면(게이트 통과 후) 서버의 판단을 받아 이 브라우저 값과 합칩니다. */
+  function cmJudgePull() {
+    var tok = cmJudgeTok();
+    if (!tok) { CJS.state = 'noauth'; return; }
+    CJS.state = 'loading';
+    ctApiGet('type=cm_judge_state&token=' + encodeURIComponent(tok)).then(function (j) {
+      if (!j) { CJS.state = 'fail'; return; }
+      if (!j.ok) { CJS.state = (j.error === 'readonly' || j.error === 'unauthorized') ? 'denied' : 'fail'; return; }
+      CJS.state = 'ready';
+      var srv = j.judge || {};
+      var changed = cmJudgeMerge(srv);
+      if (changed && !memLoginPending()) cmJudgeRedraw();
+      if (cmJudgeQueueLocal(srv)) cmJudgeFlush();
+    }).catch(function () { CJS.state = 'fail'; });
+  }
   /* ── 물건 상태·실거래 오버라이드 (2026-12-24 지시) ─────────────────────────
      물건 목록·역산 매각가 표의 「상태 · 실거래」 칸에서 고친 값을 이 브라우저에만 저장합니다.
      ST.propState = { '<assetId>': { status, amount, date, buyer, at } } — 원본 assets/data.js 는 건드리지 않습니다.
@@ -5535,7 +5681,7 @@
     if (p.sec === '물류' && window.JKCM_NLIC) { try { h += nlicTenantsHTML(p); } catch (eNlic) { /* noop */ } }
 
     /* 판단 층 — 딜브릿지 cm2027 과 같은 값. 2026-12-24 지시로 '수임 추진·보류·미정' 3개만 둡니다. */
-    h += '<div class="dsec"><h3>② 판단 <span class="sub2">회의에서 정하는 값 · 이 브라우저에 저장</span></h3>' +
+    h += '<div class="dsec"><h3>② 판단 <span class="sub2">회의에서 정하는 값 · 서버에 자동 저장</span></h3>' +
       '<div class="chips">' + JUDGE_OPTS.map(function (s) {
         var on = judgeNorm((ST.judge || {})[p.id]) === s[0];
         return '<button type="button" class="chip' + (on ? ' on' : '') + '" data-judge="' + esc(p.id) + '|' + s[0] + '">' + esc(s[1]) + '</button>';
@@ -6864,6 +7010,7 @@
     var fa = $('#footAsof');
     if (fa && META.asof) fa.textContent = META.asof.replace(/-/g, '.');
     ctBoot();                       /* 사내 세션이면 담당자 메일 주소를 서버에서 받아 둡니다(화면 표시 없음) */
+    cmJudgePull();                  /* 수임 추진·보류 판단 서버 동기화 — 저장된 판단을 받아 이 브라우저 값과 합칩니다 (2026-12-28) */
     window.addEventListener('hashchange', route);
     window.addEventListener('resize', function () { syncHdrH(); fitMapScreen(); });
     syncHdrH();

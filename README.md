@@ -120,3 +120,13 @@
 - 물건 DB(`assets/data.js` 의 assets)에 같은 물건이 있으면 이름표를 눌러 `#/asset/<id>` 로 이동합니다.
   연결은 **이름 일치** 또는 **매도인 일치 + 매각면적 1평 이내** 일 때만 붙입니다(추정 연결 없음).
 - 옛 18건 표는 화면에서 뺐고, 그때의 숨김 상태(`cmDel`)는 `pjArch` 로 한 번 보관한 뒤 새 목록과 분리했습니다.
+
+## 수임 추진·보류(판단) 서버 동기화 (2026-12-28)
+
+- 물건 판단(`ST.judge` — 수임 추진·보류·미정)과 `ST.pin['asset:<id>']`(수임 추진 지정 시각)를
+  이 브라우저(localStorage `jkcm:state:v2`)에 쓰는 것과 동시에 사내 Apps Script(`CMAPI`)에 비동기로 저장합니다.
+- 서버 소스: `apps-script/CmJudgeState.gs` — 같은 스프레드시트의 `meta` 시트 key-value 한 줄(키 `cm_judge_state:jkcm`).
+  `GET ?type=cm_judge_state&token=…` · `POST action=cm_judge_save { token, judge: { <id>: { v, at } } }` — 관리자만(접속코드 토큰 또는 관리자 이메일 OTP 세션).
+- 병합: 물건별 시각 `at`(KST `YYYY-MM-DD HH:mm`)이 더 새로운 쪽이 이깁니다. 해제(`none`)도 `at`과 함께 남겨 다른 기기로 전파합니다.
+- 화면을 열면 게이트 토큰으로 서버 값을 받아 이 브라우저 값과 합치고, 판단을 누르면 즉시 로컬 저장 뒤 서버로 보냅니다.
+  전송 실패는 `jkcm:judgequeue:v1` 에 보관해 다음 접속·다음 판단 변경 때 다시 보냅니다(로컬 값은 유지).
