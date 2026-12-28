@@ -13,8 +13,8 @@
      (이전 70% 환산 × 운영비 25% 이중 할인 → 매입원본 대비 40~50%로 무너졌던 것을 잣대 v2와 같이 바로잡음).
    · 역산 매각가 = "이 물건을 사려는 매수자가 요구수익률을 맞추는 최대 매수 가능 가격".
        Core/Core+  : 사내 요구수익률 프로필 NAI_VAL_CORE.VA_PROFILE['코어 앤 코어플러스']
-                     = IRR 7.0% · CoC 5.5% (2026-12-23 통합 — 코어·코어플러스 7% · CoC 5.5%)
-                     · IRR 기준 역산(레버드 IRR 7.0%)과 CoC 기준 역산(평균 CoC 5.5%)을 각각 풀고
+                     = IRR 10.0% · CoC 6.0% (2026-12-28 상향 — 코어·코어플러스 IRR 10.0% · CoC 6.0%)
+                     · IRR 기준 역산(레버드 IRR 10.0%)과 CoC 기준 역산(평균 CoC 6.0%)을 각각 풀고
                        보수적(작은 값)을 Core/Core+ 역산 매각가로 씁니다.
        Value-Add   : 밸류애드 IRR 12.0% (같은 프로필) · 증축 · 데이터센터 컨버전은 valuation.js VA_STRAT
                      기본값을 그대로 씁니다. 호텔 컨버전은 2026-12-24 지시로 ADR 기반 4성급 호텔 모델
@@ -145,7 +145,7 @@
   /* ─────────────── 요구수익률 프로필 (기본값) ─────────────── */
   function baseProfile() {
     var P = VC() && VC().VA_PROFILE;
-    var core = (P && P['코어 앤 코어플러스']) || { irr: 7.0, coc: 5.5 };
+    var core = (P && P['코어 앤 코어플러스']) || { irr: 10.0, coc: 6.0 };
     var va = (P && P['밸류애드']) || { irr: 12.0, coc: 7.5 };
     return { coreIrr: Number(core.irr), coreCoc: Number(core.coc), vaIrr: Number(va.irr) };
   }
@@ -779,7 +779,7 @@
 
   /* ─────────────── 시장 비교(시장 임대료 가정) — 2026-12-24 지시: 원센티널(off-031) ───────────────
      실적 렌트롤이 없는 물건은 시장 임대료 가정(RSquare 26.3Q)으로 계산합니다. 단순 자본환원
-     (NOI ÷ Exit Cap) 시장 비교값을 우리 역산 매각가(IRR 7.0% · CoC 5.5% 역산)와 구분해 병기합니다.
+     (NOI ÷ Exit Cap) 시장 비교값을 우리 역산 매각가(요구수익률 Core/Core+ IRR·CoC 역산)와 구분해 병기합니다.
      수치는 mk(시장 가정)와 같은 함수·상수로 계산합니다(하드코딩 아님). */
   var MKT_COMPARE = {
     'off-031': { label: '시장 비교(시장 임대료 가정 — 실적 렌트롤 미확인)' }
@@ -1104,7 +1104,7 @@
        모든 가정을 물건별로 고치면 그 물건의 호텔 컨버전 계산이 즉시 다시 계산됩니다.
      · 보정값은 localStorage 'jkcm:hoteladj:v1:<assetId>' 에 저장해 다시 열어도 유지하고,
        기본값은 HOTEL_M · 프로필(밸류애드 IRR)이며 일반(팀) 모드에는 기본값 기준 결과만 보입니다.
-     · 보정값은 호텔 컨버전 산정 안에서만 씁니다(코어 7% · 증축 · DC 전략 계산에는 쓰지 않음). */
+     · 보정값은 호텔 컨버전 산정 안에서만 씁니다(코어 요구수익률 · 증축 · DC 전략 계산에는 쓰지 않음). */
   var HADJ_PREFIX = 'jkcm:hoteladj:v1:';
   var HADJ_KEYS = ['roomPy', 'adr', 'occ', 'roomShare', 'gopMargin', 'ownerCost', 'growth', 'exitCap', 'capPerPy', 'hold', 'exitCost', 'acqPct', 'ltv', 'rate', 'vaIrr', 'benchPerKey', 'benchPerKeyMkt'];
   var HADJ_FIELDS = [
@@ -2984,7 +2984,7 @@
       '<tr><th>임대료 · 공실</th><td>렌트롤 Effective ' + comma(mk && mk.rentWon ? mk.rentWon : 102975) + '원/평·월(임대면적 기준) · 현행 공실 ' + n2(mk ? mk.vacPct : 10.85) + '%(' + esc((mk && mk.vacBasis) || '4층 1개 층') + ')</td><td>오피스 신규 164,440원/평·월 · 관리비 58,350원/평 · 입주율 80.45%(공실 2,351.31평) · 연 3% 상승</td></tr>' +
       '<tr><th>매입가</th><td>매도인 매입원본 ' + comma(r0.basisTotal != null ? r0.basisTotal : 2375) + '억(2022.4Q 2,232억 + 부대 6.4% 가정)</td><td>' + comma(A.buy) + '억(+부대 ' + n1(A.acq) + ' = ' + comma(A.total) + '억) / ' + comma(Bc.buy) + '억(+부대 ' + n1(Bc.acq) + ' = ' + comma(Bc.total) + '억)</td></tr>' +
       '<tr><th>보유 · Exit</th><td>보유 5년 · Exit Cap CBD 26.3Q 4.2% · 매각비용 0.5%</td><td>보유 5년(2026-12-31→2031-11-30) · Exit Cap 4.20%(보증금 제외)</td></tr>' +
-      '<tr><th>요구수익률 · 결과</th><td>Core/Core+ IRR 7.0% · CoC 5.5% 보수적 역산 → <b>' + (r0.core.price != null ? comma(r0.core.price) : '2,321') + '억</b>(호텔 컨버전 ' + (r0.va && r0.va.hotel && r0.va.hotel.price != null ? comma(r0.va.hotel.price) + '억' : '—') + '은 조건부·참고)</td><td>1종 IRR 10.93% / 3종 15.75% / 합계 14.03%(3,500) · Project IRR 8.74% → 매각가치 5,381.2억</td></tr>' +
+      '<tr><th>요구수익률 · 결과</th><td>Core/Core+ IRR ' + n1(profile().coreIrr) + '% · CoC ' + n1(profile().coreCoc) + '% 보수적 역산 → <b>' + (r0.core.price != null ? comma(r0.core.price) : '2,321') + '억</b>(호텔 컨버전 ' + (r0.va && r0.va.hotel && r0.va.hotel.price != null ? comma(r0.va.hotel.price) + '억' : '—') + '은 조건부·참고)</td><td>1종 IRR 10.93% / 3종 15.75% / 합계 14.03%(3,500) · Project IRR 8.74% → 매각가치 5,381.2억</td></tr>' +
       '</tbody></table></div>' +
       '<p class="ananote">공통 연결고리 — CF 모델의 Exit Cap 4.20%(보증금 제외)는 우리 CBD 26.3Q Exit Cap 4.2%와 같은 값입니다. CF의 매각가치 5,381.2억은 매입가(4,210.5억/4,000억)·임대료(164,440원)·TI 0 가정에서 나온 값이므로 우리 역산 매각가와 직접 비교하지 말고 가정 차이와 함께 읽으십시오.</p></div>';
     return h;

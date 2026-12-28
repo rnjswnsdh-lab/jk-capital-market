@@ -46,7 +46,7 @@
                총사업비를 구한 뒤 공사비를 빼고, 토지가의 취득 부대비용 6.4% 를 떼어 냅니다.
                (연도별 균등 지출·안정화 즉시 매각을 가정한 보수적 단순식 — 가정이며 확정 매각가가 아님)
        Core/Core+ 열 = 같은 연면적의 '개발 후 안정화 자산'을 기존 역산 엔진(JKCM_EXIT.evalOf · Core/Core+
-               IRR 7.0% · CoC 5.5% 보수 · 보유 5년 · LTV 60% · 금리 5.7%)으로 산출한 역산 매각가(참고).
+               IRR 10.0% · CoC 6.0% 보수 · 보유 5년 · LTV 60% · 금리 5.7%)으로 산출한 역산 매각가(참고).
    · 종전부동산 (276건) — **실물 기준 + 개발 과정 기준 동시 검토**
        입력: 공개 자료에 적힌 대지면적(site) · 연면적(floor) 문자열만 파싱해 씁니다(없으면 미확인).
        실물(Core/Core+) = 연면적이 확인된 건만 기존 역산 엔진으로 산출(시장 임대료 가정 · 서울 주소만 —
@@ -497,12 +497,12 @@
   function profNow() {
     var E = exMod();
     if (E && E.profile) { try { return E.profile(); } catch (e) { /* noop */ } }
-    return { coreIrr: 7.0, coreCoc: 5.5, vaIrr: 12.0 };
+    return { coreIrr: 10.0, coreCoc: 6.0, vaIrr: 12.0 };
   }
   function adjNow() {
     var E = exMod();
     if (E && E.exitAdj) { try { return E.exitAdj(); } catch (e) { /* noop */ } }
-    return { coreIrr: 7.0, coreCoc: 5.5, vaIrr: 12.0, ltv: 60, rate: 5.7, hold: 5, capOffice: null, capLog: null, capHotel: null, capAdj: 0 };
+    return { coreIrr: 10.0, coreCoc: 6.0, vaIrr: 12.0, ltv: 60, rate: 5.7, hold: 5, capOffice: null, capLog: null, capHotel: null, capAdj: 0 };
   }
   function isAdm() { var E = exMod(); try { return !!(E && E.isAdmin && E.isAdmin()); } catch (e) { return false; } }
   /* Project GD 자문·진행 한 줄 — 표시 규칙(내부 이름 노출 / 배포용·팀 열람 이름 숨김)은 app.js 의 JKCM_GD_ADV_TEXT 하나만 따릅니다. */
