@@ -47,6 +47,11 @@
       return pv !== '1';
     } catch (e) { return true; }
   }
+  /* 2026-12-28 지시 — 밸류에이션 상세(산출 가정·상수·점수 구성·매입가 조정 시뮬레이션)를
+     팀원(일반 모드·미리보기)도 열람·사용합니다. 이 모듈의 조정은 모두 화면 메모리에서만
+     계산되는 로컬 미리보기이고 서버 저장 기능이 없습니다(수임 추진·보류는 cm-exit/app.js 가
+     isAdminMode() 로 계속 관리자 전용 유지). */
+  function detailMode() { return true; }
 
   /* ─────────────── 가정 상수 (화면 표시용 문자열 포함) ─────────────── */
   var ASSUME = {
@@ -956,7 +961,7 @@
       '<th>잔여 용적률</th><th>만기 · 상태</th><th>판단</th></tr></thead>';
   }
   function rowHTML(p, rank, adm, withOwner) {
-    if (adm === undefined) adm = isAdminMode();
+    if (adm === undefined) adm = detailMode();
     var sm = simOf(p);
     var c = sm ? viewCalc(sm) : calcOf(p);
     var s = sm ? sm.s : null;
@@ -992,7 +997,7 @@
 
   var HTML_CACHE = {};
   function ownerBlockHTML(owner) {
-    var adm = isAdminMode();
+    var adm = detailMode();
     var ck = 'owner:' + owner + '|' + RANK_SECTOR + '|' + (adm ? 'a' : 't');
     if (HTML_CACHE[ck]) return HTML_CACHE[ck];
     var allItems = ownerProps(owner);
@@ -1001,6 +1006,7 @@
     var items = allItems.filter(function (p) { return p.sec === RANK_SECTOR; });
     var arr = ranked(items);
     var h = '<div class="scorebox" id="scorebox-owner" data-owner="' + esc(owner) + '">' +
+      (!isAdminMode() ? '<p class="anapv-note">👁 일반 모드 · 로컬 미리보기 — 산출 가정·점수 구성과 매입가 시뮬레이션을 열람·사용할 수 있고, 조정값은 이 화면에서만 임시로 적용됩니다(서버 저장 안 됨).</p>' : '') +
       '<h4>📊 매입가 기준 수익성 · 밸류애드 가능성 순위' +
       (adm ? ' <span>잣대 ' + esc(VER) + ' · 수익성 40 · 밸류애드 25 · 진행도 20 · 자본구조 15</span>' : '') + '</h4>' +
       sectorTabsHTML(allItems) +
@@ -1040,7 +1046,7 @@
 
   /* ─────────────── ② 물건 상세 — 카드 ─────────────── */
   function assetCardHTML(p) {
-    var adm = isAdminMode();
+    var adm = detailMode();
     var baseC = calcOf(p);
     if (!baseC) return '';
     /* 매입가 조정 시뮬레이션이 이 물건에 걸려 있으면 조정가 기준으로 표시합니다. */
@@ -1054,6 +1060,7 @@
     var oRank = '—';
     for (var i = 0; i < oArr.length; i++) if (oArr[i].p.id === p.id) { oRank = (i + 1) + '위 / ' + oArr.length + '건'; break; }
     var h = '<div class="dsec scorecard" id="scorecard-' + esc(p.id) + '">' +
+      (!isAdminMode() ? '<p class="anapv-note">👁 일반 모드 · 로컬 미리보기 — 산출 가정·점수 구성과 매입가 시뮬레이션을 열람·사용할 수 있고, 조정값은 이 화면에서만 임시로 적용됩니다(서버 저장 안 됨).</p>' : '') +
       '<h3>📊 매입가 기준 수익성 · 밸류애드 가능성 <span class="sub2">' + (adm ? '잣대 ' + esc(VER) + ' · ' : '') + esc(p.sec || '') + ' ' + gRank + ' · ' + esc(ownerNameOf(p)) + ' 내 ' + oRank + '</span></h3>';
     if (!s) {
       h += '<p class="anawarn">' + esc(/^계산 제외/.test(c.reason || '') ? c.reason : ('산정 제외 — ' + (c.reason || '자료 부족'))) + '</p>';
@@ -1204,7 +1211,7 @@
       '</div>';
   }
   function rankBlockHTML(props) {
-    var adm = isAdminMode();
+    var adm = detailMode();
     var pop = props || propsAll();
     var ck = 'rank:' + RANK_SECTOR + ':' + pop.length + '|' + (adm ? 'a' : 't');
     if (HTML_CACHE[ck]) return HTML_CACHE[ck];
@@ -1271,7 +1278,7 @@
         '<span class="simqbtns" role="group" aria-label="임대면적 환산">' + abtns + '</span>' +
         '<span class="simarea-note">props.area(연면적)를 임대면적 100%로 그대로 적용(기본 — 오피스 계약면적≈연면적, 종로플레이스 13,835평 확인 · RSquare 명목임대료는 계약면적 평 기준) · 70% 환산은 전용면적 오적용 참고용 — 토글하면 전체 순위·점수가 바로 재계산됩니다</span>' +
       '</div>' +
-      '<div class="scoresim-note"><span class="siminfo">' + esc(simInfoText()) + '</span> · 행의 −/+ (10억 단위) 또는 숫자 입력으로 개별 매입가를 바꾸면 Entry Cap·IRR·역산 갭·점수·판정이 즉시 다시 계산됩니다. 일괄 조정을 바꾸면 개별 조정은 지워집니다.</div>' +
+      '<div class="scoresim-note"><span class="siminfo">' + esc(simInfoText()) + '</span> · 행의 −/+ (10억 단위) 또는 숫자 입력으로 개별 매입가를 바꾸면 Entry Cap·IRR·역산 갭·점수·판정이 즉시 다시 계산됩니다. 일괄 조정을 바꾸면 개별 조정은 지워집니다. <b>조정값은 이 화면에서만 쓰는 로컬 미리보기이며 서버·다른 팀원에게 저장되지 않습니다.</b></div>' +
     '</div>';
   }
   function syncSimCtl(scope) {
@@ -1328,7 +1335,7 @@
   /* 표 본문(tbody)만 다시 계산해 끼워 넣습니다. 슬라이더·체크박스 노드는 건드리지 않아
      드래그 중에도 튀지 않고, <details> 펼침·표 스크롤 위치도 그대로 유지됩니다. */
   function refreshRankBlock(el) {
-    var adm = isAdminMode();
+    var adm = detailMode();
     if (!adm) return;
     var secPop = propsAll().filter(function (p) { return p.sec === RANK_SECTOR; });
     var arr = ranked(secPop);
@@ -1342,7 +1349,7 @@
     syncSimCtl(el);
   }
   function refreshOwnerBlock(el) {
-    var adm = isAdminMode();
+    var adm = detailMode();
     if (!adm) return;
     var owner = el.getAttribute('data-owner') || '';
     var items = ownerProps(owner).filter(function (p) { return p.sec === RANK_SECTOR; });
@@ -1403,7 +1410,7 @@
     }
     var t = e.target.closest('[data-sim-act],[data-sim-bulk],[data-sim-reset],[data-area-pct]');
     if (!t) return;
-    if (!isAdminMode()) return;
+    if (!detailMode()) return;
     e.preventDefault();
     var id = t.getAttribute('data-sim-id');
     var act = t.getAttribute('data-sim-act');
@@ -1449,7 +1456,7 @@
     var t = e && e.target;
     if (!t || !t.hasAttribute) return;
     if (!t.hasAttribute('data-sim-range')) return;
-    if (!isAdminMode()) return;
+    if (!detailMode()) return;
     var v = Math.max(-20, Math.min(20, Math.round(Number(t.value) || 0)));
     if (Number(SIM.bulkPct) === v) return;
     SIM.bulkPct = v;
@@ -1460,7 +1467,7 @@
   function onSimChange(e) {
     var t = e && e.target;
     if (!t || !t.hasAttribute) return;
-    if (!isAdminMode()) return;
+    if (!detailMode()) return;
     if (t.hasAttribute('data-sim-resort')) {
       SIM.resort = !!t.checked;
       refreshScoreBlocks();

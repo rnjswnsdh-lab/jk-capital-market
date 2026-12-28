@@ -472,7 +472,9 @@
     return v;
   }
   function isTeam() { return isTeamRaw() || isPreview(); }
-  /* 관리자 판정 — 2026-12-23 지시: 밸류에이션 상세(개략설계·밸류에이션 탭·산출 상세)는 관리자만.
+  /* 관리자 판정 — 수임 추진·보류 저장, 자본구조·배포용 비고 편집, 사전검토 후보, 회의 기록 등
+     서버·공유 데이터를 바꾸는 기능은 관리자만.
+     (2026-12-28 지시 — 밸류에이션 상세·개략설계·밸류에이션 탭과 로컬 시뮬레이션은 팀원·미리보기도 사용합니다.)
      CM 의 현존 재원만 씁니다 — 팀 모드(?view=team 또는 세션 role==='member')와 미리보기는 비관리자,
      세션 없음(접속코드 게이트) 또는 role==='admin'은 관리자. */
   function isAdminMode() { return isRealAdmin() && !isPreview(); }
@@ -509,7 +511,10 @@
     /* 2026-12-28 지시 — 메일 발송은 팀원(일반 모드·미리보기)도 엽니다. 버튼을 숨기지 않습니다. */
     var mbt = $('#mailBtn'); if (mbt) mbt.style.display = '';
   }
-  var ADMIN_ONLY_TABS = { mass: 1, val: 1 };
+  /* 2026-12-28 지시 — 개략설계(mass)·밸류에이션(val) 탭도 팀원(일반 모드·미리보기)에게 개방.
+     탭 안의 가정 수정·시뮬레이션은 이 브라우저에만 적용되는 로컬 미리보기이고,
+     서버 저장(수임 추진·보류·자본구조·배포용 비고 등)은 isAdminMode() 로 계속 막습니다. */
+  var ADMIN_ONLY_TABS = {};
   function emailGate() { var g = gateState(); return !!(g && g.who && String(g.who) !== 'code' && String(g.who).indexOf('@') > 0); }
   function memLoginPending() { return emailGate() && !sessGet(); }
   function statusOf(kind, id, dflt) { return ST.st[kind + ':' + id] || dflt || '진행중'; }
@@ -5457,6 +5462,7 @@
     if (ADMIN_ONLY_TABS[t] && !isAdminMode()) return 'market';
     return t;
   }
+  /* 탭 표시 여부 — ADMIN_ONLY_TABS 가 비었으므로 게이트 통과한 팀원·관리자 모두 5개 탭을 봅니다. */
   function anaHTML(p) {
     var A = window.JKCM_ANALYSIS;
     if (!A) return '<div class="dsec"><h3>물건 분석</h3><p class="kv-note">분석 모듈을 불러오지 못했습니다 — 새로 고침해 주십시오.</p></div>';
@@ -7120,7 +7126,7 @@
      화면이 다시 보일 때(탭 복귀·창 포커스) app.html 의 app.js?v= 값을 확인해 지금 버전(APP_VER)과 다르면
      같은 해시(#/…)를 유지한 채 캐시를 무시하고 새 문서를 불러옵니다.
      ⚠ app.html 의 app.js?v= 를 올릴 때 APP_VER 도 같이 올립니다. */
-  var APP_VER = '20261228j';
+  var APP_VER = '20261228k';
   var verBusy = false, verAt = 0;
   function checkAppVer() {
     if (verBusy) return;

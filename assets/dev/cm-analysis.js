@@ -18,9 +18,11 @@
 
   var PY = 3.305785;              /* 1평 = 3.305785㎡ */
 
-  /* 관리자 판정 — 2026-12-23 지시: 개략설계·밸류에이션은 관리자 전용.
-     CM 의 현존 재원만 씁니다 — ?view=team 또는 세션 role==='member' → 비관리자,
-     세션 없음(접속코드 게이트) 또는 role==='admin' → 관리자. */
+  /* 관리자 판정 — CM 의 현존 재원만 씁니다(?view=team 또는 세션 role==='member' → 비관리자,
+     세션 없음(접속코드 게이트) 또는 role==='admin' → 관리자).
+     2026-12-28 지시 — 개략설계·밸류에이션 상세도 팀원(일반 모드·미리보기)에게 개방합니다.
+     팀원에게는 valuation.js 의 S.role 을 'internal'(열람·로컬 계산만, 서버 시트 저장 불가)로 넘기고,
+     여기서 바꾸는 값은 이 브라우저 화면에서만 적용되는 로컬 미리보기입니다. */
   function isAdminMode() {
     try {
       if (/(\?|&)view=team/.test(String(window.location && window.location.search || ''))) return false;
@@ -35,7 +37,13 @@
       return pv !== '1';
     } catch (e) { return true; }
   }
-  var ADMIN_ONLY_TABS = { mass: 1, val: 1 };
+  /* 2026-12-28 지시 — 개략설계·밸류에이션 탭을 막지 않습니다(빈 목록 = 잠긴 탭 없음). */
+  var ADMIN_ONLY_TABS = {};
+  function valRole() { return isAdminMode() ? 'admin' : 'internal'; }
+  function teamPreviewNoteHTML() {
+    if (isAdminMode()) return '';
+    return '<p class="anapv-note">👁 <b>일반 모드 · 로컬 미리보기</b> — 개략설계·사업수지·밸류에이션 상세를 열람하고 가정·수치를 바꿔 시뮬레이션할 수 있습니다. 여기서 바꾼 값은 <b>이 브라우저 화면에서만 임시로 적용</b>되며 서버·다른 팀원에게 저장되지 않습니다. (수임 추진·보류, 자본구조·배포용 비고 편집은 관리자만)</p>';
+  }
 
   /* ─────────────── 1. 모듈 실행 환경 ─────────────── */
   window.NAI_MAP_CONFIG = window.NAI_MAP_CONFIG || {};
@@ -47,9 +55,11 @@
 
   window.naiMap = window.naiMap || {};
   window.naiMap.canView = function () { return true; };   /* 개인 데스크 — 전 화면 열람 */
-  window.naiMap.role = function () { return 'admin'; };
-  window.naiMap.state = window.naiMap.state || { role: 'admin', selectedId: '', index: {} };
-  window.naiMap.state.role = 'admin';
+  /* valuation.js 의 vaAllowed() 는 admin·internal·logi 를 허용하고 시트 저장은 admin 만 허용합니다.
+     팀원·미리보기에는 internal 을 넘겨 밸류애드·역산 매수가까지 열고 저장 버튼은 숨깁니다. */
+  window.naiMap.role = function () { return valRole(); };
+  window.naiMap.state = window.naiMap.state || { role: valRole(), selectedId: '', index: {} };
+  window.naiMap.state.role = valRole();
 
   window.naiToast = function (msg, isErr) {
     var el = document.getElementById('cmToast');
@@ -67,7 +77,6 @@
 
   /* 화면 전환 — 밸류에이션은 물건 상세의 '밸류에이션' 탭입니다. */
   window.naiShowView = function (view) {
-    if (view === 'valuation' && !isAdminMode()) return;
     if (view === 'valuation' && window.JKCM_ANALYSIS && window.JKCM_ANALYSIS.showTab) {
       try { window.JKCM_ANALYSIS.showTab('val'); } catch (e) { /* noop */ }
     }
@@ -1046,14 +1055,14 @@
   }
 
   function massHTML(p, a) {
-    return farCompareHTML(p, a) + '<div class="anacard massmount"><div id="massInline" data-massfor="' + esc(p.id) + '">' +
+    return teamPreviewNoteHTML() + farCompareHTML(p, a) + '<div class="anacard massmount"><div id="massInline" data-massfor="' + esc(p.id) + '">' +
       '<p class="ananote">개략설계 화면을 불러오는 중입니다…</p></div></div>';
   }
 
   function valHTML(p, a) {
     var d = calcOf(p, a).d;
     var B = window.JKCM_BUY || null;
-    var h = '<div class="anacard"><h4>밸류에이션 <span>수익환원·IRR·민감도</span></h4>';
+    var h = teamPreviewNoteHTML() + '<div class="anacard"><h4>밸류에이션 <span>수익환원·IRR·민감도</span></h4>';
     var buyTxt = (p && (p.buy != null || (p.value != null && /매입|인수|취득/.test(String(p.basis || ''))))) ? (B ? B.buyLabel(p, p.buy != null ? p.buy : p.value) : '') : '';
     var mkVal = (window.JKCM_SCORE && window.JKCM_SCORE.marketOf) ? window.JKCM_SCORE.marketOf(p) : null;
     var rrVal = (mkVal && mkVal.actual)
@@ -1086,7 +1095,7 @@
   var CTX = {};
   function tabHTML(p, a, tab) {
     if (p && p.id) CTX[p.id] = a;
-    /* 관리자 외에는 개략설계·밸류에이션 본문을 그리지 않습니다(2026-12-23). */
+    /* 2026-12-28 지시 — 개략설계·밸류에이션 본문도 팀원(일반 모드·미리보기)에게 그립니다. */
     if (ADMIN_ONLY_TABS[tab] && !isAdminMode()) return '';
     if (tab === 'tenant') return tenantHTML(p, a);
     if (tab === 'rights') return rightsHTML(p, a);
@@ -1097,7 +1106,6 @@
 
   /* ─────────────── 6. 실행 — 개략설계 · 사업수지 · 밸류에이션 ─────────────── */
   function openMass(p, a) {
-    if (!isAdminMode()) return;
     if (!window.NAI_MASS) { window.naiToast('개략설계 모듈을 불러오지 못했습니다.', true); return; }
     var asset = assetFor(p, a), seed = seedOf(p, a);
     window.naiMap.state.selectedId = asset.id;
@@ -1220,7 +1228,6 @@
   }
 
   function openCase(p, a) {
-    if (!isAdminMode()) return;
     if (!window.NAI_DEVCASE) { window.naiToast('사업수지 모듈을 불러오지 못했습니다.', true); return; }
     wrapDevcase();
     var c = calcOf(p, a);
@@ -1232,8 +1239,9 @@
 
   /* 밸류에이션 — 개발부지에서 사업수지가 낸 연면적을 임대면적으로 넘깁니다. */
   function openVal(p, a) {
-    if (!isAdminMode()) return;
     if (!window.NAI_VAL) { window.naiToast('밸류에이션 모듈을 불러오지 못했습니다.', true); return; }
+    /* 팀원·미리보기는 internal — 밸류애드·역산 매수가까지 열람·로컬 계산, 시트 저장은 admin 만. */
+    window.naiMap.state.role = valRole();
     var host = document.getElementById('valView');
     if (!host) return;
     Array.prototype.slice.call(document.querySelectorAll('#valView')).forEach(function (el) { if (el !== host) el.parentNode.removeChild(el); });
@@ -1350,14 +1358,12 @@
   function bind(p, a) {
     var root = document.getElementById('ana-' + (p && p.id));
     if (!root || !p) return;
-    var adm = isAdminMode();
     Array.prototype.forEach.call(root.querySelectorAll('[data-anaact]'), function (b) {
       if (b.getAttribute('data-bound') === '1') return;   /* 같은 버튼에 두 번 붙이지 않습니다 */
       b.setAttribute('data-bound', '1');
       b.addEventListener('click', function (e) {
         e.preventDefault(); e.stopPropagation();
         var k = b.getAttribute('data-anaact');
-        if ((k === 'mass' || k === 'val' || k === 'case') && !adm) return;
         if (k === 'mass') openMass(p, a);
         else if (k === 'case') openCase(p, a);
         else if (k === 'val') { showTabFor(p, 'val'); }
@@ -1367,7 +1373,7 @@
         else if (k === 'doc') openDoc(p);
       });
     });
-    if (!adm) return;
+    /* 2026-12-28 지시 — 팀원(일반 모드·미리보기)도 밸류에이션·개략설계를 붙입니다. */
     var vh = root.querySelector('#valView');
     if (vh && vh.getAttribute('data-vmounted') !== '1') {
       vh.setAttribute('data-vmounted', '1');
@@ -1376,7 +1382,7 @@
     /* 개략설계 탭 — 딜비릿지 화면을 그 자리에 붙입니다 */
     if (root.querySelector('#massInline')) { try { mountMassInline(p, a); } catch (e) { /* noop */ } }
   }
-  /* 탭 전울은 app.js 가 합니다 — 같은 물건 상세의 탭 바를 직접 눌러 줍니다. */
+  /* 탭 전환은 app.js 가 합니다 — 같은 물건 상세의 탭 바를 직접 눌러 줍니다. */
   function showTabFor(p, tab) {
     if (ADMIN_ONLY_TABS[tab] && !isAdminMode()) return;
     var bar = document.getElementById('ana-' + (p && p.id));

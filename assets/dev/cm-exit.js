@@ -78,9 +78,14 @@
   var NOW_POS = 2026 * 4 + 4;   /* 기준 2026.4Q */
   var PY = 3.305785;
 
-  /* ─────────────── 관리자 모드 — 기존 가드(8b9903f·cm-score)와 같은 규칙 ───────────────
-     산출 가정(요구수익률 상수·임대료 기준·CapEx 단가·VA_STRAT)은 관리자만,
-     결과(역산 매각가·매도인 IRR·순위·적용 전략)는 팀원도 봅니다. */
+  /* ─────────────── 권한 — 2026-12-28 지시 ───────────────
+     · 밸류에이션 상세(산출 가정·계산 과정·가정 수정·로컬 시뮬레이션)는 팀원(일반 모드·미리보기)도
+       열람·사용합니다. 여기의 가정 보정은 모두 이 브라우저(localStorage·메모리)에만 적용되는 로컬
+       미리보기이며 서버·다른 팀원에게 저장되지 않습니다.
+     · 서버에 저장되는 수임 추진·보류(rankJudgeChips)만 관리자 전용으로 유지합니다.
+     · isAdmin() export 는 cm-gdgov.js(Project GD·종전부동산 개발 가정 수정)가 실제 관리자 판정에
+       쓰므로 그대로 실제 관리자 여부를 돌려줍니다. */
+  function detailMode() { return true; }
   function isAdminMode() {
     try {
       if (/(\?|&)view=team/.test(String(window.location && window.location.search || ''))) return false;
@@ -186,7 +191,7 @@
   function exitAdj() {
     var d = exadjDefaults(), o = {};
     for (var k in d) if (Object.prototype.hasOwnProperty.call(d, k)) o[k] = d[k];
-    if (isAdminMode()) {
+    if (detailMode()) {
       var sv = exadjRaw();
       for (var i = 0; i < EXADJ_NUM.length; i++) {
         var kk = EXADJ_NUM[i];
@@ -209,7 +214,7 @@
     return o;
   }
   function exadjCount() {
-    if (!isAdminMode()) return 0;
+    if (!detailMode()) return 0;
     var d = exadjDefaults(), A = exitAdj(), n = 0;
     for (var i = 0; i < EXADJ_NUM.length; i++) {
       var k = EXADJ_NUM[i];
@@ -1186,7 +1191,7 @@
     /* 우선순위 — ① 전역 가정(역산 매각가 표 ✏️ 가정 수정, 관리자): IRR·LTV·금리·보유기간·Exit Cap
        (호텔 기준 = 전역 '호텔 기준 Exit Cap' + 전체 %p 보정, 비우면 HOTEL_M.exitCap 5.0%)
        ② 물건별 호텔 카드 보정(jkcm:hoteladj:v1:<id>)이 있으면 그 값이 전역보다 우선(특히 exitCap). */
-    if (isAdminMode()) {
+    if (detailMode()) {
       var GA = exitAdj();
       o.vaIrr = GA.vaIrr; o.ltv = GA.ltv; o.rate = GA.rate; o.hold = GA.hold;
       o.exitCap = Math.round(((GA.capHotel != null ? GA.capHotel : HOTEL_M.exitCap) + GA.capAdj) * 100) / 100;
@@ -1316,12 +1321,12 @@
     var noiMargin = H.gopMargin - H.ownerCost;
     var opexPct = 100 - H.gopMargin;
     function mod(k) { return (Math.abs(Number(H[k]) - Number(d[k])) > 1e-9) ? ' <span class="exhmod">보정</span>' : ''; }
-    var adjN = isAdminMode() ? hadjCount(p.id) : 0;
-    var gAdjN = isAdminMode() ? exadjCount() : 0;
+    var adjN = detailMode() ? hadjCount(p.id) : 0;
+    var gAdjN = detailMode() ? exadjCount() : 0;
     var h = '';
     h += '<div class="exhhead"><b>🏨 호텔 컨버전 계산 과정 <span class="exhsub">4성급 ADR 모델 · 초기 가정(이니셜) → 결과 · 자본조달(금리) 포함</span></b>' +
       ((adjN || gAdjN) ? '<span class="exhbadge">보정 ' + (adjN + gAdjN) + '개' + (gAdjN ? ' (전역 ' + gAdjN + ')' : '') + '</span>' : '<span class="exhbadge def">기본값</span>') +
-      (isAdminMode() ? '<button type="button" class="exhbtn exhtog" data-hadj-toggle="' + esc(p.id) + '" aria-expanded="' + (EXH_OPEN[p.id] ? 'true' : 'false') + '">✏️ 가정 수정</button>' : '') +
+      (detailMode() ? '<button type="button" class="exhbtn exhtog" data-hadj-toggle="' + esc(p.id) + '" aria-expanded="' + (EXH_OPEN[p.id] ? 'true' : 'false') + '">✏️ 가정 수정</button>' : '') +
       '</div>';
     h += '<div class="exhsum">' +
       '<div class="exhsumc"><b>' + c1(o.price) + '억</b><span>⑪ 역산 매각가 (레버드 IRR ' + n1(H.vaIrr) + '% 기준)</span></div>' +
@@ -1415,7 +1420,7 @@
     return h;
   }
   function hotelDetailHTML(p) {
-    if (!isAdminMode()) return '';
+    if (!detailMode()) return '';
     var r = evalOf(p);
     var o = r && r.va && r.va.hotel;
     if (!o || o.price == null || !o.calc || !o.H) return '';
@@ -1453,7 +1458,7 @@
     RANK = null;
     var r = evalOf(p);
     var o = r.va.hotel;
-    var adm = isAdminMode();
+    var adm = detailMode();
     if (full) {
       var box = document.getElementById('exhotel-' + id);
       var ed = document.getElementById('exhedit-' + id);
@@ -1555,7 +1560,7 @@
     var id = p && p.id;
     var d = vaDefaults(kind, p), o = {};
     for (var k in d) if (Object.prototype.hasOwnProperty.call(d, k)) o[k] = d[k];
-    if (isAdminMode()) {
+    if (detailMode()) {
       var GA = exitAdj();
       o.vaIrr = GA.vaIrr; o.ltv = GA.ltv; o.rate = GA.rate; o.hold = GA.hold;
       var sv = (id != null) ? vadjLoad(kind, id) : null;
@@ -1619,13 +1624,13 @@
     var baseIncome = calcArea * (Number(mk.rentWon) || 0) * 12 / 1e8 * (1 - (Number(mk.vacPct) || 0) / 100);
     var entryCap = (rr && isFinite(rr.entryCap)) ? rr.entryCap * 100 : null;
     var perPy = (o.price != null && pya > 0) ? Math.round(o.price * 10000 / pya) : null;
-    var adjN = isAdminMode() ? vadjCount(kind, p.id) : 0;
-    var gAdjN = isAdminMode() ? exadjCount() : 0;
+    var adjN = detailMode() ? vadjCount(kind, p.id) : 0;
+    var gAdjN = detailMode() ? exadjCount() : 0;
     function mod(k) { return (Math.abs(Number(P[k]) - Number(d[k])) > 1e-9) ? ' <span class="exhmod">보정</span>' : ''; }
     var h = '';
     h += '<div class="exhhead"><b>' + VADJ_TITLE[kind] + ' <span class="exhsub">VA_STRAT 「' + esc(stn) + '」 · 초기 가정(이니셜) → 결과 · 자본조달(금리) 포함</span></b>' +
       ((adjN || gAdjN) ? '<span class="exhbadge">보정 ' + (adjN + gAdjN) + '개' + (gAdjN ? ' (전역 ' + gAdjN + ')' : '') + '</span>' : '<span class="exhbadge def">기본값</span>') +
-      (isAdminMode() ? '<button type="button" class="exhbtn exhtog" data-vadj-toggle="' + esc(kind + '|' + p.id) + '" aria-expanded="' + (EXV_OPEN[kind + ':' + p.id] ? 'true' : 'false') + '">✏️ 가정 수정</button>' : '') +
+      (detailMode() ? '<button type="button" class="exhbtn exhtog" data-vadj-toggle="' + esc(kind + '|' + p.id) + '" aria-expanded="' + (EXV_OPEN[kind + ':' + p.id] ? 'true' : 'false') + '">✏️ 가정 수정</button>' : '') +
       '</div>';
     h += '<div class="exhsum">' +
       '<div class="exhsumc"><b>' + c1(o.price) + '억</b><span>⑧ 역산 매각가 (레버드 IRR ' + n1(P.vaIrr) + '% 기준)</span></div>' +
@@ -1721,7 +1726,7 @@
     return h;
   }
   function vaDetailHTML(p, kind) {
-    if (!isAdminMode()) return '';
+    if (!detailMode()) return '';
     var r = evalOf(p);
     var o = r && r.va && r.va[kind];
     if (!o || o.price == null || !o.calc || !o.P) return '';
@@ -1750,7 +1755,7 @@
     RANK = null;
     var r = evalOf(p);
     var o = r.va[kind];
-    var adm = isAdminMode();
+    var adm = detailMode();
     var boxId = 'exv' + kind + '-' + id;
     if (full) {
       var box = document.getElementById(boxId);
@@ -2051,7 +2056,7 @@
   }
   function shareAdjReset(id) { shareAdjWrite(id, null); SADJ_MSG[String(id)] = ''; }
   function shareAdjActive(id) {
-    if (!isAdminMode()) return null;
+    if (!detailMode()) return null;
     var o = shareAdjLoad(id);
     if (!o) return null;
     if (!(Number(o.rate) > 0) || !(Number(o.loan) > 0)) return null;
@@ -2093,7 +2098,7 @@
         (o && (o.rate != null || o.loan != null || o.memo || o.src) ? '<button type="button" class="exhbtn exhreset" data-shareadj-reset="' + esc(p.id) + '">↺ 되돌리기</button>' : '') +
       '</div>' +
       (msg ? '<span class="exshovm">' + esc(msg) + '</span>' : '') +
-      '<span class="exshovh">금리·대출금액을 넣으면 이 물건만 기록값(대출금액 고정)으로 바뀌고 <b>확인</b> 라벨이 붙습니다 — 이 브라우저 저장(jkcm:shareadj:v1:' + esc(p.id) + ') · 관리자 전용</span>' +
+      '<span class="exshovh">금리·대출금액을 넣으면 이 물건만 기록값(대출금액 고정)으로 바뀌고 <b>확인</b> 라벨이 붙습니다 — 이 브라우저에만 저장(jkcm:shareadj:v1:' + esc(p.id) + ') · 로컬 미리보기(서버·다른 팀원에게 저장 안 됨)</span>' +
       '</div>';
   }
   function refreshShareAsset(id) {
@@ -2101,7 +2106,7 @@
     if (!p) return;
     delete MEMO[id];
     RANK = null;
-    var r = evalOf(p), adm = isAdminMode();
+    var r = evalOf(p), adm = detailMode();
     var tr = document.querySelector('tr[data-exrow="' + id + '"]');
     if (tr) hotelSwapOuter(tr, rowHTML(r, rankOf(id) || '', adm));
     var kp = document.getElementById('exkpi-' + id);
@@ -2747,7 +2752,7 @@
   function exadjPanelHTML() {
     var A = exitAdj(), d = exadjDefaults();
     var h = '<div class="exhedit exadjpanel" id="exitAdjoint"' + (EXADJ_OPEN ? '' : ' hidden') + '>';
-    h += '<div class="exhedit-t">✏️ 가정 수정 — 숫자를 바꾸면 이 표와 물건 상세의 역산 매각가·순위·매도인 에쿼티 IRR·호텔 컨버전이 바로 다시 계산됩니다. LTV·금리는 Core/Core+ 역산 매각가 입력이자, 매도인 에쿼티 IRR 에서 자본구조 기록(등급 A·B)이 없는 물건의 가정 대출·금리입니다(기록이 있는 물건은 기록 우선). 보정값은 이 브라우저 전체 공통(jkcm:exitadj:v1)으로 저장되고 관리자 모드에서만 적용됩니다. 일반(팀) 모드에서는 기본값 기준 결과가 보입니다.</div>';
+    h += '<div class="exhedit-t">✏️ 가정 수정 — 숫자를 바꾸면 이 표와 물건 상세의 역산 매각가·순위·매도인 에쿼티 IRR·호텔 컨버전이 바로 다시 계산됩니다. LTV·금리는 Core/Core+ 역산 매각가 입력이자, 매도인 에쿼티 IRR 에서 자본구조 기록(등급 A·B)이 없는 물건의 가정 대출·금리입니다(기록이 있는 물건은 기록 우선). 보정값은 이 브라우저 전체 공통(jkcm:exitadj:v1)으로 저장되는 <b>로컬 미리보기</b>이며 서버·다른 팀원에게 저장되지 않습니다. 일반(팀) 모드에서도 이 브라우저에서만 적용됩니다.</div>';
     exadjFieldDefs().forEach(function (grp) {
       h += '<div class="exhfg"><h5>' + esc(grp.g) + '</h5><div class="exhgrid2">';
       grp.items.forEach(function (f) {
@@ -2769,7 +2774,7 @@
     var n = exadjCount();
     return '<div class="exadjbar"><button type="button" class="exhbtn exadjtog" data-exadj-toggle="1" aria-expanded="' + (EXADJ_OPEN ? 'true' : 'false') + '">✏️ 가정 수정</button>' +
       (n ? '<span class="exhbadge">보정 ' + n + '개</span>' : '<span class="exhbadge def">기본값</span>') +
-      '<span class="exadjnote">전역 가정 — Core/Core+ IRR·CoC · 밸류애드 IRR · LTV · 금리 · 보유기간 · 셰어딜 LTV·금리(별도 칸) · Exit Cap(오피스/물류/호텔 기준 · 전체 %p 보정) · 이 브라우저 전체 공통 저장 · 관리자 전용</span></div>' +
+      '<span class="exadjnote">전역 가정 — Core/Core+ IRR·CoC · 밸류애드 IRR · LTV · 금리 · 보유기간 · 셰어딜 LTV·금리(별도 칸) · Exit Cap(오피스/물류/호텔 기준 · 전체 %p 보정) · 이 브라우저 전체 공통 저장 · 로컬 미리보기(서버 저장 안 됨) · 팀원도 사용</span></div>' +
       exadjPanelHTML();
   }
 
@@ -2782,7 +2787,7 @@
     if (!embed && isGdGovSec(EXIT_SEC) && window.JKCM_GDGOV && window.JKCM_GDGOV.blockHTML) {
       try { return window.JKCM_GDGOV.blockHTML(EXIT_SEC); } catch (eG) { /* 실패하면 아래 기존 표로 되돌아감 */ }
     }
-    var adm = isAdminMode();
+    var adm = detailMode();
     var pool = list || propsAll();
     var all = allRows(pool);
     var arr = (embed || EXIT_SEC === '전체' || isGdGovSec(EXIT_SEC)) ? all : all.filter(function (r) { return String(r.p.sec) === EXIT_SEC; });
@@ -2795,6 +2800,7 @@
       ? ((secNow && secNow !== 'ALL' ? '<b>' + esc(secNow) + '</b> ' : '') + arr.length + '건' + (arr.length < totAll ? ' / 전체 ' + totAll + '건' : ' 전체'))
       : ((EXIT_SEC === '전체' || isGdGovSec(EXIT_SEC)) ? (arr.length + '건 전체') : ('<b>' + esc(EXIT_SEC) + '</b> ' + arr.length + '건 / 전체 ' + all.length + '건'));
     var h = '<div class="block scorerank exitrank' + (EXIT_HIDEGRAY ? ' exhidegray' : '') + '" id="exitRankAll">' +
+      (!isAdminMode() ? '<p class="anapv-note">👁 일반 모드 · 로컬 미리보기 — 산출 가정·계산 과정과 가정 수정을 열람·사용할 수 있고, 바꾼 가정은 이 브라우저에만 적용·저장됩니다(서버·다른 팀원에게 저장 안 됨). 수임 추진·보류 변경은 관리자만.</p>' : '') +
       '<h2>📈 역산 매각가 · 매도인 에쿼티 IRR 우선순위 — ' + headTxt + ' <span>' + (adm ? ('Core/Core+ ' + n1(prof.coreIrr) + '%·CoC ' + n1(prof.coreCoc) + ' · Value-Add IRR ' + n1(prof.vaIrr) + '% · ') : '') + '에쿼티 IRR(매각차익 기준 · 레버드) 높은 순 — 비레버리지 병기</span></h2>' +
       exadjBarHTML(adm) +
       exitSectorTabsHTML(pool) +
@@ -3092,7 +3098,7 @@
       '</div>';
   }
   function assetCardHTML(p) {
-    var adm = isAdminMode();
+    var adm = detailMode();
     var r = evalOf(p);
     var prof = profile();
     var rank = rankOf(p.id);
@@ -3105,6 +3111,7 @@
     if (B && B.stakeWarn) { var sw0 = B.stakeWarn(p); if (sw0) wlines.push(sw0); }
     if (B && B.scopeWarn) { var scw0 = B.scopeWarn(p); if (scw0) wlines.push(scw0); }
     var h = '<div class="dsec exitcard' + (r.gray.tone ? ' exgraycard exgraycard-' + r.gray.tone : '') + '" id="exitcard-' + esc(p.id) + '">' +
+      (!isAdminMode() ? '<p class="anapv-note">👁 일반 모드 · 로컬 미리보기 — 계산 과정·가정 수정을 열람·사용할 수 있고, 바꾼 가정은 이 브라우저에만 적용·저장됩니다(서버·다른 팀원에게 저장 안 됨). 수임 추진·보류 변경은 관리자만.</p>' : '') +
       '<h3>📈 역산 매각가 · 매도인 에쿼티 IRR <span class="sub2">' + (rank ? ('우선순위 ' + rank + '위 / ' + (rankTotal || propsAll().length) + '건' + ((EXIT_SEC !== '전체' && !isGdGovSec(EXIT_SEC)) ? ' (' + esc(EXIT_SEC) + ')' : '')) : '') + (adm ? (' · Core/Core+ IRR ' + n1(prof.coreIrr) + '%·CoC ' + n1(prof.coreCoc) + ' · Value-Add IRR ' + n1(prof.vaIrr) + '%') : '') + '</span> ' + grayBadge(r.gray) + ' ' + vzBadgeHTML(vzOf(p.id), false) + '</h3>';
     h += exitKpisHTML(r, prof, adm);
     if (r.gray.tone === 'done' || pstOverrideStatus(p)) {
@@ -3186,7 +3193,7 @@
       var tg = t.closest('[data-hadj-toggle]');
       if (tg) {
         e.preventDefault();
-        if (!isAdminMode()) return;
+        if (!detailMode()) return;
         var id = tg.getAttribute('data-hadj-toggle');
         EXH_OPEN[id] = !EXH_OPEN[id];
         var ed = document.getElementById('exhedit-' + id);
@@ -3198,7 +3205,7 @@
       var vtg = t.closest('[data-vadj-toggle]');
       if (vtg) {
         e.preventDefault();
-        if (!isAdminMode()) return;
+        if (!detailMode()) return;
         var vv0 = String(vtg.getAttribute('data-vadj-toggle')).split('|');
         var vk0 = vv0[0], vid0 = vv0[1], vkey0 = vk0 + ':' + vid0;
         EXV_OPEN[vkey0] = !EXV_OPEN[vkey0];
@@ -3211,7 +3218,7 @@
       var vrs = t.closest('[data-vadj-reset]');
       if (vrs) {
         e.preventDefault();
-        if (!isAdminMode()) return;
+        if (!detailMode()) return;
         var vv1 = String(vrs.getAttribute('data-vadj-reset')).split('|');
         vadjReset(vv1[0], vv1[1]);
         EXV_OPEN[vv1[0] + ':' + vv1[1]] = true;
@@ -3222,7 +3229,7 @@
       var rs = t.closest('[data-hadj-reset]');
       if (rs) {
         e.preventDefault();
-        if (!isAdminMode()) return;
+        if (!detailMode()) return;
         var id2 = rs.getAttribute('data-hadj-reset');
         hadjReset(id2);
         EXH_OPEN[id2] = true;
@@ -3233,7 +3240,7 @@
       var xg = t.closest('[data-exadj-toggle]');
       if (xg) {
         e.preventDefault();
-        if (!isAdminMode()) return;
+        if (!detailMode()) return;
         EXADJ_OPEN = !EXADJ_OPEN;
         var xp = document.getElementById('exitAdjoint');
         if (xp) xp.hidden = !EXADJ_OPEN;
@@ -3243,7 +3250,7 @@
       var xr = t.closest('[data-exadj-reset]');
       if (xr) {
         e.preventDefault();
-        if (!isAdminMode()) return;
+        if (!detailMode()) return;
         exadjReset();
         EXADJ_OPEN = true;
         rerenderExit();
@@ -3289,7 +3296,7 @@
       var sva = t.closest('[data-shareadj-apply]');
       if (sva) {
         e.preventDefault();
-        if (!isAdminMode()) return;
+        if (!detailMode()) return;
         var sid = sva.getAttribute('data-shareadj-apply');
         var sbox = document.getElementById('exshov-' + sid) || (sva.closest ? sva.closest('.exshov') : null);
         if (sbox) {
@@ -3306,7 +3313,7 @@
       var svr = t.closest('[data-shareadj-reset]');
       if (svr) {
         e.preventDefault();
-        if (!isAdminMode()) return;
+        if (!detailMode()) return;
         var sid2 = svr.getAttribute('data-shareadj-reset');
         shareAdjReset(sid2);
         refreshShareAsset(sid2);
@@ -3317,7 +3324,7 @@
       var t = e && e.target;
       if (!t || !t.hasAttribute) return;
       if (t.hasAttribute('data-vadj')) {
-        if (!isAdminMode()) return;
+        if (!detailMode()) return;
         var av = String(t.getAttribute('data-vadj')).split('|');
         var akind = av[0], aid = av[1], af = av[2];
         var anum = Number(t.value);
@@ -3330,7 +3337,7 @@
         return;
       }
       if (!t.hasAttribute('data-hadj')) return;
-      if (!isAdminMode()) return;
+      if (!detailMode()) return;
       var v = String(t.getAttribute('data-hadj')).split('|');
       var id = v[0], k = v[1];
       var num = Number(t.value);
@@ -3345,14 +3352,14 @@
       if (!t || !t.hasAttribute) return;
       /* 셰어딜 물건별 금리 확인값 — 입력값은 저장만 하고, 「확인값 적용」을 누를 때 그 물건만 다시 계산 */
       if (t.hasAttribute('data-shadj')) {
-        if (!isAdminMode()) return;
+        if (!detailMode()) return;
         var sp0 = String(t.getAttribute('data-shadj')).split('|');
         shareAdjSet(sp0[0], sp0[1], t.value);
         return;
       }
       /* ✏️ 가정 수정(전역) — 숫자를 바꾸면 표·상세를 바로 다시 그립니다(변경 확정 시점: blur·Enter·스텝). */
       if (t.hasAttribute('data-exadj')) {
-        if (!isAdminMode()) return;
+        if (!detailMode()) return;
         var ek = t.getAttribute('data-exadj');
         var ev = (t.value === '' || t.value == null) ? '' : Number(t.value);
         if (ev !== '' && !isFinite(ev)) { return; }
@@ -3373,7 +3380,7 @@
       }
       if (!t.hasAttribute('data-hadj')) {
         if (!t.hasAttribute('data-vadj')) return;
-        if (!isAdminMode()) return;
+        if (!detailMode()) return;
         var cv = String(t.getAttribute('data-vadj')).split('|');
         var ckind = cv[0], cid = cv[1], cf = cv[2];
         var cnum = Number(t.value);
@@ -3390,7 +3397,7 @@
         refreshVaAsset(cid, ckind, false);
         return;
       }
-      if (!isAdminMode()) return;
+      if (!detailMode()) return;
       var v = String(t.getAttribute('data-hadj')).split('|');
       var id = v[0], k = v[1];
       var H = hotelParamsOf(id);

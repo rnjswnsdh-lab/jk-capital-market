@@ -1268,7 +1268,7 @@
     h += '<span class="val-badge" id="valCalcTag">기준: ' + esc(presetById(S.presetId) ? presetById(S.presetId).name : '사용자 입력') + '</span>';
     h += '<span class="val-save">' +
       (admin ? '<input id="valSaveName" type="text" placeholder="' + (isDev(S.inp) ? '시나리오 이름 (예: 3종 280%·분양 1,650만)' : '시나리오 이름 (예: 종플 3,600억·Exit 5.0%)') + '">' +
-        '<button type="button" class="btn-s" id="valSaveBtn">💾 시트에 저장</button>' : '<span class="ro-note">읽기 전용 — 저장 불가(계산·민감도는 자유)</span>') +
+        '<button type="button" class="btn-s" id="valSaveBtn">💾 시트에 저장</button>' : '<span class="ro-note">로컬 미리보기 — 입력·계산·민감도 자유 · 서버 저장 불가(이 브라우저 화면에서만 적용)</span>') +
       '<span class="sv-load">' + savedHTML() + '</span>' +
       '<button type="button" class="btn-s ghost" id="valLoadBtn">불러오기</button>' +
       (admin ? '<button type="button" class="btn-s ghost" id="valDelBtn">삭제</button>' : '') +
