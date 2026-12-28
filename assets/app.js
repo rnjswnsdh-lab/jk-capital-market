@@ -2459,6 +2459,7 @@
     return '<div class="ctrow" data-ctrow="' + esc(ownerName) + '|' + esc(c.n) + '" role="button" tabindex="0">' +
       '<div class="cn">' + (showOwner ? '<span class="own">' + esc(ownerName) + '</span>' : '') +
         '<b>' + esc(c.n) + '</b><span class="sub">' + esc(meta) + '</span>' +
+        (c.memo ? '<span class="sub2"> · ' + esc(c.memo) + '</span>' : '') +
         '<span class="ctb"><span class="' + teamClass(team) + '">' + esc(team) + '</span></span></div>' +
       '<div class="ce">' + ce + '</div>' +
       '<div class="cs">' + esc(basis) + '</div></div>';
@@ -2616,6 +2617,7 @@
     h += '<div class="dsum"><div><b>' + lang(o.cnt) + '</b>보유·만기 물건</div><div><b>' + lang(o.pin) + '</b>수임 추진</div>' +
       '<div><b>' + lang(o.ctn) + '</b>컨택</div><div><b>' + lang(o.mailn) + '</b>이메일 확보</div>' +
       '<div><b>' + lang(o.actn) + '</b>기록</div></div>';
+    if (x.memo) h += '<p class="kv-note"><b>운용사 메모</b> — ' + esc(x.memo) + '</p>';
     if (!o.cnt && x.note) h += '<p class="kv-note">' + esc(x.note) + '</p>';
 
     /* ① 컨택 포인트 + 바로 메일 */
