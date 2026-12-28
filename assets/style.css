@@ -1601,6 +1601,8 @@ table.asdist tbody td::after{content:"NAI KOREA";position:absolute;left:50%;top:
 .locchk-cp:hover{border-color:var(--accent)}
 .locchk-cp.on{background:#e3efe0;border-color:#c3dcbc;color:#245420}
 .locchk-warn{margin:6px 0 2px;padding:6px 8px;background:#fbf7f2;border-left:3px solid #b45309;font-size:11.5px;color:var(--ink2);line-height:1.5}
+.locchk-go{display:block;width:100%;box-sizing:border-box;margin-top:8px;padding:7px 10px;border:1px solid var(--accent);background:var(--accent);color:#fff;border-radius:6px;font-size:12.5px;font-weight:700;line-height:1.35;text-align:center;cursor:pointer;white-space:nowrap}
+.locchk-go:hover{background:var(--accent2);border-color:var(--accent2)}
 .locchk-links{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
 .locchk-a{display:inline-block;text-decoration:none;border:1px solid var(--accent);color:var(--accent);background:#fff;border-radius:5px;font-size:11.5px;font-weight:700;padding:4px 8px;white-space:nowrap}
 .locchk-a:hover{background:#f7ece6}
@@ -1621,6 +1623,7 @@ table.asdist tbody td::after{content:"NAI KOREA";position:absolute;left:50%;top:
 @media(max-width:760px){
   .locchk{font-size:12px}
   .locchk-a{padding:5px 9px}
+  .locchk-go{padding:9px 10px}
   .kmap-nocoord .knc-act .btn{font-size:11px;padding:4px 7px}
 }
 @media print{

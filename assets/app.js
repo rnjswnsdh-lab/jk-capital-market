@@ -6077,10 +6077,10 @@
     return { txt: t, cls: cls };
   }
 
-  /* ── 📍 위치 확인 (2026-12-25 지시) ─────────────────────────────────────────────
-     · 「지도에서 보기」(지도로 가기)는 캐마 안의 지도 #/map/<id> 로 이동하는 버튼입니다.
-     · 「위치 확인」은 그와 별개로 외부 지도(카카오맵·네이버지도)에서 좌표·주소를 교차 확인하는 작은 팝오버입니다.
-       좌표가 있으면 좌표로(카카오맵 link/map·네이버지도 c=), 좌표가 없으면 주소·물건명 검색으로 엽니다. 주소·좌표 복사도 함께 줍니다.
+  /* ── 📍 위치 확인 (2026-12-25 지시, 2026-12-28 개편) ─────────────────────────────
+     · 「위치 확인」은 외부 지도(카카오맵·네이버지도)에서 좌표·주소를 교차 확인하는 작은 팝오버입니다.
+       팝오버 맨 위에 「🗺 캐마 지도에서 보기」를 두어 한 번에 캐마 지도 #/map/<id> 의 물건 핀으로 갑니다(팝오버는 닫힘).
+       그 아래 외부 지도 링크(좌표가 있으면 좌표로 — 카카오맵 link/map·네이버지도 c=, 없으면 주소·물건명 검색)와 주소·좌표 복사를 둡니다.
        자산 DB 좌표(coords.js)는 고치지 않으며, 추정 좌표를 넣지 않습니다. */
   var LOCCHK = { el: null, id: '', btn: null };
   function locHasCoord(p) { return !!(p && p.lat && p.lng && isFinite(Number(p.lat)) && isFinite(Number(p.lng))); }
@@ -6122,6 +6122,9 @@
     } else {
       h += '<p class="locchk-warn">자산 DB에 등록된 좌표가 없어 캐마 지도에는 핀이 찍히지 않습니다. 아래 외부 지도에서 주소·물건명으로 확인하세요(추정 좌표를 넣지 않았습니다).</p>';
     }
+    /* 2026-12-28 — 캐마 내부 지도(#/map/<id>)로 바로 가는 주 버튼. 외부 지도 교차 확인은 그 아래에 그대로 둡니다. */
+    var onMap = (location.hash || '') === '#/map/' + p.id;
+    h += '<button type="button" class="locchk-go" data-locchk-map="' + esc(p.id) + '" title="캐마 지도에서 이 물건의 핀으로 이동">🗺 캐마 지도에서 보기' + (onMap ? ' (지금 지도)' : '') + '</button>';
     h += '<div class="locchk-links">' +
       (has
         ? '<a class="locchk-a" href="' + esc(L.kakao) + '" target="_blank" rel="noopener noreferrer">카카오맵에서 보기 ↗</a>' +
@@ -7109,6 +7112,16 @@
       /* 📍 위치 확인 — 외부 지도·주소·좌표 교차 확인 팝오버 (2026-12-25) */
       var lcb = e.target.closest('[data-locchk]');
       if (lcb) { e.preventDefault(); e.stopPropagation(); openLocChk(lcb, lcb.getAttribute('data-locchk')); return; }
+      /* 🗺 캐마 지도에서 보기 (2026-12-28) — 팝오버를 닫고 #/map/<id> 의 그 물건 핀으로 갑니다. 이미 그 지도면 핀을 다시 포커스합니다. */
+      var lcm = e.target.closest('[data-locchk-map]');
+      if (lcm) {
+        e.preventDefault(); e.stopPropagation();
+        var lmid = lcm.getAttribute('data-locchk-map');
+        closeLocChk();
+        if ((location.hash || '') === '#/map/' + lmid) { try { selectMap(lmid); } catch (eLm) { /* noop */ } }
+        else location.hash = '#/map/' + lmid;
+        return;
+      }
       var lcc = e.target.closest('[data-locchk-close]');
       if (lcc) { e.preventDefault(); e.stopPropagation(); closeLocChk(); return; }
       var lcp = e.target.closest('[data-locchk-copy]');
