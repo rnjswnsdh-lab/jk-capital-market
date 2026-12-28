@@ -654,6 +654,218 @@
       XA = X.assets || {}, XSIA = X.siAlias || {}, XM = X.meta || {};
   var OWNER_CARD = { amc: 1, trust: 1, reit: 1, pe: 1, other: 1 };
 
+  /* ── 🔒 프라이빗 미팅 메모 숨김 (2026-12-28 지시) ────────────────────────────
+     대표·자문사·담당자 메모(memo)와 물건 기록의 구두 청취·미팅 메모를
+     팀 모드(isTeam(): role=member · ?view=team · 관리자 「일반 모드」 미리보기)에서는 가립니다.
+     data.js · cm-data.js 는 그대로 두고, 읽을 때(isTeam 일 때만) 가려 돌려줍니다.
+     관리자(!isTeam)는 모든 메모와 구두 청취를 그대로 봅니다.
+     · 지우는 단위: 문단(' / '·' | '·줄바꿈) → 문장('. ') → 절(' · '). 비공개 표시가 있는 문장/절을 뺍니다.
+     · 비공개 표시: 구두 청취·청취(미팅 청취·점심 청취 포함) · 미팅 · 발화 · 전언 · 근거 C · (C) · 통화 중계.
+       ('구두류 제조업' 같은 업종 표기는 제외.)
+     · 자세한 지우개: stripPriv() · isPrivText() · stripPrivFacts() — 이 파일에서만 씁니다. */
+  var PRIV_RE = /구두(?!류)|청취|미팅|발화|전언|근거\s*C|\(C\)|통화(?!량|정책|위원|협정|단위|화폐|가치|수단)/;
+  function isPrivText(s) { return s != null && PRIV_RE.test(String(s)); }
+  /* depth 0 인 구분자로만 나눕니다(괄호 안 구분자 무시). */
+  function splitPrivTop(s, delim) {
+    var out = [], depth = 0, start = 0, i = 0, d = delim.length;
+    while (i < s.length) {
+      var ch = s.charAt(i);
+      if (ch === '(' || ch === '[' || ch === '{') depth++;
+      else if (ch === ')' || ch === ']' || ch === '}') { if (depth > 0) depth--; }
+      if (depth === 0 && s.substr(i, d) === delim) { out.push(s.slice(start, i)); i += d; start = i; continue; }
+      i++;
+    }
+    out.push(s.slice(start));
+    return out;
+  }
+  /* 문단 구분: ' / ' · ' | ' · 줄바꿈 (top-level) → [{sep: 앞 구분자, t: 본문}] */
+  function splitPrivPara(s) {
+    var out = [], depth = 0, start = 0, sep = '', i = 0;
+    while (i < s.length) {
+      var ch = s.charAt(i);
+      if (ch === '(' || ch === '[' || ch === '{') depth++;
+      else if (ch === ')' || ch === ']' || ch === '}') { if (depth > 0) depth--; }
+      if (depth === 0) {
+        var three = s.substr(i, 3);
+        if (three === ' / ' || three === ' | ') { out.push({ sep: sep, t: s.slice(start, i) }); sep = three; i += 3; start = i; continue; }
+        if (ch === '\n') { out.push({ sep: sep, t: s.slice(start, i) }); sep = '\n'; i += 1; start = i; continue; }
+      }
+      i++;
+    }
+    out.push({ sep: sep, t: s.slice(start) });
+    return out;
+  }
+  /* 문장 구분: depth 0 의 '.' + 공백 */
+  function splitPrivSent(s) {
+    var out = [], depth = 0, start = 0, i = 0;
+    while (i < s.length) {
+      var ch = s.charAt(i);
+      if (ch === '(' || ch === '[' || ch === '{') depth++;
+      else if (ch === ')' || ch === ']' || ch === '}') { if (depth > 0) depth--; }
+      if (depth === 0 && ch === '.' && i + 1 < s.length && /\s/.test(s.charAt(i + 1))) {
+        out.push(s.slice(start, i + 1));
+        start = i + 1;
+        while (start < s.length && /\s/.test(s.charAt(start))) start++;
+        i = start; continue;
+      }
+      i++;
+    }
+    if (start < s.length) out.push(s.slice(start));
+    return out;
+  }
+  /* 괄호 안이 ' · ' 목록이고 일부만 비공개면 그 항목만 빼고 괄호를 남깁니다(예: 출처 괄호 속 '… · 조욱상 전무 미팅'). */
+  function cleanPrivParens(s) {
+    var out = '', i = 0, n = s.length;
+    while (i < n) {
+      var ch = s.charAt(i);
+      if (ch === '(') {
+        var depth = 1, j = i + 1;
+        while (j < n && depth > 0) {
+          if (s.charAt(j) === '(') depth++;
+          else if (s.charAt(j) === ')') depth--;
+          j++;
+        }
+        var inner = s.slice(i + 1, j - 1);
+        if (isPrivText(inner)) {
+          var parts = splitPrivTop(inner, ' · ');
+          if (parts.length > 1) {
+            var ck = parts.filter(function (p) { return !isPrivText(p); });
+            if (ck.length && ck.length < parts.length) { out += '(' + ck.join(' · ') + ')'; i = j; continue; }
+          }
+        }
+        out += s.slice(i, j); i = j; continue;
+      }
+      out += ch; i++;
+    }
+    return out;
+  }
+  /* 문단 하나 정리 — 비공개 문장/절을 빼고 남은 문장을 돌려줍니다. */
+  function cleanPrivPara(t, keepTail) {
+    if (!isPrivText(t)) return t;
+    var sents = splitPrivSent(t), kept = [], drop = false;
+    for (var i = 0; i < sents.length; i++) {
+      var s = sents[i];
+      if (!isPrivText(s)) { if (!drop) kept.push(s); continue; }
+      var cls = splitPrivTop(s, ' · ');
+      if (cls.length > 1 && (keepTail || !isPrivText(cls[0]))) {
+        var ck = cls.filter(function (c) { return !isPrivText(c); });
+        if (ck.length) { kept.push(ck.join(' · ')); drop = true; continue; }
+      }
+      var s2 = cleanPrivParens(s);
+      if (!isPrivText(s2)) { if (!drop) kept.push(s2); continue; }
+      drop = true;
+    }
+    return kept.join(' ').replace(/^\s+|\s+$/g, '');
+  }
+  /* 문자열에서 비공개 문단·문장·절을 지웁니다. 팀 모드가 아니면 원문 그대로. */
+  function stripPriv(s, keepTail) {
+    if (s == null || typeof s !== 'string' || !s) return s;
+    if (!isTeam() || !isPrivText(s)) return s;
+    var paras = splitPrivPara(s), res = '';
+    for (var i = 0; i < paras.length; i++) {
+      var t = cleanPrivPara(paras[i].t, keepTail);
+      if (!t) continue;
+      res += (res ? (paras[i].sep || ' / ') : '') + t;
+    }
+    return res.replace(/^\s+|\s+$/g, '');
+  }
+  /* 출처(src) — 배열이면 비공개 항목을 빼고, 문자열이면 stripPriv. */
+  function stripPrivSrc(src) {
+    if (!isTeam() || src == null) return src;
+    if (Array.isArray(src)) {
+      var out = [];
+      for (var i = 0; i < src.length; i++) {
+        var s = src[i];
+        if (s && typeof s === 'object') { if (!isPrivText(s.label || s.url || '')) out.push(s); }
+        else if (typeof s === 'string') { if (!isPrivText(s)) out.push(s); }
+      }
+      return out;
+    }
+    return typeof src === 'string' ? stripPriv(src) : src;
+  }
+  /* facts — 비공개 항목(라벨 또는 값)을 빼고, 섞인 값은 비공개 부분만 지웁니다. */
+  function stripPrivFacts(facts) {
+    if (!isTeam() || !Array.isArray(facts)) return facts;
+    var out = [];
+    for (var i = 0; i < facts.length; i++) {
+      var f = facts[i];
+      if (!f || typeof f !== 'object') continue;
+      if (isPrivText(f.l)) continue;
+      var v = f.v == null ? '' : String(f.v);
+      if (isPrivText(v)) {
+        v = stripPriv(v, true);
+        if (!v) continue;
+      }
+      out.push({ l: f.l, v: v });
+    }
+    return out;
+  }
+  /* 필드 게터 래핑 — 읽는 순간 isTeam() 이면 가린 값을 돌려줍니다(관리자·미리보기 전환 즉시 반영). */
+  function privWrapStr(o, k, mode) {
+    if (!o || typeof o !== 'object' || !Object.prototype.hasOwnProperty.call(o, k)) return;
+    var raw = o[k];
+    if (typeof raw !== 'string') return;
+    try {
+      Object.defineProperty(o, k, {
+        configurable: true, enumerable: true,
+        get: function () {
+          if (!isTeam()) return raw;
+          if (mode === 'hide') return '';
+          return stripPriv(raw);
+        },
+        set: function (v) { raw = v; }
+      });
+    } catch (e0) { /* noop */ }
+  }
+  function privWrapSrc(o, k) {
+    if (!o || typeof o !== 'object' || !Object.prototype.hasOwnProperty.call(o, k)) return;
+    var raw = o[k];
+    if (raw == null) return;
+    try {
+      Object.defineProperty(o, k, {
+        configurable: true, enumerable: true,
+        get: function () { return isTeam() ? stripPrivSrc(raw) : raw; },
+        set: function (v) { raw = v; }
+      });
+    } catch (e0) { /* noop */ }
+  }
+  function privWrapFacts(o, k) {
+    if (!o || typeof o !== 'object' || !Object.prototype.hasOwnProperty.call(o, k)) return;
+    var raw = o[k];
+    if (!Array.isArray(raw)) return;
+    try {
+      Object.defineProperty(o, k, {
+        configurable: true, enumerable: true,
+        get: function () { return isTeam() ? stripPrivFacts(raw) : raw; },
+        set: function (v) { raw = v; }
+      });
+    } catch (e0) { /* noop */ }
+  }
+  (function privInstall() {
+    var STR_F = ['status', 'note', 'det', 'prep', 'conf', 'ownerRaw', 'buyConf'];
+    function wrapProps(arr) {
+      (arr || []).forEach(function (p) {
+        if (!p || typeof p !== 'object') return;
+        STR_F.forEach(function (k) { privWrapStr(p, k); });
+        privWrapSrc(p, 'src');
+      });
+    }
+    wrapProps(D.props); wrapProps(D.deals); wrapProps(D.expected); wrapProps(D.assets);
+    (D.owners || []).forEach(function (o) { privWrapStr(o, 'memo', 'hide'); });
+    (D.advisors || []).forEach(function (a) { privWrapStr(a, 'memo', 'hide'); });
+    Object.keys(XA).forEach(function (id) {
+      var a = XA[id]; if (!a || typeof a !== 'object') return;
+      privWrapStr(a, 'status');
+      privWrapFacts(a, 'facts');
+      if (a.cm && typeof a.cm === 'object') Object.keys(a.cm).forEach(function (k) { privWrapStr(a.cm, k); });
+    });
+    Object.keys(XO).forEach(function (k) { privWrapStr(XO[k], 'memo', 'hide'); });
+    Object.keys(XCT).forEach(function (k) {
+      (XCT[k] || []).forEach(function (c) { privWrapStr(c, 'memo', 'hide'); privWrapStr(c, 'src'); });
+    });
+  })();
+  window.JKCM_PRIV = { isTeam: function () { return isTeam(); }, isPrivText: isPrivText, strip: stripPriv };
+
   /* ══ 담당자 연락처 — 화면에는 주소를 쓰지 않습니다(가림). 메일 쓰기에만 서버에서 받아 채웁니다 ══════
      · cm-data.js·owner-contacts.js 에는 이름·직급·부서만 있고 이메일·전화는 없습니다(hasMail 불리언만).
      · 이메일은 접속 게이트를 통과한 사내 세션에서만 서버(Apps Script)에서 받아 **메모리**에 둡니다.
@@ -7126,7 +7338,7 @@
      화면이 다시 보일 때(탭 복귀·창 포커스) app.html 의 app.js?v= 값을 확인해 지금 버전(APP_VER)과 다르면
      같은 해시(#/…)를 유지한 채 캐시를 무시하고 새 문서를 불러옵니다.
      ⚠ app.html 의 app.js?v= 를 올릴 때 APP_VER 도 같이 올립니다. */
-  var APP_VER = '20261228k';
+  var APP_VER = '20261228m';
   var verBusy = false, verAt = 0;
   function checkAppVer() {
     if (verBusy) return;
