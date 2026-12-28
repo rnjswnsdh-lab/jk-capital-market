@@ -1714,7 +1714,8 @@
     var a = GNM.adv || {};
     if (!a || (!a.name && !a.label && !a.status)) return '';
     if (gdAdvCanName()) return (a.name ? '자문사 ' + a.name + ' · ' : '') + [a.label, a.status].filter(Boolean).join(' · ');
-    return [a.contract === 'signed' ? '자문 계약 완료' : '', a.status].filter(Boolean).join(' · ') || a.label || '';
+    /* 배포용(dist)·일반 모드·팀 열람: 자문사 이름과 '당사' 표현이 든 label 은 쓰지 않고, 계약 체결(signed)일 때만 계약 문구를 붙입니다. */
+    return [a.contract === 'signed' ? '자문 계약 완료' : '', a.status].filter(Boolean).join(' · ');
   }
   window.JKCM_GD_ADV_TEXT = function () { return gdAdvText(); };
 

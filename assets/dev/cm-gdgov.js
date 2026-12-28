@@ -509,7 +509,7 @@
   function gdAdvLine() {
     try { if (typeof window.JKCM_GD_ADV_TEXT === 'function') return window.JKCM_GD_ADV_TEXT(); } catch (e) { /* noop */ }
     var a = (window.JKCM_GN18 && window.JKCM_GN18.meta && window.JKCM_GN18.meta.adv) || {};
-    return [a.contract === 'signed' ? '자문 계약 완료' : '', a.status].filter(Boolean).join(' · ') || a.label || '';
+    return [a.contract === 'signed' ? '자문 계약 완료' : '', a.status].filter(Boolean).join(' · ');
   }
   function sigNow() {
     var p = profNow(), a = adjNow();
