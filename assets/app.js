@@ -1225,6 +1225,7 @@
       link('map', '지도', coordN()) +
       link('meeting', '회의', AG.length) +
       link('share', '정보 공유', (window.JKCM_SHARE && window.JKCM_SHARE.counts ? window.JKCM_SHARE.counts().total : null)) +
+      link('tm', '티저·TM', null) +
       link('plan', '2027 사업계획', PLAN.length);
   }
   function subTabs(items, cur) {
@@ -6025,6 +6026,7 @@
       '<button class="btn sm locchk-trigger" type="button" data-locchk="' + esc(p.id) + '" aria-expanded="false" title="주소·좌표를 외부 지도(카카오맵·네이버지도)에서 교차 확인">📍 위치 확인</button>' +
       (ownKeys(p.owner).length ? '<button class="btn sm" type="button" data-kind="owner" data-id="' + esc(ownKeys(p.owner)[0]) + '">운용사 카드 열기</button>' : '') +
       '<button class="btn sm" type="button" data-doc="' + esc(p.id) + '">📄 자료 만들기 (티저·IM)</button>' +
+      '<a class="btn sm" href="#/tm/' + esc(p.id) + '" data-tmgo="1">📝 티저·TM 작성</a>' +
       '<button class="btn sm" type="button" data-close2="asset|' + esc(p.id) + '">닫기</button></div>';
     return h;
   }
@@ -7246,7 +7248,7 @@
     closeLocChk();
     var h = (location.hash || '#/').replace(/^#\/?/, '').split('?')[0];
     var parts = h.split('/');
-    var cur = { '': 'home', 'assets': 'assets', 'log': 'assets', 'hotel': 'assets', 'market': 'market', 'owners': 'customers', 'si': 'customers', 'customers': 'customers', 'dc': 'assets', 'plan': 'plan', 'meeting': 'meeting', 'share': 'share', 'co': 'customers', 'asset': 'assets', 'advisors': 'advisors', 'map': 'map', 'gn18': 'gn18', 'gov': 'gov' }[parts[0]] || 'home';
+    var cur = { '': 'home', 'assets': 'assets', 'log': 'assets', 'hotel': 'assets', 'market': 'market', 'owners': 'customers', 'si': 'customers', 'customers': 'customers', 'dc': 'assets', 'plan': 'plan', 'meeting': 'meeting', 'share': 'share', 'tm': 'tm', 'co': 'customers', 'asset': 'assets', 'advisors': 'advisors', 'map': 'map', 'gn18': 'gn18', 'gov': 'gov' }[parts[0]] || 'home';
     var _isGdRoute = (parts[0] === 'gn18') || (parts[0] === 'assets' && parts[1] === 'gn18');
     try { document.body.classList.remove('pldist-on'); } catch (eP0) { }
     try { document.body.classList.remove('asdist-on'); } catch (eP1) { }
@@ -7296,6 +7298,7 @@
     else if (cur === 'dc') { document.title = '물건 · JK 캐피탈마켓'; assetsView('데이터센터'); }
     else if (cur === 'meeting') { document.title = '회의 · JK 캐피탈마켓'; meetingView(); }
     else if (cur === 'share') { document.title = '정보 공유 · JK 캐피탈마켓'; if (window.JKCM_SHARE && window.JKCM_SHARE.view) window.JKCM_SHARE.view(parts[1] || '', parts[2] || ''); }
+    else if (cur === 'tm') { document.title = '티저·TM · JK 캐피탈마켓'; if (window.JKCM_TEASER && window.JKCM_TEASER.view) window.JKCM_TEASER.view(parts[1] || ''); }
     else if (cur === 'plan') { document.title = '2027 사업계획 · JK 캐피탈마켓'; planView(); }
     else { document.title = 'JK 캐피탈마켓'; homeView(); }
     window.scrollTo(0, 0);
