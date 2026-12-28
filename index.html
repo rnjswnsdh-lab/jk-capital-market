@@ -7,31 +7,54 @@
 <title>JK 캐피탈마켓 — 접속</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Great+Vibes&display=swap">
+<link id="cmFonts" rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Great+Vibes&family=Nanum+Brush+Script&display=swap">
+<script>/* 로고 인트로는 이 탭에서 한 번만 — 다시 들어오면 정적으로 표시 (sessionStorage) */try{if(sessionStorage.getItem('jkcm:intro:v1'))document.documentElement.classList.add('intro-seen');else sessionStorage.setItem('jkcm:intro:v1','1');}catch(e){}
+/* 웹폰트를 못 받아오면(오프라인 등) 대체 글꼴 크기로 줄임 — 넘침 방지 */
+(function(){function fb(){document.documentElement.classList.add('font-fallback');}var f=document.getElementById('cmFonts');if(f)f.addEventListener('error',fb);window.addEventListener('load',function(){setTimeout(function(){var has=false;try{document.fonts.forEach(function(x){if(/Great Vibes|Nanum Brush Script/i.test(x.family))has=true;});}catch(e){}if(!has)fb();},0);});})();</script>
 <style>
-  :root{color-scheme:dark}
+  :root{color-scheme:dark;--gold:#e4c589;--gold-hi:#f7e3b5;--ivory:#f3ecdc}
   *{box-sizing:border-box}
   html,body{margin:0;height:100%;overflow-x:clip}
   body{background:radial-gradient(120% 90% at 50% 0%,#1b2b3f 0%,#0d1725 55%,#070d15 100%);
     font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",sans-serif;
-    display:flex;align-items:center;justify-content:center;padding:24px 16px;min-height:100vh}
-  /* 2026-12-28 — 배경 필기체 워터마크 'JK Capital Market' (인증 카드 뒤 레이어) */
-  .gate-bg{position:fixed;inset:0;z-index:0;pointer-events:none;user-select:none;-webkit-user-select:none;
-    overflow:hidden;display:flex;flex-direction:column;align-items:center;justify-content:space-between;
-    padding:clamp(10px,1.35vh,18px) 10px;text-align:center}
-  .gate-bg-line{display:block;font-family:'Great Vibes','Snell Roundhand','Apple Chancery','Brush Script MT',cursive;
-    font-weight:400;font-style:normal;font-size:clamp(4.2rem,10.5vw,10rem);line-height:1.25;white-space:nowrap;
-    background:linear-gradient(180deg,#e8f1fb 0%,#9dc0e6 58%,#6f97c2 100%);
-    -webkit-background-clip:text;background-clip:text;color:transparent;-webkit-text-fill-color:transparent;
-    opacity:.22;filter:drop-shadow(0 0 28px rgba(157,192,230,.20))}
-  .gate-bg-l2{opacity:.19}
-  @media (max-width:560px){.gate-bg-line{font-size:clamp(4.2rem,17.5vw,6.4rem)}}
-  .gate-card{position:relative;z-index:1;width:100%;max-width:430px;background:#121e2d;border:1px solid #24374d;border-radius:18px;
-    padding:30px 26px 24px;box-shadow:0 26px 70px rgba(0,0,0,.55)}
-  .gate-brand{font-size:13px;letter-spacing:.16em;font-weight:800;color:#9dc0e6;text-transform:uppercase}
-  .gate-brand b{color:#fff}
-  h1{font-size:21px;line-height:1.35;margin:14px 0 6px;color:#f4f7fb;letter-spacing:-.2px;font-weight:800}
-  .gate-sub{margin:0 0 20px;font-size:13px;line-height:1.65;color:#9fb0c4}
+    display:flex;align-items:center;justify-content:center;padding:30px 16px;min-height:100vh}
+
+  /* ── 2026-12-29 — 게이트 로고 워드마크(필기체 'JK 캐피탈마켓' 한 줄) + 영상 타이틀 인트로 ── */
+  .gate-stage{position:relative;z-index:1;width:100%;max-width:820px;display:flex;flex-direction:column;align-items:center;gap:26px}
+  .gate-hero{position:relative;width:100%;text-align:center}
+  .hero-aura{position:absolute;left:50%;top:48%;width:min(720px,118vw);height:300px;transform:translate(-50%,-50%);
+    background:radial-gradient(50% 50% at 50% 50%,rgba(228,197,137,.20),rgba(228,197,137,0) 70%);
+    filter:blur(4px);pointer-events:none;z-index:-1}
+  .gate-wordmark{margin:0;font-weight:400;line-height:1;white-space:nowrap;
+    display:inline-flex;align-items:baseline;justify-content:center;font-size:clamp(38px,11.2vw,84px)}
+  .wm-jk{font-family:'Great Vibes','Snell Roundhand','Apple Chancery','Brush Script MT',cursive;
+    font-size:1.2em;line-height:.82;color:var(--gold);letter-spacing:-.01em;
+    text-shadow:0 0 30px rgba(228,197,137,.38),0 2px 14px rgba(0,0,0,.5)}
+  .wm-jk + .wm-jk{margin-left:-.03em}
+  .wm-ko{font-family:'Nanum Brush Script','Nanum Myeongjo','AppleMyungjo','Batang',serif;
+    font-size:1.44em;color:var(--ivory);letter-spacing:.012em;margin-left:.12em;
+    text-shadow:0 2px 24px rgba(0,0,0,.6),0 0 18px rgba(210,225,245,.10)}
+  .wm-ko .ch{display:inline-block}
+  .swash-wrap{position:relative;width:min(90%,600px);margin:2px auto 0}
+  .gate-swash{display:block;width:100%;height:auto;overflow:visible}
+  .gate-swash path{fill:none;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:100;stroke-dashoffset:0}
+  .swash-base{stroke:var(--gold);stroke-width:2.6;opacity:.95}
+  .swash-bold{stroke:var(--gold);stroke-width:5.4;opacity:.5}
+  .swash-flick{stroke:var(--gold-hi);stroke-width:1.7;opacity:.9}
+  .gate-spark{position:absolute;right:2.5%;top:4%;width:15px;height:15px;fill:var(--gold-hi);
+    filter:drop-shadow(0 0 7px rgba(247,227,181,.85));transform-origin:50% 50%}
+  .gate-eyebrow{margin:14px 0 0;font-size:11px;font-weight:700;letter-spacing:.4em;text-indent:.4em;
+    color:#8fb0d6;text-transform:uppercase;white-space:nowrap}
+  @media (max-width:480px){.gate-eyebrow{font-size:9.4px;letter-spacing:.28em;text-indent:.28em}}
+  /* 웹폰트 로딩 실패(오프라인 등) — 대체 글꼴이 넓어도 안 넘치게 크기 보정 */
+  html.font-fallback .gate-wordmark{font-size:clamp(28px,8vw,60px)}
+  html.font-fallback .wm-jk{font-size:1.1em}
+  html.font-fallback .wm-ko{font-size:1.16em;letter-spacing:-.01em}
+  .gate-sub{margin:11px 0 0;font-size:12.5px;line-height:1.7;color:#9fb0c4}
+  .gate-card{position:relative;z-index:1;width:100%;max-width:400px;border-radius:18px;padding:22px 24px 20px;
+    background:linear-gradient(180deg,rgba(20,33,50,.94),rgba(13,24,38,.95));
+    border:1px solid rgba(126,166,214,.22);
+    box-shadow:0 28px 70px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.05)}
   .gate-tabs{display:flex;gap:6px;background:#0c1725;border-radius:10px;padding:4px;margin-bottom:16px}
   .gate-tab{flex:1;border:0;background:transparent;border-radius:8px;padding:9px 6px;font-size:13px;
     font-weight:700;color:#8fa3b8;cursor:pointer;font-family:inherit}
@@ -50,22 +73,76 @@
   .gate-msg.ok{color:#5fd0a6}
   .gate-note{margin:18px 0 0;padding-top:14px;border-top:1px solid #1d2c3e;font-size:11px;line-height:1.65;color:#6d8199}
   .hide{display:none!important}
+
+  /* ── 영상 타이틀 인트로 — 1.4초 안에 획이 그려지고 빛이 스친 뒤 안정 · 정적 최종 상태가 기본값 ── */
+  @keyframes gWmIn{0%{opacity:0;transform:translateY(16px);filter:blur(8px)}100%{opacity:1;transform:none;filter:blur(0)}}
+  @keyframes gChIn{0%{opacity:0;transform:translateY(.28em) scale(.94);filter:blur(5px)}100%{opacity:1;transform:none;filter:blur(0)}}
+  @keyframes gSwash{0%{stroke-dashoffset:100}100%{stroke-dashoffset:0}}
+  @keyframes gAura{0%{opacity:0;transform:translate(-50%,-50%) scale(.72)}100%{opacity:1;transform:translate(-50%,-50%) scale(1)}}
+  @keyframes gSheen{0%{transform:translateX(-130%) skewX(-18deg);opacity:0}18%{opacity:.9}55%{opacity:.65}100%{transform:translateX(330%) skewX(-18deg);opacity:0}}
+  @keyframes gCardIn{0%{opacity:0;transform:translateY(26px)}100%{opacity:1;transform:none}}
+  @keyframes gFadeUp{0%{opacity:0;transform:translateY(8px)}100%{opacity:1;transform:none}}
+  @keyframes gSpark{0%{opacity:0;transform:scale(.3) rotate(-50deg)}60%{opacity:1;transform:scale(1.18) rotate(0)}100%{opacity:1;transform:scale(1) rotate(0)}}
+  .gate-hero::after{content:"";position:absolute;left:0;top:2%;height:62%;width:30%;opacity:0;pointer-events:none;
+    background:linear-gradient(90deg,rgba(255,236,196,0) 0%,rgba(255,236,196,.08) 35%,rgba(255,247,228,.22) 50%,rgba(255,236,196,.08) 65%,rgba(255,236,196,0) 100%);
+    filter:blur(10px);mix-blend-mode:screen}
+  html:not(.intro-seen) .wm-jk{animation:gWmIn .82s cubic-bezier(.16,.84,.28,1) both}
+  html:not(.intro-seen) .wm-jk + .wm-jk{animation-delay:.09s}
+  html:not(.intro-seen) .wm-ko .ch{animation:gChIn .62s cubic-bezier(.2,.75,.25,1) both}
+  html:not(.intro-seen) .wm-ko .ch:nth-child(1){animation-delay:.22s}
+  html:not(.intro-seen) .wm-ko .ch:nth-child(2){animation-delay:.28s}
+  html:not(.intro-seen) .wm-ko .ch:nth-child(3){animation-delay:.34s}
+  html:not(.intro-seen) .wm-ko .ch:nth-child(4){animation-delay:.40s}
+  html:not(.intro-seen) .wm-ko .ch:nth-child(5){animation-delay:.46s}
+  html:not(.intro-seen) .hero-aura{animation:gAura 1.15s ease-out both}
+  html:not(.intro-seen) .gate-swash path{animation:gSwash .95s cubic-bezier(.3,.6,.2,1) both}
+  html:not(.intro-seen) .swash-base{animation-delay:.42s}
+  html:not(.intro-seen) .swash-bold{animation-delay:.56s}
+  html:not(.intro-seen) .swash-flick{animation-delay:.72s}
+  html:not(.intro-seen) .gate-spark{animation:gSpark .55s cubic-bezier(.2,.8,.3,1) .95s both}
+  html:not(.intro-seen) .gate-hero::after{animation:gSheen 1.05s ease-in-out .5s both}
+  html:not(.intro-seen) .gate-card{animation:gCardIn .62s cubic-bezier(.2,.8,.25,1) .5s both}
+  html:not(.intro-seen) .gate-eyebrow{animation:gFadeUp .55s ease-out .76s both}
+  html:not(.intro-seen) .gate-sub{animation:gFadeUp .55s ease-out .84s both}
+  /* 한 번 본 탭(sessionStorage) — 인트로 건너뛰고 최종 상태로 바로 */
+  html.intro-seen .wm-jk,html.intro-seen .wm-ko .ch,html.intro-seen .gate-card,
+  html.intro-seen .gate-eyebrow,html.intro-seen .gate-sub{animation:none!important;opacity:1!important;transform:none!important;filter:none!important}
+  html.intro-seen .hero-aura{animation:none!important;opacity:1!important}
+  html.intro-seen .gate-swash path{animation:none!important;stroke-dashoffset:0!important}
+  html.intro-seen .gate-spark{animation:none!important;opacity:1!important;transform:none!important}
+  html.intro-seen .gate-hero::after{animation:none!important;opacity:0!important}
+  /* 모션 최소화 설정 — 인트로 없이 정지 화면 */
+  @media (prefers-reduced-motion:reduce){
+    .wm-jk,.wm-ko .ch,.gate-card,.gate-eyebrow,.gate-sub,.gate-spark{animation:none!important;opacity:1!important;transform:none!important;filter:none!important}
+    .hero-aura{animation:none!important;opacity:1!important;transform:translate(-50%,-50%)!important}
+    .gate-swash path{animation:none!important;stroke-dashoffset:0!important}
+    .gate-hero::after{display:none!important}
+  }
 </style>
 </head>
 <body>
 
-<!-- 배경 워터마크 — 장식용(스크린리더·선택·클릭 제외) -->
-<div class="gate-bg" aria-hidden="true">
-  <span class="gate-bg-line gate-bg-l1">JK Capital</span>
-  <span class="gate-bg-line gate-bg-l2">Market</span>
-</div>
-
 <!-- ─────────── 접속 게이트 — 인증 전에는 데이터 스크립트를 불러오지 않습니다 ─────────── -->
-<section class="gate-card" aria-label="접속 인증">
-  <div class="gate-brand">JK <b>CAPITAL MARKETS</b></div>
-  <h1>캐피탈마켓 내부 데스크</h1>
-  <p class="gate-sub">물건·고객·시장 자료를 다루는 내부 화면입니다.<br>등록된 회사 메일 인증 또는 접속코드로 들어옵니다.</p>
+<main class="gate-stage">
 
+  <header class="gate-hero">
+    <div class="hero-aura" aria-hidden="true"></div>
+    <h1 class="gate-wordmark" aria-label="JK 캐피탈마켓">
+      <span class="wm-jk" aria-hidden="true">J</span><span class="wm-jk" aria-hidden="true">K</span><span class="wm-ko" aria-hidden="true"><span class="ch">캐</span><span class="ch">피</span><span class="ch">탈</span><span class="ch">마</span><span class="ch">켓</span></span>
+    </h1>
+    <div class="swash-wrap" aria-hidden="true">
+      <svg class="gate-swash" viewBox="0 0 640 46" focusable="false">
+        <path class="swash-base" pathLength="100" d="M10 30 C 120 10, 240 40, 372 28 S 560 14, 626 22"/>
+        <path class="swash-bold" pathLength="100" d="M64 32 C 150 22, 238 36, 330 30"/>
+        <path class="swash-flick" pathLength="100" d="M600 13 C 612 15, 622 19, 630 25"/>
+      </svg>
+      <svg class="gate-spark" viewBox="0 0 24 24"><path d="M12 0c.9 6.6 4.5 10.2 12 12-7.5 1.8-11.1 5.4-12 12-.9-6.6-4.5-10.2-12-12C7.5 10.2 11.1 6.6 12 0z"/></svg>
+    </div>
+    <p class="gate-eyebrow">Capital Markets · Internal Desk</p>
+    <p class="gate-sub">물건·고객·시장 자료를 다루는 내부 화면입니다.<br>등록된 회사 메일 인증 또는 접속코드로 들어옵니다.</p>
+  </header>
+
+<section class="gate-card" aria-label="접속 인증">
   <div class="gate-tabs" role="tablist" aria-label="인증 방식">
     <button type="button" class="gate-tab is-on" data-tab="code" role="tab" aria-selected="true">접속코드</button>
     <button type="button" class="gate-tab hide" id="cmTabEmail" data-tab="email" role="tab" aria-selected="false">이메일 인증</button>
@@ -92,6 +169,8 @@
   <p id="cmMsg" class="gate-msg" role="status" aria-live="polite"></p>
   <p class="gate-note">인증 전에는 물건·고객·시장 데이터가 내려가지 않습니다.<br>한 번 통과하면 이 브라우저에서는 계속 열립니다.</p>
 </section>
+
+</main>
 
 <script>
 /* =========================================================================
