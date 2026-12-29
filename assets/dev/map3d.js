@@ -1,9 +1,9 @@
 /* =============================================================================
-   JK 캐피탈마켓 — 3D 지도 (딜브릿지 3D 지도 반영, 2026-12-22)
+   JK 캐피탈마켓 — 3D 지도 (2026-12-22)
    -----------------------------------------------------------------------------
-   · 딜브릿지(pilot3d.js)의 3D 배경과 같은 구성입니다: MapLibre GL JS 4.7.1(로컬 사본
+   · 3D 배경 구성: MapLibre GL JS 4.7.1(로컬 사본
      vendor/maplibre-gl.js) + OpenFreeMap 벡터 타일(pilot3d/style.json, 인증키 없음)
-     + 건물 fill-extrusion. 브이월드 3D 키는 딜브릿지 도메인 전용이라 쓰지 않습니다.
+     + 건물 fill-extrusion. 브이월드 3D 키는 이 화면에서는 쓰지 않습니다.
    · 지도 탭의 [🧊 3D] 버튼으로 전체 화면 3D 를 엽니다. 지금 2D 지도에 걸린 물건 목록을
      그대로 옮겨 섹터 색 핀 + 물건명 라벨로 찍고, 핀을 누르면 3D 화면 위 플로팅 카드로
      물건 내용(이름·지역·섹터·면적/금액·상세 열기)이 뜹니다.
@@ -412,7 +412,7 @@
           try { map.jumpTo({ center: [fpt.lng, fpt.lat], zoom: 14.6, pitch: 55, bearing: -18 }); } catch (eFoc) { /* noop */ }
           showCard(focusId);
         }
-        root.querySelector('#p3note').textContent = '배경: OpenFreeMap 벡터 타일·건물 입체(딜브릿지 3D와 같은 구성) · 브이월드 3D 키는 딜브릿지 도메인 전용이라 이 화면에서는 쓰지 않습니다.';
+        root.querySelector('#p3note').textContent = '배경: OpenFreeMap 벡터 타일·건물 입체 · 브이월드 3D 키는 이 화면에서 쓰지 않습니다.';
       });
       map.on('error', function (e) { try { root.querySelector('#p3note').textContent = '3D 타일 오류 — ' + (e && e.error && e.error.message ? e.error.message : '네트워크 확인'); } catch (x) { /* noop */ } });
     });
@@ -429,7 +429,7 @@
      · 블록 번호 핀(클릭 가능)·번호 라벨·이름 라벨(초기 화면부터 표시). 필지/핀을 누르면
        3D 지도 위 플로팅 요약 카드 + opts.onSelect(블록 no) → 기존 블록 상세 패널(gn18Select).
      · 배경: pilot3d/style.json (OpenFreeMap 벡터 타일 + 건물 입체).
-       브이월드 3D 키는 딜브릿지 도메인 전용이라 쓰지 않습니다.
+       브이월드 3D 키는 이 화면에서 쓰지 않습니다.
      · 실패(엔진 로드·WebGL)하면 opts.onFail() → 호출한 쪽이 2D 로 되돌립니다.
      ═══════════════════════════════════════════════════════════════════════ */
   var B = { host: null, map: null, items: [], sel: '', onSelect: null, onClear: null, onDetail: null, ro: null, note: null, timer: 0, card: null };

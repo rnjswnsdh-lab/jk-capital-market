@@ -2,18 +2,18 @@
    JK 캐피탈마켓 — 정보 공유 탭 (cm-share.js · 2026-12-24)
    -----------------------------------------------------------------------------
    사용자 지시(2026-12-24 통화):
-     "딜브릿지에서 TR·매입·팀장회의 내용을 가져와서, 캐마에 '정보 공유' 탭을 하나 만들고
+     "TR·매입·팀장회의 내용을 가져와서, 캐마에 '정보 공유' 탭을 하나 만들고
       물건 탭과 같은 구조로 정리해 넣어라. 팀원들에게 공유하려고 하는 것이니까 게이트
       로그인한 팀원 모두가 일반 모드에서 볼 수 있게 열어라. 개인 연락처·이메일·전화는 계속 빼라."
 
-   데이터: assets/share_data.js (window.JKCM_SHARE_DATA) — 딜브릿지 라이브 시트 스냅샷.
-     · pr  = 딜브릿지 접수 유형 TR(임차의뢰)
+   데이터: assets/share_data.js (window.JKCM_SHARE_DATA) — 최신 스냅샷.
+     · pr  = 접수 유형 TR(임차의뢰)
      · buy = 접수 유형 매입(투자 의향)
      · hq  = 팀장회의록(날짜별 회의 1건, 세부 항목 포함)
    원칙:
      · 관리자 전용 가드 없음 — 게이트를 통과한 팀원이면 일반 모드(?view=team 포함)에서 모두 봅니다.
      · 개인 연락처(전화·이메일)는 데이터 파일 단계에서 제거했습니다. 화면에는 다시 붙이지 않습니다.
-     · 요청 주체는 딜브릿지의 블라인드 표기(blind_name)를 그대로 씁니다.
+     · 요청 주체는 블라인드 표기(blind_name)를 그대로 씁니다.
    ========================================================================== */
 (function () {
   'use strict';
@@ -181,8 +181,8 @@
       '<div class="dcols">' +
         '<div class="dcol"><div class="dsec"><h3>요청 조건</h3><dl class="kv">' + left.join('') + '</dl></div></div>' +
         '<div class="dcol"><div class="dsec"><h3>접수 내용</h3>' + right + '</div>' +
-          '<div class="dsec"><h3>출처</h3><p class="kv-val">딜브릿지 접수 · ' + val(x.source, '접수 경로 미기재') + '</p>' +
-          '<p class="shq-detail-note">개인 연락처·이메일·전화는 제외했습니다. 요청 주체는 딜브릿지 블라인드 표기입니다.</p></div>' +
+          '<div class="dsec"><h3>출처</h3><p class="kv-val">' + val(x.source, '접수 경로 미기재') + '</p>' +
+          '<p class="shq-detail-note">개인 연락처·이메일·전화는 제외했습니다. 요청 주체는 블라인드 표기입니다.</p></div>' +
         '</div>' +
       '</div>';
   }
@@ -213,7 +213,7 @@
     '</div>';
     if (x.summary) h += '<p class="shq-detail-note">' + esc(x.summary) + '</p>';
     if ((x.dealTags || []).length) h += '<p style="margin:8px 0 0">' + dealTagsHTML(x.dealTags) + '</p>';
-    h += '<p class="shq-detail-note">딜브릿지 원본은 관리자 전용 표기였던 팀장회의록입니다 — 팀 공유를 위해 게이트 통과 팀원 전원에게 공개합니다(사용자 지시 2026-12-24).</p>';
+    h += '<p class="shq-detail-note">팀 공유를 위해 게이트를 통과한 팀원 전원에게 공개하는 팀장회의록입니다.</p>';
 
     if (secN) {
       h += (x.sections || []).map(function (sec) {
@@ -230,7 +230,7 @@
           '<div class="shq-rawtext">' + esc(x.rawText) + '</div></div>';
       }
     }
-    h += '<div class="dsec"><h3>출처</h3><p class="kv-val">딜브릿지 행정(admin) 시트 · 팀장회의록 ' + esc(x.date) + '</p>' +
+    h += '<div class="dsec"><h3>출처</h3><p class="kv-val">팀장회의록 ' + esc(x.date) + '</p>' +
       '<p class="shq-detail-note">개인 연락처·이메일·전화는 제외했습니다. 회의록 원문에 섞인 이메일·전화번호도 지웠습니다.</p></div>';
     return h;
   }
@@ -271,8 +271,8 @@
     var total = prN + buyN + hqN;
 
     var h = '<div class="phead"><div><h1>정보 공유</h1>' +
-      '<p class="lead">딜브릿지에 접수된 <b>TR(임차의뢰)</b>·<b>매입(투자 의향)</b>과 <b>팀장회의록</b>을 물건 카드와 같은 목록·상세 구조로 모았습니다. 게이트로 들어온 팀원이면 누구나 일반 모드에서 봅니다. 개인 연락처·이메일·전화는 싣지 않았습니다.</p></div>' +
-      '<span class="sp"></span><div class="asof">기준 ' + esc(m.asOf || '2026-12-24') + '<br>딜브릿지 라이브 스냅샷' + (m.builtAt ? ' · ' + esc(m.builtAt) : '') + '</div></div>';
+      '<p class="lead">접수된 <b>TR(임차의뢰)</b>·<b>매입(투자 의향)</b>과 <b>팀장회의록</b>을 물건 카드와 같은 목록·상세 구조로 모았습니다. 게이트로 들어온 팀원이면 누구나 일반 모드에서 봅니다. 개인 연락처·이메일·전화는 싣지 않았습니다.</p></div>' +
+      '<span class="sp"></span><div class="asof">기준 ' + esc(m.asOf || '2026-12-24') + '<br>최신 스냅샷' + (m.builtAt ? ' · ' + esc(m.builtAt) : '') + '</div></div>';
 
     h += subTabs([
       ['#/share', '전체', total],
@@ -310,10 +310,10 @@
       }
     }
 
-    h += '<p class="footnote">원본: 딜브릿지(DealBridge) 라이브 시트 — 접수(requests: TR 임차의뢰·매입) · 행정(admin: 팀장회의)을 ' +
+    h += '<p class="footnote">원본: 접수(requests: TR 임차의뢰·매입) · 회의록(팀장회의)을 ' +
       esc(m.builtAt || m.asOf || '2026-12-24') + '에 조회해 정적 스냅샷으로 담았습니다(자동 동기화 아님). ' +
-      '개인 연락처·이메일·전화는 제외했고, 요청 주체는 딜브릿지 블라인드 표기를 씁니다. ' +
-      '검증용으로 종결된 테스트 접수는 뺐습니다. 딜브릿지 접수 목록의 월간(월요)회의록은 이 탭의 팀장회의에 포함하지 않았습니다.</p>';
+      '개인 연락처·이메일·전화는 제외했고, 요청 주체는 블라인드 표기를 씁니다. ' +
+      '검증용으로 종결된 테스트 접수는 뺐습니다. 접수 목록의 월간(월요)회의록은 이 탭의 팀장회의에 포함하지 않았습니다.</p>';
 
     v.innerHTML = h;
     bind(v);

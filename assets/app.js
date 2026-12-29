@@ -18,7 +18,7 @@
      화면에 보이는 이름은 Project GD 로 통일합니다(해시 #/gn18·변수 gn18 은 링크 호환용으로 유지).
      외부 공개용이므로 매도인 실명·가격·권리관계 상세는 넣지 않습니다. */
   var GN = window.JKCM_GN18 || { blocks: [] }, GNB = GN.blocks || [], GNM = GN.meta || {};
-  /* 종전부동산 — 딜브릿지(gov_move_data.js 2026-12-20, 100건)에서 온 목록. 물건 DB와 섞지 않고 별도 탭에서 봅니다.
+  /* 종전부동산 — gov_move_data.js(2026-12-20, 100건) 목록. 물건 DB와 섞지 않고 별도 탭에서 봅니다.
      2026-12-23 보강판: 누락 좌표 지오코딩(99/100) + 기관별 하위 보유·개발 부동산(sub_assets, 16개 기관 53건 — 최근 인수·개발 매칭 8건 병합 포함).
      2026-12-24 보강③: 2026-12-23 「제2차 공공기관 지방이전 계획」 확정 174개 기관(gm-101~gm-274) + 부산 배치 세종→부산 2개 기관(gm-275~gm-276) 추가 → 모두 276건.
      최근 인수·개발 48건(신규 7개 기관)은 public_recent_data.js(JKCM_GOVMOVE_RECENT) 별도 섹션·지도 핀. */
@@ -3687,7 +3687,7 @@
           '<div class="c-num"><span class="k">지표</span>' + (kp || '미확보') + '</div>' +
           '<div class="c-pin"><button class="btn sm" type="button" data-gomarket="' + esc(se.key || '') + '">시장분석 →</button></div></div>';
       }).join('') + '</div>';
-      h += '<p class="kv-note">작성 여부는 위 상태를 그대로 봅니다(미착수 섹터는 미착수). 숫자는 딜브릿지 3Q 리포트 한 벌만 씁니다.</p></div>';
+      h += '<p class="kv-note">작성 여부는 위 상태를 그대로 봅니다(미착수 섹터는 미착수). 숫자는 3Q 리포트 한 벌만 씁니다.</p></div>';
     }
     if (p.id === 'p1') {
       var T0 = todayStr(), ym = T0.slice(0, 7);
@@ -6115,14 +6115,14 @@
     /* 🏭 입주업체 현황 — 물류 물건 상세에만 표시 (2026-12-25) */
     if (p.sec === '물류' && window.JKCM_NLIC) { try { h += nlicTenantsHTML(p); } catch (eNlic) { /* noop */ } }
 
-    /* 판단 층 — 딜브릿지 cm2027 과 같은 값. 2026-12-24 지시로 '수임 추진·보류·미정' 3개만 둡니다. */
+    /* 판단 층 — cm2027 과 같은 값. 2026-12-24 지시로 '수임 추진·보류·미정' 3개만 둡니다. */
     h += '<div class="dsec"><h3>② 판단 <span class="sub2">' + (isTeam() ? '회의에서 정하는 값 · 관리자만 변경' : '회의에서 정하는 값 · 서버에 자동 저장') + '</span></h3>' +
       '<div class="chips">' + JUDGE_OPTS.map(function (s) {
         var on = judgeNorm((ST.judge || {})[p.id]) === s[0];
         if (isTeam()) return '<span class="chip ro' + (on ? ' on' : '') + '" title="관리자만 변경">' + esc(s[1]) + '</span>';
         return '<button type="button" class="chip' + (on ? ' on' : '') + '" data-judge="' + esc(p.id) + '|' + s[0] + '">' + esc(s[1]) + '</button>';
       }).join('') + '</div>' +
-      '<p class="kv-note">상태를 정하고 아래 기록에 근거를 남기면 회의 탭·운용사 카드에 함께 뜹니다. 딜브릿지가 시트에 남긴 값(CM·상태·CM·메모)이 있으면 여기에 표시합니다' +
+      '<p class="kv-note">상태를 정하고 아래 기록에 근거를 남기면 회의 탭·운용사 카드에 함께 뜹니다. 시트에 남긴 값(CM·상태·CM·메모)이 있으면 여기에 표시합니다' +
       ((a.cm && a.cm['상태']) ? ' — 현재 <b>' + esc(judgeLabel(a.cm['상태'])) + '</b>' : ' — 아직 시트에 저장된 판단 없음') + '.</p></div>';
 
     h += '<div class="dsec"><h3>③ 자본구조</h3>' + capHTML(p) + '</div>';
@@ -6758,7 +6758,7 @@
       '</div><span class="kmap-cap"></span><span class="kbtns"><button class="btn sm kz" type="button" id="mapZoomOut" aria-label="지도 축소" title="지도 축소">−</button><button class="btn sm kz" type="button" id="mapZoomIn" aria-label="지도 확대" title="지도 확대">+</button><button class="btn sm" type="button" id="mapType">' +
       ((window.JKMap && JKMap.type && JKMap.type() === 'HYBRID') ? '일반지도' : '위성지도') + '</button><button class="btn sm map-rv-btn" type="button" id="mapRoadview" aria-pressed="false" title="지도 클릭 위치 · 선택한 물건 · 지도 중심의 카카오 로드뷰를 열고 로드뷰 도로(파란 선)를 표시합니다">📷 로드뷰</button>' +
       '<button class="btn sm govlayer-btn' + (GOVL.on ? ' on' : '') + '" type="button" id="mapGov" aria-pressed="' + (GOVL.on ? 'true' : 'false') + '" title="지방이전 종전부동산 ' + GM.length + '건·하위 보유 부동산과 공제회·공공기관 최근 인수·개발 48건을 지도에 표시">🏛️ 종전부동산 / 공공기관</button>' +
-      '<button class="btn sm" type="button" id="map3d" title="딜브릿지와 같은 3D 지도(입체 건물·섹터 색 핀)로 봅니다">🧊 3D</button><button class="btn sm" type="button" id="mapFit">전체 보기</button></span></div>' +
+      '<button class="btn sm" type="button" id="map3d" title="3D 지도(입체 건물·섹터 색 핀)로 봅니다">🧊 3D</button><button class="btn sm" type="button" id="mapFit">전체 보기</button></span></div>' +
       '<p class="kv-note">마커는 자산 DB에 등록된 좌표에 찍습니다. 좌표 등급은 ' + Object.keys(grade).sort(function (a, b) { return grade[b] - grade[a]; }).map(function (k) { return esc(k) + ' ' + grade[k]; }).join(' · ') +
       '입니다. 같은 자리에 여러 건이 있으면 숫자로 묶어 보여 줍니다. 좌표 미확보 ' + nf.format(missing.length) + '건은 목록 아래쪽에 회색으로 두었습니다.</p>' +
       '</div><div class="mapside" id="mapside"></div></div></div>';
@@ -6970,7 +6970,7 @@
       (is3d ? '' : '<button class="btn sm" type="button" id="gnType">' + ((window.JKMap && JKMap.type && JKMap.type() === 'HYBRID') ? '일반지도' : '위성지도') + '</button><button class="btn sm map-rv-btn" type="button" id="gnRoadview" aria-pressed="false" title="지도 클릭 위치 · 선택한 블록 · 지도 중심의 카카오 로드뷰를 열고 로드뷰 도로(파란 선)를 표시합니다">📷 로드뷰</button>') +
       '<button class="btn sm" type="button" id="gnFit">전체 보기</button></span></div>' +
       (is3d
-        ? '<p class="kv-note">3D 지도입니다. 선으로 그린 지적도 필지 경계(브이월드 연속지적도 강남구, 2026-11 기준)를 그대로 돌출했습니다. 돌출 높이는 용도지역 법정 상한 용적률 기준 개략 매스(용적률 ÷ 건폐율 × 층고 4.0m — 지구단위계획·일조권·사선제한·공개공지 완화 미반영)로, 실제 건물 높이나 확정 계획이 아닙니다. 배경은 OpenFreeMap 벡터 타일(딜브릿지 3D와 같은 구성)입니다. 드래그=이동, 오른쪽 드래그=회전·기울기, 휠=확대. 필지 또는 번호를 누르면 3D 지도 위에 요약 카드가 뜨고 오른쪽/아래 상세 패널이 열립니다.</p>'
+        ? '<p class="kv-note">3D 지도입니다. 선으로 그린 지적도 필지 경계(브이월드 연속지적도 강남구, 2026-11 기준)를 그대로 돌출했습니다. 돌출 높이는 용도지역 법정 상한 용적률 기준 개략 매스(용적률 ÷ 건폐율 × 층고 4.0m — 지구단위계획·일조권·사선제한·공개공지 완화 미반영)로, 실제 건물 높이나 확정 계획이 아닙니다. 배경은 OpenFreeMap 벡터 타일입니다. 드래그=이동, 오른쪽 드래그=회전·기울기, 휠=확대. 필지 또는 번호를 누르면 3D 지도 위에 요약 카드가 뜨고 오른쪽/아래 상세 패널이 열립니다.</p>'
         : '<p class="kv-note">마커는 통합 자산 DB에 등록된 블록 좌표이고, 선으로 그린 필지 경계는 브이월드 연속지적도(강남구, 2026-11 기준)입니다. 경계 또는 마커를 누르면 해당 블록이 선택됩니다.</p>') +
       '</div><div class="mapside" id="gnside"></div></div></div>';
     h += '<div class="block"><h2>블록 목록</h2><p class="hint">' + GNB.length + '개 블록 · ' + nf.format(totalParcels) + '필지 · 대지 ' + nf.format(totalPy) + '평. 지번·면적·용도지역·현황은 블록별 정리자료 기준이며, 가격·소유자 정보는 싣지 않았습니다.' +
@@ -7166,7 +7166,7 @@
     return h;
   }
 
-  /* ── 종전부동산 276건 (딜브릿지 반영분 100 + 2차 지방이전 확정 174 + 세종→부산 2) ── */
+  /* ── 종전부동산 276건 (1차 100 + 2차 지방이전 확정 174 + 세종→부산 2) ── */
   function govView() {
     if (!GM.length) { view.innerHTML = '<div class="phead"><div><h1>종전부동산</h1></div></div><div class="empty">종전부동산 목록을 불러오지 못했습니다. 새로 고침해 주세요.</div>'; return; }
     ST.govF = ST.govF || {};
@@ -7188,7 +7188,7 @@
       return true;
     });
     var h = '<div class="phead"><div><h1>종전부동산 ' + lang(GM.length) + '건</h1>' +
-      '<p class="lead">지방이전·청사 신축으로 비워질 가능성이 있는 공공 청사·부지 목록입니다. 딜브릿지 보강판(2026-12-23) 100건에 2026-12-23 「제2차 공공기관 지방이전 계획」 확정 174개 기관과 부산 배치 세종→부산 2개 기관을 더해 모두 ' + lang(GM.length) + '건입니다. 물건 DB와 섞지 않고 이 탭에서만 봅니다. 16개 기관 53건은 하위 보유·개발 부동산을 함께 보여 주고(공제회·공공기관 최근 인수·개발 8건 병합 포함), 나머지 기관은 ‘공개자료 미확인’으로 둡니다. 「2차 공공기관 지방이전 확정(174개 기관)」 행의 지역은 이전(배치) 지역이고, 청사·주소·좌표는 공개자료로 확인된 기관(기존 행과 같은 19개 기관)만 기재했습니다. 아래에 공제회·공공기관 최근(2023~2026) 인수·개발 자산 48건을 별도 섹션으로 함께 두었습니다. 공개 자료 기준 · 미확인은 ‘미확인’.</p></div>' +
+      '<p class="lead">지방이전·청사 신축으로 비워질 가능성이 있는 공공 청사·부지 목록입니다. 1차 100건(2026-12-23)에 2026-12-23 「제2차 공공기관 지방이전 계획」 확정 174개 기관과 부산 배치 세종→부산 2개 기관을 더해 모두 ' + lang(GM.length) + '건입니다. 물건 DB와 섞지 않고 이 탭에서만 봅니다. 16개 기관 53건은 하위 보유·개발 부동산을 함께 보여 주고(공제회·공공기관 최근 인수·개발 8건 병합 포함), 나머지 기관은 ‘공개자료 미확인’으로 둡니다. 「2차 공공기관 지방이전 확정(174개 기관)」 행의 지역은 이전(배치) 지역이고, 청사·주소·좌표는 공개자료로 확인된 기관(기존 행과 같은 19개 기관)만 기재했습니다. 아래에 공제회·공공기관 최근(2023~2026) 인수·개발 자산 48건을 별도 섹션으로 함께 두었습니다. 공개 자료 기준 · 미확인은 ‘미확인’.</p></div>' +
       '<span class="sp"></span><div class="asof">기준 ' + esc(GMM.asof || GMO.asof || '2026-12-20') + '<br>' + lang(GM.length) + '건 · 좌표 ' + nf.format(GM.filter(govHasCoord).length) + '건 · 하위 부동산 ' + nf.format(GM.reduce(function (n, r) { return n + ((r.sub_assets || []).length); }, 0)) + '건 · 최근 인수·개발 ' + nf.format(GMRITEMS.length) + '건</div></div>';
     h += '<div class="tools"><div class="chips">' +
       [{ v: '', label: '전체' }].concat(regs.map(function (x) { return { v: x, label: x }; })).map(function (c) {
@@ -7234,7 +7234,7 @@
     if (!list.length) h += '<tr><td colspan="9" class="empty">조건에 맞는 종전부동산이 없습니다.</td></tr>';
     h += '</tbody></table></div>';
     h += govRecentSectionHTML();
-    h += '<p class="footnote">원본: 딜브릿지 gov_move_data.js 보강판 (2026-12-24) — 공개 자료(정부 보도자료·지자체·기관 누리집·언론)만 인용, 확인 못한 값은 ‘미확인’. 2026-12-24 보강: 2026-12-23 「제2차 공공기관 지방이전 계획」 확정 174개 기관(gm-101~gm-274)·부산 배치 세종→부산 2개 기관(gm-275~gm-276)을 국토교통부 보도자료 PDF 원문과 뉴시스·연합뉴스 표로 대조해 추가(기존 100건은 그대로). 하위 보유·개발 부동산은 공개 자료로 확인된 16개 기관 53건(좌표 48건, 최근 인수·개발 매칭 8건 병합 포함)이고, 나머지 기관은 공개자료 미확인입니다. 최근 인수·개발 48건은 public_recent_data.js(2026-12-23 조사) — 추정 없이 원문에 적힌 값만 기재했습니다.</p>';
+    h += '<p class="footnote">원본: gov_move_data.js 보강판 (2026-12-24) — 공개 자료(정부 보도자료·지자체·기관 누리집·언론)만 인용, 확인 못한 값은 ‘미확인’. 2026-12-24 보강: 2026-12-23 「제2차 공공기관 지방이전 계획」 확정 174개 기관(gm-101~gm-274)·부산 배치 세종→부산 2개 기관(gm-275~gm-276)을 국토교통부 보도자료 PDF 원문과 뉴시스·연합뉴스 표로 대조해 추가(기존 100건은 그대로). 하위 보유·개발 부동산은 공개 자료로 확인된 16개 기관 53건(좌표 48건, 최근 인수·개발 매칭 8건 병합 포함)이고, 나머지 기관은 공개자료 미확인입니다. 최근 인수·개발 48건은 public_recent_data.js(2026-12-23 조사) — 추정 없이 원문에 적힌 값만 기재했습니다.</p>';
     view.innerHTML = h;
     document.querySelectorAll('[data-gmf]').forEach(function (b) {
       b.addEventListener('click', function () {
@@ -7366,7 +7366,7 @@
     try { document.body.classList.remove('asdist-on'); } catch (eP1) { }
     if (!_isGdRoute && window.JKCM_BLOCKS3D) { try { window.JKCM_BLOCKS3D.destroy(); } catch (eG3) { /* noop */ } }
     $('#nav').innerHTML = navHTML(cur);
-    /* 지도 화면(지도·Project GD)은 딜브릿지처럼 전체 폭·화면 높이를 그대로 채웁니다 (2026-12-23). 다른 화면은 기존 폭 그대로입니다. */
+    /* 지도 화면(지도·Project GD)은 전체 폭·화면 높이를 그대로 채웁니다 (2026-12-23). 다른 화면은 기존 폭 그대로입니다. */
     if (view) view.className = 'wrap' + ((cur === 'map' || cur === 'assets' || cur === 'gn18' || cur === 'gov') ? ' mapwide' : '');
     syncHdrH();
     renderChrome();   /* 계정 표시 · 메일 버튼 숨김 · 일반 모드 미리보기 토글/배지 */
@@ -7453,7 +7453,7 @@
      화면이 다시 보일 때(탭 복귀·창 포커스) app.html 의 app.js?v= 값을 확인해 지금 버전(APP_VER)과 다르면
      같은 해시(#/…)를 유지한 채 캐시를 무시하고 새 문서를 불러옵니다.
      ⚠ app.html 의 app.js?v= 를 올릴 때 APP_VER 도 같이 올립니다. */
-  var APP_VER = '20261228m';
+  var APP_VER = '20261229c';
   var verBusy = false, verAt = 0;
   function checkAppVer() {
     if (verBusy) return;

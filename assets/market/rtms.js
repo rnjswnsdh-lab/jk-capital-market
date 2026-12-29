@@ -1,6 +1,6 @@
 /* ==== rtms.js — 국토부 부동산 매매·전월세 실거래 신고분 (2026-12-19 유형 9종 · 추정매칭·전월세 추가) ====
    유형: 상업업무용 · 공장창고 · 토지 · 아파트 · 오피스텔 · 연립다세대 · 단독다가구 · 아파트전월세 · 오피스텔전월세
-   데이터: data/rtms_deals_{YYYY}.json  (딜브릿지) · assets/market/rtms_deals_{YYYY}.json (JK 캐피탈마켓)
+   데이터: assets/market/rtms_deals_{YYYY}.json (JK 캐피탈마켓)
            — tools/rtms_sync.py 가 매일 갱신하는 '추가 전용' 파일. 기존 comps(market_dash_2026q3.js)는 안 건드린다.
    노출:   window.OAAB_RTMS.deals({assetId, sector, type, dealCategory}) · approx({assetId, sector, type}) ·
            byAsset(id) · byAssetType(id) · byAssetApprox(id) · unmatched({type}) · summary() · applyToDash()

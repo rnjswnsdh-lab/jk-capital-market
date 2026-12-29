@@ -1,5 +1,5 @@
 /* JK 캐피탈마켓 — 정보 공유 탭 (cm-share.css · 2026-12-24)
-   딜브릿지 PR(임차의뢰) · 매입(투자 의향) · 팀장회의록을 물건 카드와 같은 목록·상세 구조로 보여 줍니다. */
+   PR(임차의뢰) · 매입(투자 의향) · 팀장회의록을 물건 카드와 같은 목록·상세 구조로 보여 줍니다. */
 
 .shq-tag{display:inline-block;font-size:11.5px;font-weight:700;border-radius:2px;padding:3px 7px;letter-spacing:.02em;white-space:nowrap}
 .shq-tag.pr{background:#e7f0fb;color:#1d4ed8;border:1px solid #c3d8f6}
