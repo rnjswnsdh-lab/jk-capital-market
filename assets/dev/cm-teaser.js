@@ -1,34 +1,30 @@
 /* ═══════════════════════════════════════════════════════════════════════════
-   JK 캐피탈마켓 — 티저·TM 탭 (assets/dev/cm-teaser.js · 2026-12-29)
+   JK 캐피탈마켓 — 티저·TM 편집기 v3 (assets/dev/cm-teaser.js · 2026-12-30)
    ---------------------------------------------------------------------------
-   목적: 물건을 고르면 물건 DB 값으로 채운 티저(TEASER MEMORANDUM) / IM(INFORMATION
-        MEMORANDUM) 초안이 바로 열려, 값을 고치고 인쇄(PDF)·Word(.docx)·본문 복사로
-        바로 내보냅니다. 양식은 NAI Korea TM/Teaser 7장 구성을 하나로 통일한 것.
-   원칙:
-     · 블라인드 운영 — 문서·화면 어디에도 NAI Korea 표기·NAI 직원 연락처를 넣지 않는다.
-       브랜드는 JK 캐피탈마켓, 담당은 권준오 상무(jk@naikorea.com · 010-7731-4316)만.
-     · 자산 소개(사실) 항목만 싣는다 — 사업성·밸류에이션·투자포인트·활용 시나리오 없음.
-     · 없는 값은 '미확보'로 표시하고 추정으로 채우지 않는다.
-     · 고친 값은 이 브라우저 localStorage(jkcm:tm:v1)에 물건별로 자동 저장.
-   라우트: #/tm (목록) · #/tm/<물건 id> (작성) · #/tm/sample-teaser · #/tm/sample-im
+   NAI Korea v3 리뉴얼 사양 — 선택형 컨트롤 5종
+     ① 문서 유형: TM(Teaser Memorandum) · IM(Information Memorandum) · Leasing Flyer
+     ② 포맷 테마: A안 Classic NAI / B안 Modern Minimal White / C안 Bold Executive Navy
+     ③ 목차(섹션) 체크박스: 선택 섹션만 출력 · page = order.indexOf(sec)+1 자동 재정렬
+     ④ 담당자 체크박스(1~5명 · 팀 고정 순서)
+     ⑤ 다운로드 포맷 [✓] PDF · [✓] PPTX (단독/동시)
+   판형: 780×540pt (A4 가로 27.5×19.05cm) — 슬라이드 = ops(rect/line/img/text/table) 목록
+     → HTML 렌더(화면·인쇄 PDF) / PptxGenJS 렌더(.pptx, 네이티브 편집 가능 텍스트·표)
+   상태는 자산별 localStorage(jkcm:tm:v3)에 저장.
+   ※ 참고: v2(블라인드 JKCM 브랜드 · A4 세로 티저/IM) → v3(NAI Korea 브랜드 · 가로 780×540pt)로 대체.
    ═══════════════════════════════════════════════════════════════════════════ */
 (function () {
   'use strict';
 
-  var MISS = '미확보';
-  var SKEY = 'jkcm:tm:v1';       /* 물건별 고친 값: { p: { id: { kind, f:{}, tb:{} } } } */
-  var UKEY = 'jkcm:tm:ui:v1';    /* 목록 검색·필터 */
-  var ST = { p: {} };
-  var UI = { q: '', sec: 'ALL', limit: 60 };
-  var HIST = {};                 /* 되돌리기 스택(메모리) */
-  var CUR = null;                /* 현재 화면 문맥 */
-  var SAVE_T = null, LAST_SAVE = '';
+  var W = 780, H = 540, ML = 40, CW = 700, WHITE = '#FFFFFF', MISS = '미확보';
+  var BASE = 'assets/tm/v3/';
+  var SKEY = 'jkcm:tm:v3';
+  var SAMPLE_ID = 'sample-teheran';
 
+  var CUR_T = null;   /* 빌드 중 현재 테마 — normParas 의 색상 코드(c:'P'|'A'|'C'|'W') 해석용 */
+  var ST = { p: {} };
   try { var o0 = JSON.parse(localStorage.getItem(SKEY) || '{}'); if (o0 && o0.p && typeof o0.p === 'object') ST = o0; } catch (e) { /* noop */ }
-  try { var u0 = JSON.parse(localStorage.getItem(UKEY) || '{}'); if (u0) { UI.q = u0.q || ''; UI.sec = u0.sec || 'ALL'; UI.limit = u0.limit || 60; } } catch (e) { /* noop */ }
 
   function save() { try { localStorage.setItem(SKEY, JSON.stringify(ST)); } catch (e) { /* noop */ } }
-  function saveUI() { try { localStorage.setItem(UKEY, JSON.stringify(UI)); } catch (e) { /* noop */ } }
 
   /* ── 공통 유틸 ─────────────────────────────────────────────────────────── */
   function esc(s) {
@@ -36,27 +32,1467 @@
       .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
   }
   function nf(n) { try { return Number(n || 0).toLocaleString('ko-KR'); } catch (e) { return String(n || 0); } }
-  function clip(s, n) {
-    var t = String(s == null ? '' : s).replace(/\s+/g, ' ').trim();
-    return t.length > n ? t.slice(0, n - 1).trim() + '…' : t;
-  }
-  /* 블라인드 운영 — 문서에 NAI 표기가 나오지 않게 바꿉니다. */
-  function cleanBrand(s) {
-    var t = String(s == null ? '' : s);
-    t = t.replace(/(^|[^A-Za-z0-9@])NAI\s*Korea\b/gi, '$1JK 캐피탈마켓');
-    t = t.replace(/(^|[^A-Za-z0-9@])\bNAI\b\s*/g, '$1');
-    return t.replace(/\s{2,}/g, ' ').trim();
-  }
-  function isMiss(v) { return String(v == null ? '' : v).trim() === MISS || String(v == null ? '' : v).trim() === ''; }
-  function orMiss(v) { var t = String(v == null ? '' : v).trim(); return t ? t : MISS; }
-  function pick() { for (var i = 0; i < arguments.length; i++) { var t = String(arguments[i] == null ? '' : arguments[i]).trim(); if (t && t !== MISS) return t; } return ''; }
-  function rx1(s, re) { var m = String(s == null ? '' : s).match(re); return m ? String(m[1] != null ? m[1] : m[0]).trim() : ''; }
+  function clip(s, n) { var t = String(s == null ? '' : s).replace(/\s+/g, ' ').trim(); return t.length > n ? t.slice(0, n - 1).trim() + '…' : t; }
+  function pad2(n) { return ('0' + n).slice(-2); }
   var MONTHS = ['Jan.', 'Feb.', 'Mar.', 'Apr.', 'May', 'Jun.', 'Jul.', 'Aug.', 'Sep.', 'Oct.', 'Nov.', 'Dec.'];
-  function monthLabel() { var d = new Date(); return MONTHS[d.getMonth()] + ' ' + d.getFullYear(); }
-  function hhmm() { var d = new Date(); return ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2); }
-  function clone(x) { return JSON.parse(JSON.stringify(x == null ? null : x)); }
+  function docDateLabel() { var d = new Date(); return MONTHS[d.getMonth()] + ' ' + d.getFullYear(); }
+  function asOfLabel() { var d = new Date(); return d.getFullYear() + '.' + pad2(d.getMonth() + 1) + '.' + pad2(d.getDate()); }
+  function dateStamp() { var d = new Date(); return d.getFullYear() + pad2(d.getMonth() + 1) + pad2(d.getDate()); }
+  function hhmm() { var d = new Date(); return pad2(d.getHours()) + ':' + pad2(d.getMinutes()); }
+  function toast(m, err) { if (window.naiToast) window.naiToast(m, !!err); }
+  function isMiss(v) { var t = String(v == null ? '' : v).trim(); return t === MISS || t === '' || t === '—'; }
+  /* 값 또는 '미확보' */
+  function m(v) { var t = String(v == null ? '' : v).trim(); return (t && t !== MISS) ? t : MISS; }
+  function orMiss(v) { return m(v); }
+  function pick() { for (var i = 0; i < arguments.length; i++) { var t = m(arguments[i]); if (t !== MISS) return t; } return ''; }
 
-  /* ── 데이터 접근 ───────────────────────────────────────────────────────── */
+  /* ── 담당자 (팀 고정 순서 1~5) ─────────────────────────────────────────── */
+  /* ※ 황지영 매니저 휴대번호 확인 필요: 010-4812-4676(기본 표기) vs 010-7316-0452(미확정 메모).
+     UI·문서에는 010-4812-4676으로 깔끔하게 표기하고, 이 주석만 남긴다. */
+  var CONTACTS = [
+    { id: 'jin',   name: '서진 전무',     role: 'Managing Director / Senior Executive', phone: 'M. 010-9939-1756', mail: 'E. jin@naikorea.com',   chip: '서진 전무',     chipW: 40 },
+    { id: 'kwon',  name: '권준오 상무',   role: 'Managing Director',                      phone: 'M. 010-7731-4316', mail: 'E. jk@naikorea.com',    chip: '권준오 상무',   chipW: 48 },
+    { id: 'heidi', name: '정현아 차장',   role: 'Associate Director / Deputy GM',        phone: 'M. 010-9983-1210', mail: 'E. heidi@naikorea.com', chip: '정현아 차장',   chipW: 48 },
+    { id: 'jack',  name: '양영준 대리',   role: 'Assistant Manager',                      phone: 'M. 010-2632-5031', mail: 'E. jack@naikorea.com',  chip: '양영준 대리',   chipW: 48 },
+    { id: 'lisa',  name: '황지영 매니저', role: 'Manager',                                phone: 'M. 010-4812-4676', mail: 'E. lisa@naikorea.com',  chip: '황지영 매니저', chipW: 52 }
+  ];
+
+  /* ── 포맷 테마 토큰 (A/B/C) ────────────────────────────────────────────── */
+  function themeOf(k) {
+    if (k === 'B') return {
+      key: 'B', label: 'B안 · Modern Minimal White', name: 'B안 미니멀 화이트',
+      primary: '#1E293B', accent: '#C6A15B', accentText: '#9A7A39', accentOnDark: '#D9B87B', slate: '#475569',
+      tile: '#F8FAFC', border: '#E2E8F0', text: '#1E293B', caption: '#64748B',
+      headerFill: '#F1F5F9', headerColor: '#1E293B', firstFill: null, firstColor: '#1E293B',
+      hlFill: '#F1F5F9', hlFill2: '#FBF7EE', eyebrowColor: '#9A7A39',
+      cover: 'light', coverBg: '#FFFFFF', coverImg: 'cover_b.jpg', logoCover: 'assets/tm/brand/logo_head.png',
+      panelBg: '#1E293B', panelChip: '#152233', panelLabel: '#D9B87B', panelText: '#FFFFFF', panelMuted: '#A8B6C8', panelLine: '#33455E', cardBar: '#C6A15B',
+      takeawayStyle: 'light', takeawayBg: '#F8FAFC', takeawayAccent: '#C6A15B', takeawayLabel: '#9A7A39', takeawayText: '#1E293B',
+      footerStyle: 'goldline', kpiStyle: 'air', kpiTop: '#C6A15B',
+      coverTitle: '#1E293B', coverSub: '#475569', coverMuted: '#64748B', coverFaint: '#94A3B8',
+      coverEyebrow: '#9A7A39', coverChipFill: '#1E293B', coverChipText: '#FFFFFF', coverChipBg: '#1E293B'
+    };
+    if (k === 'C') return {
+      key: 'C', label: 'C안 · Bold Executive Navy', name: 'C안 이그제큐티브 네이비',
+      primary: '#0E1B2E', accent: '#C6A15B', accentText: '#9A7A39', accentOnDark: '#C6A15B', slate: '#1D3557',
+      tile: '#F3F5F8', border: '#DFE4EC', text: '#16202C', caption: '#546070',
+      headerFill: '#0E1B2E', headerColor: '#FFFFFF', firstFill: '#F3F5F8', firstColor: '#0E1B2E',
+      hlFill: '#E7EDF4', hlFill2: '#FAF3E3', eyebrowColor: '#C6A15B',
+      cover: 'dark', coverBg: '#0E1B2E', coverImg: 'cover_c.jpg', logoCover: 'logo_dark_C.png',
+      panelBg: '#0E1B2E', panelChip: '#17273E', panelLabel: '#C6A15B', panelText: '#FFFFFF', panelMuted: '#9FB0C5', panelLine: '#2A3B55', cardBar: '#C6A15B',
+      takeawayStyle: 'dark', takeawayBg: '#0E1B2E', takeawayAccent: '#C6A15B', takeawayLabel: '#C6A15B', takeawayText: '#FFFFFF',
+      footerStyle: 'navybar', kpiStyle: 'tile', kpiTop: '#C6A15B',
+      coverTitle: '#FFFFFF', coverSub: '#C9D2DF', coverMuted: '#AEBBCB', coverFaint: '#6F8298',
+      coverEyebrow: '#C6A15B', coverChipFill: '#C6A15B', coverChipText: '#0E1B2E', coverChipBg: '#C6A15B'
+    };
+    return {
+      key: 'A', label: 'A안 · Classic NAI Editorial', name: 'A안 클래식 NAI',
+      primary: '#0F172A', accent: '#B81D33', accentText: '#B81D33', accentOnDark: '#F08A96', slate: '#334155',
+      tile: '#F1F5F9', border: '#D9DEE7', text: '#111827', caption: '#5B6573',
+      headerFill: '#0F172A', headerColor: '#FFFFFF', firstFill: '#EDF1F6', firstColor: '#0F172A',
+      hlFill: '#E3E9F1', hlFill2: '#FBEAEC', eyebrowColor: '#B81D33',
+      cover: 'dark', coverBg: '#0F172A', coverImg: 'cover_a.png', logoCover: 'logo_dark_A.png',
+      panelBg: '#0F172A', panelChip: '#1B2C44', panelLabel: '#F08A96', panelText: '#FFFFFF', panelMuted: '#9FB0C5', panelLine: '#2A3B55', cardBar: '#B81D33',
+      takeawayStyle: 'dark', takeawayBg: '#0F172A', takeawayAccent: '#B81D33', takeawayLabel: '#F08A96', takeawayText: '#FFFFFF',
+      footerStyle: 'redbar', kpiStyle: 'tile', kpiTop: '#B81D33',
+      coverTitle: '#FFFFFF', coverSub: '#C9D2DF', coverMuted: '#AEBBCB', coverFaint: '#7F91A8',
+      coverEyebrow: '#F08A96', coverChipFill: '#B81D33', coverChipText: '#FFFFFF', coverChipBg: '#B81D33'
+    };
+  }
+
+  /* ── 섹션(목차) 정의 ───────────────────────────────────────────────────── */
+  var SECTIONS = {
+    tm: [
+      { id: 'overview', no: '01', label: '자산 개요',               en: 'Asset Overview' },
+      { id: 'location', no: '02', label: '입지 및 교통 여건',       en: 'Location & Accessibility' },
+      { id: 'specs',    no: '03', label: '건물 스펙 및 층별 구성',  en: 'Building Specs & Floor Area' },
+      { id: 'leasing',  no: '04', label: '임대 현황 요약',          en: 'Leasing Summary' },
+      { id: 'process',  no: '05', label: '거래 개요 및 담당 연락처', en: 'Transaction & Contact' }
+    ],
+    im: [
+      { id: 'exec',     no: '01', label: '투자 하이라이트',              en: 'Executive Summary' },
+      { id: 'asset',    no: '02', label: '자산 개요 및 권리·소유 현황',  en: 'Asset Overview' },
+      { id: 'location', no: '03', label: '입지 및 광역 교통 여건',       en: 'Location & Accessibility' },
+      { id: 'market',   no: '04', label: '권역 시장 동향 (예시 지표)',   en: 'GBD Market Overview' },
+      { id: 'comps',    no: '05', label: '인근 거래·임대 사례 비교',     en: 'Comparable Sales & Leases' },
+      { id: 'specs',    no: '06', label: '건축·설비 상세 스펙',          en: 'Building Specs & Architecture' },
+      { id: 'stacking', no: '07', label: '층별 스태킹 플랜 및 면적표',    en: 'Stacking Plan & Floor Area' },
+      { id: 'rentroll', no: '08', label: '상세 렌트롤 (임차 현황)',       en: 'Detailed Rent Roll' },
+      { id: 'expiry',   no: '09', label: '만기 프로파일 및 임대차 조건',  en: 'Lease Expiry & WALE' },
+      { id: 'noi',      no: '10', label: '운영수지 요약 (NOI 예시)',      en: 'Operating Income Summary' },
+      { id: 'process',  no: '11', label: '거래 구조·일정·담당 연락처',    en: 'Transaction Structure & Schedule' }
+    ],
+    flyer: [
+      { id: 'flyer', no: '', label: '리징 플라이어', en: 'Leasing Flyer' }
+    ]
+  };
+  var DOCTYPE_LABEL = { tm: 'Teaser Memorandum', im: 'Information Memorandum', flyer: 'Leasing Flyer' };
+  var DOCTYPE_SHORT = { tm: 'TM', im: 'IM', flyer: 'Leasing Flyer' };
+
+  /* ── 상태(자산별) ──────────────────────────────────────────────────────── */
+  function stOf(id) {
+    if (!ST.p[id] || typeof ST.p[id] !== 'object') ST.p[id] = {};
+    var s = ST.p[id];
+    if (s.docType !== 'tm' && s.docType !== 'im' && s.docType !== 'flyer') s.docType = 'tm';
+    if (s.theme !== 'A' && s.theme !== 'B' && s.theme !== 'C') s.theme = 'A';
+    if (!s.sec || typeof s.sec !== 'object') s.sec = {};
+    if (!s.contacts || typeof s.contacts !== 'object') s.contacts = { jin: true, kwon: true, heidi: true, jack: true, lisa: true };
+    if (!s.exportFmt || typeof s.exportFmt !== 'object') s.exportFmt = { pdf: true, pptx: true };
+    if (!s.f || typeof s.f !== 'object') s.f = {};
+    return s;
+  }
+  function secOn(st, docType, secId) {
+    var o = st.sec[docType];
+    if (!o || typeof o !== 'object') return true;
+    return o[secId] !== false;
+  }
+  function contactSel(st) {
+    var out = [];
+    for (var i = 0; i < CONTACTS.length; i++) if (st.contacts[CONTACTS[i].id] !== false) out.push(CONTACTS[i]);
+    return out;
+  }
+  function fmtOn(st, k) { return st.exportFmt[k] !== false; }
+
+  /* ── 슬라이드 ops 엔진 (deck_engine.py 의 Slide 를 JS 로 옮김) ─────────── */
+  function fixOv(ov) {
+    if (!ov || !ov.c) return ov || {};
+    var map = { P: CUR_T && CUR_T.primary, A: CUR_T && CUR_T.accentText, C: CUR_T && CUR_T.caption, W: '#FFFFFF' };
+    var o2 = {}, k;
+    for (k in ov) if (Object.prototype.hasOwnProperty.call(ov, k) && k !== 'c') o2[k] = ov[k];
+    if (map[ov.c]) o2.color = map[ov.c];
+    return o2;
+  }
+  function normParas(content) {
+    if (content == null) return [[{ t: '', ov: {} }]];
+    if (typeof content === 'string' || typeof content === 'number') return [[{ t: String(content), ov: {} }]];
+    var out = [], i, j;
+    for (i = 0; i < content.length; i++) {
+      var p = content[i];
+      if (typeof p === 'string' || typeof p === 'number') { out.push([{ t: String(p), ov: {} }]); continue; }
+      if (Array.isArray(p)) {
+        /* [텍스트, {옵션}] 튜플 한 개도 문단(런 1개)으로 인식 */
+        if (p.length === 2 && (typeof p[0] === 'string' || typeof p[0] === 'number') && p[1] && typeof p[1] === 'object' && !Array.isArray(p[1]) && p[1].t === undefined) {
+          out.push([{ t: String(p[0]), ov: fixOv(p[1]) }]); continue;
+        }
+        var runs = [];
+        for (j = 0; j < p.length; j++) {
+          var r = p[j];
+          if (typeof r === 'string' || typeof r === 'number') runs.push({ t: String(r), ov: {} });
+          else if (Array.isArray(r)) runs.push({ t: String(r[0] == null ? '' : r[0]), ov: fixOv(r[1]) });
+          else if (r && typeof r === 'object') runs.push({ t: String(r.t == null ? '' : r.t), ov: fixOv(r.ov) });
+        }
+        out.push(runs);
+      }
+    }
+    return out.length ? out : [[{ t: '', ov: {} }]];
+  }
+
+  function Slide(bg) { this.bg = bg || WHITE; this.ops = []; }
+  Slide.prototype.rect = function (x, y, w, h, fill, line, lw, extra) {
+    var op = { t: 'rect', x: x, y: y, w: w, h: h, fill: fill || null, line: line || null, lw: (lw == null ? 0.6 : lw) };
+    if (extra) { if (extra.a) op.a = extra.a; if (extra.cls) op.cls = extra.cls; }
+    this.ops.push(op); return this;
+  };
+  Slide.prototype.line = function (x1, y1, x2, y2, color, lw) {
+    this.ops.push({ t: 'line', x1: x1, y1: y1, x2: x2, y2: y2, color: color || '#D9DEE7', lw: (lw == null ? 0.75 : lw) });
+    return this;
+  };
+  Slide.prototype.img = function (name, x, y, w, h) {
+    this.ops.push({ t: 'img', name: name, x: x, y: y, w: w, h: h }); return this;
+  };
+  Slide.prototype.text = function (x, y, w, h, content, opt) {
+    opt = opt || {};
+    this.ops.push({
+      t: 'text', x: x, y: y, w: w, h: h, paras: normParas(content),
+      size: (opt.size || 8.4), color: (opt.color || '#111827'), bold: !!opt.bold,
+      align: (opt.align || 'left'), leading: (opt.leading || 1.32), valign: (opt.valign || 'top'),
+      spaceAfter: (opt.spaceAfter || 0), hanging: (opt.hanging || 0), nowrap: !!opt.nowrap
+    });
+    return this;
+  };
+  Slide.prototype.table = function (x, y, w, cols, rows, o) {
+    o = o || {};
+    var tot = 0, i;
+    for (i = 0; i < cols.length; i++) tot += cols[i];
+    var colW = cols.map(function (c) { return c / tot * w; });
+    var nr = rows.length;
+    var hdr = o.header !== false;
+    var headerH = o.headerH || 22, rowH = o.rowH || 23;
+    var heights = o.rowHeights || [];
+    if (!o.rowHeights) {
+      if (hdr) heights.push(headerH);
+      var bodyN = nr - (hdr ? 1 : 0);
+      for (i = 0; i < bodyN; i++) heights.push(rowH);
+    }
+    this.ops.push({
+      t: 'table', x: x, y: y, w: w, colW: colW, rows: rows, header: hdr,
+      headerFill: o.headerFill || '#0F172A', headerColor: o.headerColor || '#FFFFFF',
+      headerSize: o.headerSize || 7.7, fontSize: o.fontSize || 7.7,
+      rowH: rowH, headerH: headerH, heights: heights,
+      border: o.border || '#D9DEE7',
+      firstColFill: (o.firstColFill === undefined ? '#EDF1F6' : o.firstColFill),
+      firstColBold: o.firstColBold !== false,
+      firstColColor: o.firstColColor || '#0F172A',
+      pad: (o.pad == null ? 5 : o.pad),
+      bodyColor: o.bodyColor || '#111827',
+      cellAlign: o.cellAlign || 'left'
+    });
+    return this;
+  };
+
+  /* ── 공용 레이아웃 헬퍼 (nai_build_v3.py 이식) ─────────────────────────── */
+  function header(S, T, eyebrow, headline, intro, hlSize) {
+    hlSize = hlSize || 17.2;
+    S.line(ML, 24, ML + CW, 24, T.border, 0.8);
+    S.rect(ML, 30.4, 2.8, 8.4, T.accent);
+    S.text(ML + 8, 29.4, 520, 12, eyebrow, { size: 8.2, bold: true, color: T.eyebrowColor, leading: 1.1 });
+    S.img('assets/tm/brand/logo_head.png', ML + CW - 68, 25.5, 68, 68 * 148 / 472.0);
+    S.text(ML, 44, CW, 26, [[headline, { size: hlSize, bold: true, color: T.primary }]], { size: hlSize, leading: 1.15 });
+    if (intro) S.text(ML, 75, CW, 30, intro, { size: 9.8, color: '#3B4757', leading: 1.45 });
+  }
+
+  function footer(S, T, C, source) {
+    S.text(ML, 497, 570, 12, source, { size: 6.7, color: T.caption, leading: 1.2 });
+    S.text(ML + CW - 360, 497, 360, 12, C.name + '  ' + C.doc + '  |  ' + C.page, { size: 6.9, color: T.caption, align: 'right' });
+    if (T.footerStyle === 'redbar') S.rect(0, 536.5, W, 3.5, T.accent);
+    else if (T.footerStyle === 'goldline') { S.rect(0, 537.0, W, 1.3, T.accent); S.rect(0, 534.2, 36, 1.3, T.primary); }
+    else { S.rect(0, 536.5, W, 3.5, T.primary); S.rect(0, 536.5, 46, 3.5, T.accent); }
+  }
+
+  function takeaway(S, T, text) {
+    if (T.takeawayStyle === 'light') {
+      S.rect(ML, 462, CW, 27, T.takeawayBg);
+      S.line(ML, 462, ML + CW, 462, T.takeawayAccent, 0.9);
+      S.line(ML, 489, ML + CW, 489, T.takeawayAccent, 0.9);
+      S.rect(ML, 462, 3.4, 27, T.takeawayAccent);
+    } else {
+      S.rect(ML, 462, CW, 27, T.takeawayBg);
+      S.rect(ML, 462, 4, 27, T.takeawayAccent);
+    }
+    S.text(ML + 14, 462, CW - 24, 27,
+      [[['KEY TAKEAWAY   ', { size: 6.9, bold: true, color: T.takeawayLabel }], [text, { size: 8.8, bold: true, color: T.takeawayText }]]],
+      { size: 8.8, valign: 'middle', leading: 1.2 });
+  }
+
+  function seclabel(S, T, x, y, title, w, size) {
+    w = w || 240; size = size || 9.8;
+    S.rect(x, y + 1.6, 2.6, size + 1.2, T.accent);
+    S.text(x + 8, y - 1.5, w, size + 5, title, { size: size, bold: true, color: T.primary, leading: 1.1 });
+  }
+
+  function kpi(S, T, x, y, w, h, label, value, unit, sub, valsize) {
+    valsize = valsize || 15.5;
+    var runs = [[String(value == null ? '' : value), { size: valsize, bold: true, color: T.primary }]];
+    if (unit) runs.push([String(unit), { size: valsize * 0.58, bold: true, color: T.primary }]);
+    if (T.kpiStyle === 'air') {
+      S.line(x, y, x + w, y, T.kpiTop, 1.0);
+      S.text(x, y + 6.0, w, 10, label, { size: 7.0, color: T.caption });
+      var vy = y + (h >= 56 ? 17.5 : 13.5);
+      S.text(x, vy, w, 24, [runs], { size: valsize, leading: 1.0 });
+      S.text(x, y + h - 11.0, w, 10, sub, { size: 6.4, color: T.caption });
+      return;
+    }
+    S.rect(x, y, w, h, T.tile);
+    S.rect(x, y, w, 2.4, T.kpiTop);
+    S.text(x + 10, y + 6.0, w - 16, 10, label, { size: 7.1, color: T.caption });
+    var vy2 = y + (h >= 56 ? 18.5 : 13.5);
+    S.text(x + 10, vy2, w - 16, 24, [runs], { size: valsize, leading: 1.0 });
+    S.text(x + 10, y + h - 11.0, w - 16, 10, sub, { size: 6.4, color: T.caption });
+  }
+
+  function tbl(S, T, x, y, w, cols, rows, o) {
+    o = o || {};
+    var opt = {
+      header: o.header !== false,
+      headerFill: o.headerFill || T.headerFill,
+      headerColor: o.headerColor || T.headerColor,
+      border: o.border || T.border,
+      firstColFill: (o.firstColFill === undefined ? T.firstFill : o.firstColFill),
+      firstColBold: o.firstColBold !== false,
+      firstColColor: o.firstColColor || T.firstColor,
+      bodyColor: o.bodyColor || T.text,
+      headerSize: o.headerSize || 7.7,
+      fontSize: o.fontSize || 7.7,
+      rowH: o.rowH || 23,
+      headerH: o.headerH || 22,
+      pad: (o.pad == null ? 5 : o.pad),
+      cellAlign: o.cellAlign || 'left',
+      rowHeights: o.rowHeights || null
+    };
+    S.table(x, y, w, cols, rows, opt);
+    if (T.key === 'B') S.line(x, y, x + w, y, T.accent, 0.9);
+  }
+
+  function checkbox(S, T, x, y, size, checked, fill, text, tcolor) {
+    size = size || 9.6;
+    var f = fill || T.accent;
+    if (checked) {
+      S.rect(x, y, size, size, f, f, 0.8);
+      S.text(x, y + 0.6, size, size, '✓', { size: size * 0.68, bold: true, color: WHITE, align: 'center', leading: 1.0 });
+    } else {
+      S.rect(x, y, size, size, WHITE, f, 0.9);
+    }
+    if (text) S.text(x + size + 5, y - 0.6, 200, size + 3, text, { size: size * 0.78, bold: true, color: tcolor || T.primary, leading: 1.1 });
+  }
+
+  function timeline(S, T, y0, step, steps) {
+    S.line(88.5, y0 + 5.5, 88.5, y0 + step * (steps.length - 1) + 5.5, T.border, 1.2);
+    for (var i = 0; i < steps.length; i++) {
+      var y = y0 + i * step;
+      S.rect(85, y + 2.2, 7, 7, i === 0 ? T.accent : T.primary);
+      S.text(28, y - 1, 54, 11, steps[i][0], { size: 7.0, bold: true, color: T.primary, align: 'right' });
+      S.text(99, y - 2.5, 320, 12, steps[i][1], { size: 8.6, bold: true, color: T.primary });
+      S.text(99, y + 10, 320, 11, steps[i][2], { size: 7.0, color: T.caption });
+    }
+  }
+
+  /* CONTACT 패널 — 선택된 담당자(1~5명, 고정 순서)만 카드 자동 배치 */
+  function contactPanel(S, T, sel, x, y, w, h) {
+    x = (x == null ? 434.0 : x); y = (y == null ? 104.0 : y); w = (w == null ? 306.0 : w); h = (h == null ? 348.0 : h);
+    var i;
+    S.rect(x, y, w, h, T.panelBg);
+    S.text(x + 12, y + 8, w - 24, 10, 'CONTACT', { size: 7.4, bold: true, color: T.panelLabel });
+    S.text(x + 12, y + 18.5, 150, 18, [[['담당 연락처', { size: 12.5, bold: true, color: WHITE }]]], { size: 12.5, leading: 1.1 });
+    S.text(x + 126, y + 24.5, 168, 11, '체크박스로 1~5명 선택', { size: 7.0, color: T.panelMuted, align: 'right' });
+
+    /* 체크박스 칩 행 (5명 고정 순서 · 현재 선택 상태 표시) */
+    S.rect(x + 12, y + 40, w - 24, 20, T.panelChip);
+    var cx = x + 16.0;
+    for (i = 0; i < CONTACTS.length; i++) {
+      var c = CONTACTS[i], on = sel.indexOf(c) >= 0;
+      if (on) {
+        S.rect(cx, y + 45.8, 8.4, 8.4, T.accent);
+        S.text(cx, y + 44.6, 8.4, 10, '✓', { size: 6.2, bold: true, color: WHITE, align: 'center', leading: 1.0 });
+      } else {
+        S.rect(cx, y + 45.8, 8.4, 8.4, null, T.panelMuted, 0.7);
+      }
+      S.text(cx + 11.5, y + 44.4, c.chipW - 10, 11, c.chip, { size: 7.0, color: on ? WHITE : T.panelMuted, nowrap: true });
+      cx += c.chipW + 4;
+    }
+
+    /* 연락처 카드 2열 그리드 — 선택된 순서대로 배치, 빈 칸은 안내 */
+    for (i = 0; i < 5; i++) {
+      var col = i % 2, row = Math.floor(i / 2);
+      var cx0 = x + 12 + col * 150, cy0 = y + 68 + row * 62;
+      if (i < sel.length) {
+        var cc = sel[i];
+        S.rect(cx0, cy0, 144, 56, WHITE);
+        S.rect(cx0, cy0, 2.5, 56, T.cardBar);
+        S.text(cx0 + 10, cy0 + 5.5, 126, 13, cc.name, { size: 9.2, bold: true, color: T.primary });
+        S.text(cx0 + 10, cy0 + 19, 126, 9, cc.role, { size: 5.9, color: T.caption });
+        S.text(cx0 + 10, cy0 + 29.5, 126, 10, cc.phone, { size: 7.4, color: T.text, bold: true });
+        S.text(cx0 + 10, cy0 + 40.5, 126, 10, cc.mail, { size: 6.7, color: T.caption });
+      } else {
+        S.rect(cx0, cy0, 144, 56, T.panelChip);
+        S.text(cx0 + 10, cy0 + 8, 124, 40, '미선택', { size: 6.6, color: T.panelMuted, valign: 'middle' });
+      }
+    }
+    /* 6번째 칸 — 선택 안내 박스 */
+    var nx = x + 12 + 150, ny = y + 68 + 2 * 62;
+    S.rect(nx, ny, 144, 56, T.panelChip);
+    S.text(nx + 10, ny + 8, 124, 42,
+      [[['선택 1~5명', { size: 7.2, bold: true, color: T.panelLabel }]],
+       [['위 체크박스로 선택한 담당자만 이 영역에 자동 배치됩니다.', { size: 5.9, color: T.panelMuted }]]],
+      { size: 6.2, leading: 1.4, spaceAfter: 2 });
+
+    S.text(x + 12, y + 258, w - 24, 24,
+      '체크박스 선택 상태는 자산별로 저장되며, PPTX·PDF 내보내기에도 동일하게 반영됩니다.',
+      { size: 6.1, color: T.panelMuted, leading: 1.45 });
+    S.line(x + 12, y + 296, x + w - 12, y + 296, T.panelLine, 0.8);
+    S.img('logo_dark_' + T.key + '.png', x + 12, y + 303, 70, 70 * 148 / 472.0);
+    S.text(x + 88, y + 310, 200, 18,
+      [[['NAI Korea', { size: 7.6, bold: true, color: T.panelText }], ['  ·  Capital Markets', { size: 7.0, color: T.panelMuted }]],
+       [['Commercial Real Estate Services, Worldwide', { size: 6.3, color: T.panelMuted }]]],
+      { size: 7.0, leading: 1.35 });
+  }
+
+  /* 리징 플라이어 하단 CONTACT 스트립 — 선택된 담당자만 (1~5명) */
+  function contactStrip(S, T, sel) {
+    S.rect(40, 410, 700, 56, T.panelBg);
+    S.rect(40, 410, 3.4, 56, T.accent);
+    S.text(52, 416, 150, 10, 'CONTACT  ·  체크박스 1~5명 선택', { size: 6.4, bold: true, color: T.panelLabel });
+    S.text(52, 428, 150, 14, 'NAI Korea', { size: 10.5, bold: true, color: WHITE });
+    S.text(52, 444, 150, 10, 'Capital Markets · Advisory', { size: 6.5, color: T.panelMuted });
+    if (!sel.length) {
+      S.text(196, 430, 520, 16, '담당자 미선택 — 위 체크박스에서 1~5명을 선택하세요.', { size: 8.0, color: T.panelMuted });
+      return;
+    }
+    var n = sel.length;
+    var mw = (550 - (n - 1) * 5) / n;
+    for (var i = 0; i < n; i++) {
+      var c = sel[i], x = 40 + 150 + i * (mw + 5);
+      S.rect(x, 415, mw, 46, WHITE);
+      S.rect(x, 415, mw, 2.0, T.cardBar);
+      S.text(x + 5, 421, mw - 16, 10, c.name, { size: 7.4, bold: true, color: T.primary });
+      S.text(x + 5, 432, mw - 8, 9, c.phone, { size: 6.4, bold: true, color: T.text });
+      S.text(x + 5, 443, mw - 8, 9, c.mail, { size: 5.6, color: T.caption });
+      S.rect(x + mw - 12.5, 421.5, 7.2, 7.2, T.accent);
+      S.text(x + mw - 12.5, 422.0, 7.2, 8, '✓', { size: 5.0, bold: true, color: WHITE, align: 'center', leading: 1.0 });
+    }
+  }
+
+  /* 이미지 또는 미확보 자리표시 박스 */
+  function imgOrPh(S, T, has, name, x, y, w, h, ph) {
+    if (has) { S.img(name, x, y, w, h); return; }
+    S.rect(x, y, w, h, T.tile, T.border, 0.8);
+    S.text(x + 10, y + h / 2 - 8, w - 20, 16, ph || '이미지 미확보', { size: 7.6, color: T.caption, align: 'center', valign: 'middle' });
+  }
+
+  /* ── 표지 (TM / IM) ────────────────────────────────────────────────────── */
+  function coverSlide(T, D, docType, total) {
+    var S = new Slide(T.coverBg);
+    S.img(T.coverImg, 0, 0, W, H);
+    S.img(T.logoCover, 56, 42, 116, 116 * 148 / 472.0);
+    var im = (docType === 'im');
+    var eyebrow = im ? 'INFORMATION MEMORANDUM' : 'PROPERTY INTRODUCTION  ·  TEASER MEMORANDUM';
+    S.text(56, 148, 440, 12, eyebrow, { size: 8.8, bold: true, color: T.coverEyebrow });
+    var chip = im ? 'CONFIDENTIAL  ·  NDA 체결자 전용' : 'TEASER MEMORANDUM  ·  NDA 전 배포용';
+    var cw_ = im ? 176 : 196;
+    S.rect(56, 166, cw_, 21, T.coverChipBg);
+    S.text(56 + 10, 166, cw_ - 16, 21, chip, { size: 8.0, bold: true, color: T.coverChipText, valign: 'middle', leading: 1.0 });
+    S.text(56, 198, 450, 44, [[[D.name, { size: 33, bold: true, color: T.coverTitle }]]], { size: 33, leading: 1.05 });
+    var dy = D.tag ? 0 : -18;
+    if (D.tag) S.text(56, 247, 220, 18, [[[D.tag, { size: 12.5, bold: true, color: T.coverEyebrow }]]], { size: 12.5, leading: 1.1 });
+    S.text(56, 270 + dy, 460, 32, D.cover.sub, { size: 10.6, color: T.coverSub, leading: 1.5 });
+    S.rect(56, 306 + dy, 54, 1.8, T.accent);
+    S.text(56, 316 + dy, 420, 44, im ? D.cover.detIM : D.cover.detTM, { size: 8.8, color: T.coverMuted, leading: 1.55 });
+    var docline = im ? 'INFORMATION MEMORANDUM  ·  NDA 체결자 전용' : 'TEASER MEMORANDUM  ·  NDA 전 배포용';
+    var conf = im
+      ? 'CONFIDENTIAL · 본 IM은 NDA 체결자에게만 제공되며, 사전 서면 동의 없이 제3자 배포를 금합니다.'
+      : 'CONFIDENTIAL · 본 TM은 비공개 검토용으로, 사전 서면 동의 없이 제3자 배포를 금합니다.';
+    var note = im
+      ? (D.cover.noteIM || '본 자료의 모든 수치는 예시를 위한 가상 샘플이며 투자 권유가 아닙니다.')
+      : (D.cover.noteTM || 'NDA 체결 전 배포용 블라인드 요약본 — 렌트롤·임대료·가격 등 상세 정보는 NDA 후 IM에서 제공합니다.');
+    S.text(56, 400 + dy, 420, 12, docline, { size: 7.6, bold: true, color: T.coverEyebrow });
+    S.text(56, 414 + dy, 420, 12, conf, { size: 6.9, color: T.coverMuted });
+    S.text(56, 427 + dy, 420, 12, note, { size: 6.9, color: T.coverMuted });
+    S.text(56, 456 + dy, 360, 12, 'NAI Korea   |   Capital Markets · Advisory', { size: 8.4, color: T.coverSub });
+    S.text(56, 474 + dy, 220, 16, docDateLabel(), { size: 11.0, bold: true, color: T.coverTitle });
+    S.text(56, 500 + dy, 420, 10, [D.cover.faint, total ? '총 ' + total + '페이지' : ''].filter(Boolean).join('  ·  '), { size: 6.4, color: T.coverFaint });
+    return S;
+  }
+
+  /* ── 목차 (IM · 섹션 선택형) ───────────────────────────────────────────── */
+  function tocSlide(T, D, chosen, total) {
+    var S = new Slide();
+    var n = chosen.length;
+    header(S, T, 'TABLE OF CONTENTS   ·   목차 (섹션 선택형)', '목차 — 체크박스로 출력할 섹션을 선택합니다.',
+      [[['선택한 섹션만 출력되며, 페이지 번호는 선택에 따라 자동 재정렬됩니다. '],
+        ['(선택 ' + n + '개 섹션 · 총 ' + total + '페이지)', { bold: true, color: T.primary }]]]);
+
+    function item(x, y, idx, sec) {
+      var w = 334, pg = pad2(idx + 3);
+      S.rect(x, y + 2.5, 10.6, 10.6, T.accent, T.accent, 0.8);
+      S.text(x, y + 3.2, 10.6, 10, '✓', { size: 7.2, bold: true, color: WHITE, align: 'center', leading: 1.0 });
+      S.text(x + 18, y - 1.5, 26, 18, sec.no, { size: 11.2, bold: true, color: T.accent });
+      S.text(x + 46, y - 2.6, 232, 14, sec.label, { size: 9.2, bold: true, color: T.primary });
+      S.text(x + 46, y + 10.6, 232, 10, sec.en, { size: 6.1, color: T.caption });
+      S.text(x + w - 36, y - 1.5, 36, 18, pg, { size: 10.4, bold: true, color: T.primary, align: 'right' });
+      S.line(x + 46, y + 25.5, x + w, y + 25.5, T.border, 0.6);
+      /* 목차 행 클릭 → 섹션 선택 토글 (편집기 전용 · 인쇄/PPTX 에서는 무시) */
+      S.rect(x, y - 3, w, 32, null, null, 0, { a: { 'data-v3-togglesec': sec.id }, cls: 'v3-hit' });
+    }
+    var y0 = 124.0, step = 40.0, i;
+    var col1 = Math.min(6, n);
+    for (i = 0; i < col1; i++) item(40, y0 + i * step, i, chosen[i]);
+    for (i = 6; i < n; i++) item(406, y0 + (i - 6) * step, i, chosen[i]);
+
+    /* 선택 요약 박스 */
+    var bx = 406, by = 322, bw = 334, bh = 62;
+    S.rect(bx, by, bw, bh, T.tile);
+    S.rect(bx, by, 2.6, bh, T.accent);
+    S.text(bx + 10, by + 6, 100, 10, '선택 요약', { size: 7.0, bold: true, color: T.accentText });
+    S.text(bx + 66, by + 4, 260, 12,
+      [[[n + ' / 11 섹션 선택', { bold: true, color: T.primary }],
+        ['   ·   총 ' + total + ' 페이지 (표지 1 + 목차 1 + 본문 ' + n + ')', {}]]],
+      { size: 7.6, color: T.caption });
+    checkbox(S, T, bx + 10, by + 23, 8.2, true);
+    S.text(bx + 23, by + 21.2, 110, 10, '선택 — 출력', { size: 6.5, color: T.text });
+    checkbox(S, T, bx + 100, by + 23, 8.2, false);
+    S.text(bx + 113, by + 21.2, 110, 10, '해제 — 미출력', { size: 6.5, color: T.text });
+    S.text(bx + 10, by + 38, bw - 20, 20,
+      '해제한 섹션은 출력에서 제외되고 이후 페이지 번호가 자동으로 재정렬됩니다. 섹션 선택 상태는 자산별로 저장되며 PDF·PPTX 내보내기에 동일 반영됩니다.',
+      { size: 6.1, color: T.caption, leading: 1.4 });
+
+    /* 현재 설정 요약 스트립 (선택형 컨트롤 5종) */
+    seclabel(S, T, 40, 392, '선택형 컨트롤 5종 — 현재 문서 설정', 420, 8.6);
+    var ctx_ = D._ctx || {};
+    var boxes = [
+      ['① 문서 유형', 'IM · Information Memorandum'],
+      ['② 포맷 테마', (ctx_.themeLabel || 'A안') + (ctx_.themeShort ? ' · ' + ctx_.themeShort : '')],
+      ['③ 목차 섹션', n + ' / 11 섹션 선택 · 자동 페이지 재정렬'],
+      ['④ 담당자', (ctx_.contactN != null ? ctx_.contactN : 5) + ' / 5명 (팀 고정 순서)'],
+      ['⑤ 다운로드', (ctx_.fmtLabel || 'PDF · PPTX')]
+    ];
+    var bw2 = (CW - 4 * 6) / 5.0;
+    for (i = 0; i < boxes.length; i++) {
+      var bx0 = 40 + i * (bw2 + 6);
+      S.rect(bx0, 408, bw2, 42, T.tile);
+      S.rect(bx0, 408, bw2, 1.8, T.accent);
+      S.text(bx0 + 7, 413, bw2 - 10, 9, boxes[i][0], { size: 6.3, color: T.caption });
+      S.text(bx0 + 7, 425, bw2 - 12, 20, boxes[i][1], { size: 6.8, bold: true, color: T.primary, leading: 1.2 });
+    }
+
+    footer(S, T, { page: 2, doc: 'Information Memorandum', name: D.name },
+      '* Source : NAI Korea Capital Markets · Advisory — 본 목차의 체크박스는 편집기(cm-teaser.js)의 섹션 선택 UI와 동일한 사양');
+    return S;
+  }
+
+  /* ── TM 슬라이드 ───────────────────────────────────────────────────────── */
+  function tmOverview(T, D, C) {
+    var S = new Slide(), o = D.ov, i;
+    header(S, T, o.eyebrow, o.headline, o.intro);
+    for (i = 0; i < 5; i++) {
+      var k = o.kpis[i] || ['', '', '', ''];
+      kpi(S, T, 40 + i * (133.6 + 8), 122, 133.6, 58, k[0], k[1], k[2], k[3]);
+    }
+    tbl(S, T, 40, 188, 348, [100, 248], o.rows, { header: false, rowH: 23.2, fontSize: 7.7, pad: 5 });
+    imgOrPh(S, T, D.hasImg.building, 'building_card.jpg', 404, 188, 336, 136, '자산 전경 이미지 — 미확보');
+    S.text(404, 326, 336, 10, o.photoCap, { size: 6.5, color: T.caption });
+    seclabel(S, T, 404, 341, 'Key Facts', 200);
+    S.text(404, 356, 336, 92, o.facts, { size: 8.0, color: T.text, leading: 1.34, spaceAfter: 3.5, hanging: 9 });
+    takeaway(S, T, o.takeaway);
+    footer(S, T, C, o.source);
+    return S;
+  }
+
+  function locationSlide(T, D, mode, C) {
+    var S = new Slide(), o = D.loc;
+    header(S, T, mode === 'im' ? o.eyebrowIM : o.eyebrowTM, o.headline, o.intro);
+    imgOrPh(S, T, D.hasImg.map, 'map_location.jpg', 40, 124, 430, 306, '위치 모식도 — 미확보');
+    S.text(40, 433, 430, 10, o.caption, { size: 6.4, color: T.caption });
+    seclabel(S, T, 486, 112, '거리 · 접근성', 254);
+    tbl(S, T, 486, 126, 254, [116, 138], [['구분', '소요 · 거리']].concat(o.access),
+      { header: true, headerH: 20, rowH: 21.3, fontSize: 7.4, headerSize: 7.4, pad: 4 });
+    seclabel(S, T, 486, 348, '입지 특징', 254);
+    S.text(486, 362, 254, 92, o.features, { size: 8.0, color: T.text, leading: 1.34, spaceAfter: 4, hanging: 9 });
+    takeaway(S, T, o.takeaway);
+    footer(S, T, C, o.source);
+    return S;
+  }
+
+  function tmSpecs(T, D, C) {
+    var S = new Slide(), o = D.tspec;
+    header(S, T, o.eyebrow, o.headline, o.intro);
+    imgOrPh(S, T, D.hasImg.stacking, 'stacking.jpg', 40, 124, 350, 322, '층별 스태킹 플랜 — 미확보');
+    S.text(40, 448, 350, 10, o.caption, { size: 6.4, color: T.caption });
+    seclabel(S, T, 406, 112, '건축 · 설비 스펙', 334);
+    tbl(S, T, 406, 124, 334, [98, 236], [['구분', '내용']].concat(o.rows),
+      { header: true, headerH: 20, rowH: 21.8, fontSize: 7.5, headerSize: 7.5, pad: 4.5 });
+    seclabel(S, T, 406, 391, '층별 면적 구성', 334);
+    S.text(406, 404, 334, 54, o.bullets, { size: 7.5, color: T.text, leading: 1.32, spaceAfter: 2.5, hanging: 9 });
+    takeaway(S, T, o.takeaway);
+    footer(S, T, C, o.source);
+    return S;
+  }
+
+  function tmLeasing(T, D, C) {
+    var S = new Slide(), o = D.lease, i;
+    header(S, T, o.eyebrow, o.headline, o.intro);
+    var kw = (CW - 20) / 3.0;
+    for (i = 0; i < 3; i++) {
+      var k = o.kpis[i] || ['', '', '', ''];
+      kpi(S, T, 40 + i * (kw + 10), 116, kw, 52, k[0], k[1], k[2], k[3], 15.5);
+    }
+    seclabel(S, T, 40, 175, '임차인 업종 비중', 220, 9.4);
+    S.text(250, 177.5, 150, 10, o.donutCap, { size: 6.2, color: T.caption, align: 'right' });
+    imgOrPh(S, T, D.hasImg.donut, 'donut.png', 40, 191, 360, 136, '임차인 업종 비중 차트 — 미확보');
+    seclabel(S, T, 40, 330, '연도별 만기 도래 면적', 220, 9.4);
+    S.text(250, 332.5, 150, 10, o.expiryCap, { size: 6.2, color: T.caption, align: 'right' });
+    imgOrPh(S, T, D.hasImg.expiry, 'expiry.png', 40, 342, 360, 114, '연도별 만기 도래 면적 차트 — 미확보');
+
+    seclabel(S, T, 416, 175, o.tenantsTitle || '주요 임차인 (익명 · 가상)', 220, 9.4);
+    if (o.tenants && o.tenants.length) {
+      var rows = [['임차인', '층', '면적 (㎡ / 평)', '만기']];
+      o.tenants.forEach(function (t) {
+        rows.push([
+          { text: t[0], sub: t[1], bold: true, fill: null, color: T.primary, align: 'left', size: 7.4, subSize: 6.2, subColor: T.caption, pad: 5 },
+          { text: t[2], align: 'center', size: 7.2 },
+          { text: t[3], sub: t[4], align: 'right', size: 7.2, subSize: 6.0, fill: null, pad: 5 },
+          { text: t[5], align: 'center', size: 7.6, bold: true, fill: null, pad: 3, color: T.primary }
+        ]);
+      });
+      tbl(S, T, 416, 191, 324, [98, 50, 88, 56], rows,
+        { header: true, headerH: 20, rowH: 26, fontSize: 7.2, headerSize: 7.2, firstColFill: null, pad: 4 });
+    } else {
+      S.rect(416, 191, 324, 150, T.tile);
+      S.rect(416, 191, 2.6, 150, T.accent);
+      S.text(430, 199, 296, 14, '주요 임차인 — 미확보', { size: 8.4, bold: true, color: T.primary });
+      S.text(430, 218, 296, 110, o.noTenantsNote || '물건 DB에 임차인별 렌트롤(층·면적·만기) 기록이 없습니다. NDA 체결 후 IM·데이터룸에서 제공합니다.', { size: 7.4, color: '#3B4757', leading: 1.5 });
+    }
+    S.text(416, 380, 324, 76, o.bullets, { size: 7.6, color: T.text, leading: 1.33, spaceAfter: 3.0, hanging: 9 });
+    takeaway(S, T, o.takeaway);
+    footer(S, T, C, o.source);
+    return S;
+  }
+
+  function tmProcess(T, D, sel, C) {
+    var S = new Slide(), o = D.tproc;
+    header(S, T, o.eyebrow, o.headline, o.intro);
+    seclabel(S, T, 40, 112, '거래 절차 (안)', 200);
+    timeline(S, T, 130.0, 31.0, o.steps);
+    S.rect(40, 330, 380, 122, T.tile);
+    S.rect(40, 330, 2.5, 122, T.accent);
+    S.text(54, 337, 360, 12, '비밀유지 및 유의사항 (Confidentiality & Disclaimer)', { size: 7.8, bold: true, color: T.primary });
+    S.text(54, 351, 356, 96, o.disclaimer, { size: 6.9, color: '#3B4757', leading: 1.54 });
+    contactPanel(S, T, sel);
+    takeaway(S, T, o.takeaway);
+    footer(S, T, C, o.source);
+    return S;
+  }
+
+  /* ── IM 슬라이드 ①: Executive Summary ──────────────────────────────────── */
+  function imExec(T, D, C) {
+    var S = new Slide(), o = D.exec, i;
+    header(S, T, o.eyebrow, o.headline, o.intro);
+    var kw = (CW - 5 * 7) / 6.0;
+    for (i = 0; i < 6; i++) {
+      var k = o.kpis[i] || ['', '', '', ''];
+      kpi(S, T, 40 + i * (kw + 7), 114, kw, 54, k[0], k[1], k[2], k[3], 14.8);
+    }
+    var cw2 = (CW - 14) / 2.0;
+    for (i = 0; i < 4; i++) {
+      var p = o.pillars[i] || ['', '', '', ''];
+      var col = i % 2, row = Math.floor(i / 2);
+      var x = 40 + col * (cw2 + 14), y = 178 + row * 136;
+      S.rect(x, y, cw2, 126, T.tile);
+      S.rect(x, y, cw2, 2.6, T.accent);
+      S.text(x + 12, y + 10, 30, 18, p[0], { size: 12.5, bold: true, color: T.accent });
+      S.text(x + 38, y + 11.5, cw2 - 46, 14, p[1], { size: 10.8, bold: true, color: T.primary });
+      S.text(x + 12, y + 35, cw2 - 24, 52, p[2], { size: 8.5, color: '#3B4757', leading: 1.5 });
+      S.line(x + 12, y + 88, x + cw2 - 12, y + 88, T.border, 0.8);
+      S.text(x + 12, y + 94, cw2 - 24, 14, p[3], { size: 8.4, bold: true, color: T.accentText });
+    }
+    takeaway(S, T, o.takeaway);
+    footer(S, T, C, o.source);
+    return S;
+  }
+
+  /* ── IM 슬라이드 ②: Asset Overview ─────────────────────────────────────── */
+  function imAsset(T, D, C) {
+    var S = new Slide(), o = D.asset, i;
+    header(S, T, o.eyebrow, o.headline, o.intro);
+    seclabel(S, T, 40, 112, '자산 프로필', 200);
+    tbl(S, T, 40, 126, 372, [100, 272], o.profile, { header: false, rowH: 23.0, fontSize: 7.5, pad: 5 });
+    S.text(40, 412, 372, 20, o.profileNote, { size: 6.4, color: T.caption, leading: 1.4 });
+
+    seclabel(S, T, 424, 112, o.rightsTitle, 316);
+    tbl(S, T, 424, 126, 316, [86, 230], [o.rightsHdr].concat(o.rights),
+      { header: true, headerH: 20, rowH: 25.5, fontSize: 7.2, headerSize: 7.2, pad: 4.5 });
+
+    seclabel(S, T, 424, 316, '소유 · 관리 구조', 200);
+    var bx = [424, 534, 644], bw = 96;
+    for (i = 0; i < 3; i++) {
+      var b = o.boxes[i] || ['', '', ''];
+      var x = bx[i];
+      S.rect(x, 332, bw, 50, T.tile);
+      S.rect(x, 332, bw, 2.0, T.accent);
+      S.text(x + 7, 337, bw - 10, 9, b[0], { size: 6.2, color: T.caption });
+      S.text(x + 7, 347, bw - 10, 12, b[1], { size: 7.4, bold: true, color: T.primary });
+      S.text(x + 7, 360, bw - 10, 12, b[2], { size: 6.6, color: T.text });
+      if (i < 2) S.text(x + bw + 2.5, 350, 12, 18, '›', { size: 13, bold: true, color: T.accent, align: 'center' });
+    }
+    S.text(424, 392, 316, 62, o.bullets, { size: 7.4, color: T.text, leading: 1.36, spaceAfter: 3.0, hanging: 9 });
+    takeaway(S, T, o.takeaway);
+    footer(S, T, C, o.source);
+    return S;
+  }
+
+  /* ── IM 슬라이드 ④: Market Overview ────────────────────────────────────── */
+  function imMarket(T, D, C) {
+    var S = new Slide(), o = D.market;
+    header(S, T, o.eyebrow, o.headline, o.intro);
+    imgOrPh(S, T, D.hasImg.market, 'market_gbd.png', 40, 122, 360, 200, '권역 시장 지표 차트 — 미확보');
+    S.text(40, 324, 360, 10, o.imgCap, { size: 6.4, color: T.caption });
+    S.text(40, 342, 360, 112, o.bullets, { size: 7.8, color: T.text, leading: 1.36, spaceAfter: 4.5, hanging: 9 });
+    seclabel(S, T, 424, 112, o.cmpTitle, 316);
+    tbl(S, T, 424, 126, 316, [116, 92, 108], o.cmpRows, { header: true, headerH: 20, rowH: 26, fontSize: 7.3, headerSize: 7.3, pad: 4.5 });
+    seclabel(S, T, 424, 312, o.commentTitle, 316);
+    S.text(424, 326, 316, 112, o.commentary, { size: 7.8, color: T.text, leading: 1.38, spaceAfter: 4.5, hanging: 9 });
+    takeaway(S, T, o.takeaway);
+    footer(S, T, C, o.source);
+    return S;
+  }
+
+  /* ── IM 슬라이드 ⑤: Comparable Sales & Leases ──────────────────────────── */
+  function imComps(T, D, C) {
+    var S = new Slide(), o = D.comps;
+    header(S, T, o.eyebrow, o.headline, o.intro);
+    var AL1 = ['left', 'center', 'right', 'center', 'right', 'right', 'center', 'left'];
+    var AL2 = ['left', 'center', 'right', 'center', 'right', 'right', 'right', 'center'];
+    function toRows(src, aligns, avgRow) {
+      var out = src.map(function (r) {
+        return r.map(function (v, ci) { return { text: String(v == null ? '' : v), align: aligns[ci] || 'left' }; });
+      });
+      if (avgRow) out.push(avgRow.map(function (v, ci) {
+        return { text: String(v == null ? '' : v), align: aligns[ci] || 'left', bold: true, fill: T.hlFill };
+      }));
+      return out;
+    }
+    seclabel(S, T, 40, 110, 'A. 비교 거래 사례 (매각 · 가상 예시)', 420, 9.0);
+    var hdr = ['구분', '권역', '연면적 (㎡)', '거래시점', '거래가액 (억원)', '평당가 (만원/평)', 'Cap Rate', '비고'];
+    tbl(S, T, 40, 124, 700, [50, 56, 80, 62, 88, 94, 64, 206], [hdr].concat(toRows(o.sales, AL1, o.salesAvg)),
+      { header: true, headerH: 19, rowH: 21.5, fontSize: 7.2, headerSize: 7.0, pad: 4 });
+    seclabel(S, T, 40, 278, 'B. 비교 임대 사례 (가상 예시)', 420, 9.0);
+    var hdr2 = ['구분', '권역', '임대면적 (㎡)', '층', '명목임대료 (원/평·월)', '관리비 (원/평·월)', 'NOC (원/평·월)', '시점'];
+    tbl(S, T, 40, 292, 700, [70, 56, 84, 44, 122, 112, 106, 60], [hdr2].concat(toRows(o.leaseRows, AL2, o.leaseOurs)),
+      { header: true, headerH: 19, rowH: 21.5, fontSize: 7.2, headerSize: 7.0, pad: 4 });
+    S.text(40, 408, 700, 44, o.notes, { size: 6.4, color: T.caption, leading: 1.45 });
+    takeaway(S, T, o.takeaway);
+    footer(S, T, C, o.source);
+    return S;
+  }
+
+  /* ── IM 슬라이드 ⑥: Building Specs ─────────────────────────────────────── */
+  function imSpecs(T, D, C) {
+    var S = new Slide(), o = D.ispec;
+    header(S, T, o.eyebrow, o.headline, o.intro);
+    tbl(S, T, 40, 124, 372, [96, 276], [['구분', '내용']].concat(o.rows),
+      { header: true, headerH: 20, rowH: 22.3, fontSize: 7.4, headerSize: 7.4, pad: 4.5 });
+    seclabel(S, T, 424, 112, o.planeTitle, 316);
+    if (D.hasImg.plane) {
+      S.rect(424, 128, 316, 142, WHITE, T.border, 0.8);
+      S.rect(432, 136, 206, 126, '#DCE6F0');
+      S.rect(644, 136, 88, 126, '#E3E7EE');
+      S.text(436, 178, 198, 30,
+        [[[o.plane.avail, { size: 8.4, bold: true, color: T.primary }]],
+         [[o.plane.sub, { size: 6.4, color: T.caption }]]],
+        { size: 8.4, align: 'center', leading: 1.5 });
+      S.text(646, 170, 84, 56,
+        [[[o.plane.core, { size: 6.8, bold: true, color: T.text }]],
+         [[o.plane.coreArea, { size: 7.0, bold: true, color: T.text }]],
+         [[o.plane.corePct, { size: 6.4, color: T.caption }]]],
+        { size: 6.8, align: 'center', leading: 1.45 });
+    } else {
+      S.rect(424, 128, 316, 142, T.tile, T.border, 0.8);
+      S.text(434, 190, 296, 18, o.planeNote, { size: 7.6, color: T.caption, align: 'center', valign: 'middle' });
+    }
+    S.text(424, 274, 316, 10, D.hasImg.plane ? o.planeNote : '', { size: 6.3, color: T.caption });
+    seclabel(S, T, 424, 294, '층별 면적 유형', 316);
+    S.text(424, 310, 316, 100, o.planeBullets, { size: 7.7, color: T.text, leading: 1.36, spaceAfter: 3.5, hanging: 9 });
+    takeaway(S, T, o.takeaway);
+    footer(S, T, C, o.source);
+    return S;
+  }
+
+  /* ── IM 슬라이드 ⑦: Stacking Plan ──────────────────────────────────────── */
+  function imStacking(T, D, C) {
+    var S = new Slide(), o = D.stacking;
+    header(S, T, o.eyebrow, o.headline, o.intro);
+    imgOrPh(S, T, D.hasImg.stacking, 'stacking.jpg', 40, 118, 350, 322, '층별 스태킹 플랜 — 미확보');
+    S.text(40, 442, 350, 10, o.caption, { size: 6.4, color: T.caption });
+    var hdr = ['층', '총면적 (㎡)', '임대가능 (㎡)', '임대중 (㎡)', '공실 (㎡)', '임차인'];
+    var rows = [hdr];
+    (o.rows || []).forEach(function (r) {
+      var isSum = /^(지상 소계|합계|소계)$/.test(String(r[0]).trim());
+      rows.push(r.map(function (v, ci) {
+        var c = { text: String(v == null ? '' : v), align: (ci === 0 ? (isSum ? 'left' : 'center') : 'right') };
+        if (isSum) { c.bold = true; c.fill = T.hlFill; c.color = T.primary; if (ci === 5) c.align = 'center'; }
+        else if (ci === 4 && String(v) !== '0.00' && String(v) !== '—' && String(v) !== MISS) { c.bold = true; c.color = T.accentText; c.fill = T.hlFill2; }
+        return c;
+      }));
+    });
+    tbl(S, T, 406, 124, 334, [50, 56, 56, 56, 46, 70], rows,
+      { header: true, headerH: 20, rowH: 23.0, fontSize: 6.9, headerSize: 6.6, pad: 3.5, cellAlign: 'right' });
+    S.text(406, 424, 334, 28, o.note, { size: 6.2, color: T.caption, leading: 1.4 });
+    takeaway(S, T, o.takeaway);
+    footer(S, T, C, o.source);
+    return S;
+  }
+
+  /* ── IM 슬라이드 ⑧: Detailed Rent Roll ─────────────────────────────────── */
+  function imRentroll(T, D, C) {
+    var S = new Slide(), o = D.rentroll, i;
+    header(S, T, o.eyebrow, o.headline, o.intro);
+    var kw = (CW - 4 * 8) / 5.0;
+    for (i = 0; i < 5; i++) {
+      var k = o.kpis[i] || ['', '', '', ''];
+      kpi(S, T, 40 + i * (kw + 8), 112, kw, 44, k[0], k[1], k[2], k[3], 13.8);
+    }
+    if (o.tenants && o.tenants.length) {
+      var hdr = [{ text: '임차인', align: 'left' }, '층', '임대면적 (㎡ / 평)', '보증금 (원)', '월 임대료 (원)',
+        '월 관리비 (원)', 'NOC (원/평·월)', '계약기간', '갱신옵션'];
+      var rows = [hdr];
+      o.tenants.forEach(function (t) {
+        rows.push([
+          { text: t[0], sub: t[1], bold: true, color: T.primary, align: 'left', size: 7.4, subSize: 6.2, subColor: T.caption, pad: 4 },
+          { text: t[2], align: 'center', size: 6.9 },
+          { text: t[3], sub: t[4], align: 'right', size: 7.2, subSize: 6.0, pad: 4 },
+          { text: t[5], align: 'right', size: 7.2 },
+          { text: t[6], align: 'right', size: 7.2, bold: true },
+          { text: t[7], align: 'right', size: 7.2 },
+          { text: t[8], align: 'right', size: 7.2 },
+          { text: t[9], sub: t[10], align: 'center', size: 6.8, subSize: 6.0 },
+          { text: t[11], align: 'center', size: 6.8 }
+        ]);
+      });
+      if (o.vacancy) {
+        var v = o.vacancy;
+        rows.push([
+          { text: '공실', sub: v.label, bold: true, color: T.accentText, align: 'left', size: 7.4, subSize: 6.2, subColor: T.caption, pad: 4, fill: T.hlFill2 },
+          { text: v.floors, align: 'center', size: 6.9, fill: T.hlFill2 },
+          { text: v.area, sub: v.py, align: 'right', size: 7.2, subSize: 6.0, pad: 4, fill: T.hlFill2 },
+          { text: '—', align: 'right', size: 7.2, fill: T.hlFill2 },
+          { text: '—', align: 'right', size: 7.2, fill: T.hlFill2 },
+          { text: '—', align: 'right', size: 7.2, fill: T.hlFill2 },
+          { text: '—', align: 'right', size: 7.2, fill: T.hlFill2 },
+          { text: '—', align: 'center', size: 6.8, fill: T.hlFill2 },
+          { text: '공실', align: 'center', size: 6.8, fill: T.hlFill2 }
+        ]);
+      }
+      if (o.total) {
+        var tt = o.total;
+        var hc = function (t, align, bold) { return { text: t, fill: T.hlFill, bold: bold !== false, align: align || 'right', color: T.primary }; };
+        rows.push([
+          { text: '합계 / 평균', sub: tt.sub, bold: true, align: 'left', size: 7.3, subSize: 5.9, subColor: T.caption, pad: 4, fill: T.hlFill },
+          hc('—', 'center'),
+          { text: tt.area, sub: tt.py, align: 'right', bold: true, size: 7.2, subSize: 6.0, fill: T.hlFill },
+          hc(tt.dep), hc(tt.rent), hc(tt.maint), hc(tt.noc), hc(tt.wale, 'center'), hc('—', 'center', false)
+        ]);
+      }
+      tbl(S, T, 40, 164, 700, [112, 46, 68, 76, 76, 74, 60, 112, 76], rows,
+        { header: true, headerH: 24, rowH: 26.5, fontSize: 7.2, headerSize: 6.6, pad: 3.5, cellAlign: 'right' });
+    } else {
+      S.rect(40, 164, 700, 210, T.tile);
+      S.rect(40, 164, 2.6, 210, T.accent);
+      S.text(54, 174, 660, 16, '상세 렌트롤 — 미확보', { size: 9.4, bold: true, color: T.primary });
+      S.text(54, 196, 660, 150, o.noTenantsNote || '물건 DB에 임차인별 렌트롤(면적·보증금·임대료·관리비·NOC·계약기간) 기록이 없습니다. NDA 체결 후 IM·데이터룸에서 제공합니다.', { size: 8.0, color: '#3B4757', leading: 1.55 });
+    }
+    S.text(40, 406, 700, 44, o.notes, { size: 6.9, color: T.text, leading: 1.4, spaceAfter: 2.0, hanging: 9 });
+    takeaway(S, T, o.takeaway);
+    footer(S, T, C, o.source);
+    return S;
+  }
+
+  /* ── IM 슬라이드 ⑨: Lease Expiry & WALE ────────────────────────────────── */
+  function imExpiry(T, D, C) {
+    var S = new Slide(), o = D.expiry, i;
+    header(S, T, o.eyebrow, o.headline, o.intro);
+    imgOrPh(S, T, D.hasImg.expiryBig, 'expiry_big.png', 40, 122, 360, 150, '연도별 만기 도래 면적 차트 — 미확보');
+    S.text(40, 274, 360, 10, o.imgCap, { size: 6.3, color: T.caption });
+    seclabel(S, T, 40, 294, '만기 집중 리스크 점검', 316);
+    S.text(40, 310, 360, 142, o.bullets, { size: 7.7, color: T.text, leading: 1.38, spaceAfter: 4.0, hanging: 9 });
+    var hdr = ['만기', '임차인', '면적 (㎡)', '비중', '누적', '잔존', '비고'];
+    var rows = [hdr];
+    (o.rows || []).forEach(function (r) {
+      rows.push([
+        { text: r[0], align: 'center', bold: true, size: 7.2 },
+        { text: r[1], align: 'left', size: 7.0, pad: 4 },
+        { text: r[2], align: 'right', size: 7.0 },
+        { text: r[3], align: 'right', size: 7.0, bold: true },
+        { text: r[4], align: 'right', size: 7.0 },
+        { text: r[5], align: 'right', size: 7.0 },
+        { text: r[6], align: 'center', size: 6.6 }
+      ]);
+    });
+    if (o.total) {
+      rows.push(o.total.map(function (v, ci) {
+        return { text: v, align: (ci === 1 ? 'left' : ci === 0 || ci === 6 ? 'center' : 'right'), fill: T.hlFill, bold: true, color: T.primary, size: (ci === 6 ? 6.6 : 7.0), pad: (ci === 1 ? 4 : undefined) };
+      }));
+    }
+    tbl(S, T, 406, 124, 334, [38, 68, 56, 42, 42, 40, 56], rows,
+      { header: true, headerH: 20, rowH: 22.5, fontSize: 7.0, headerSize: 6.8, pad: 3.5, cellAlign: 'right' });
+
+    var kw = (334 - 16) / 3.0;
+    for (i = 0; i < 3; i++) {
+      var k = o.kpis[i] || ['', '', '', ''];
+      kpi(S, T, 406 + i * (kw + 8), 318, kw, 52, k[0], k[1], k[2], k[3], 14.5);
+    }
+    S.rect(406, 378, 334, 72, T.tile);
+    S.rect(406, 378, 2.6, 72, T.accent);
+    S.text(416, 384, 316, 62,
+      [[[o.waleBox[0], { size: 7.0, bold: true, color: T.accentText }]],
+       [[o.waleBox[1], { size: 7.2, color: T.primary, bold: true }]],
+       [[o.waleBox[2], { size: 6.8, color: T.text }]],
+       [[o.waleBox[3], { size: 6.4, color: T.caption }]]],
+      { size: 7.0, leading: 1.55 });
+    takeaway(S, T, o.takeaway);
+    footer(S, T, C, o.source);
+    return S;
+  }
+
+  /* ── IM 슬라이드 ⑩: Operating Income (NOI) ─────────────────────────────── */
+  function imNoi(T, D, C) {
+    var S = new Slide(), o = D.noi, i;
+    header(S, T, o.eyebrow, o.headline, o.intro);
+    var HF = T.hlFill;
+    var rows = [['항목', '금액 (백만원)', '비고 / 비중']];
+    o.rows.forEach(function (r) {
+      var lab = r[0], amt = r[1], note = r[2], style = r[3];
+      if (style === 'noi') {
+        rows.push([
+          { text: lab, bold: true, color: WHITE, fill: T.primary, size: 8.0, pad: 4 },
+          { text: amt, bold: true, color: WHITE, fill: T.primary, size: 8.4, align: 'right', pad: 4 },
+          { text: note, color: '#D8E0EA', fill: T.primary, size: 7.0, align: 'left', pad: 4 }
+        ]);
+      } else if (style === 'sum') {
+        rows.push([
+          { text: lab, bold: true, color: T.primary, fill: HF, size: 7.6, pad: 4 },
+          { text: amt, bold: true, color: T.primary, fill: HF, size: 7.6, align: 'right', pad: 4 },
+          { text: note, color: T.caption, fill: HF, size: 6.8, align: 'left', pad: 4 }
+        ]);
+      } else {
+        rows.push([
+          { text: lab, color: T.text, size: 7.4, pad: 4 },
+          { text: amt, color: T.text, size: 7.4, pad: 4, align: 'right' },
+          { text: note, color: T.caption, size: 6.8, align: 'left', pad: 4 }
+        ]);
+      }
+    });
+    tbl(S, T, 40, 124, 420, [196, 92, 132], rows,
+      { header: true, headerH: 20, rowH: 21.6, fontSize: 7.3, headerSize: 7.0, pad: 4, cellAlign: 'left', firstColFill: null, firstColBold: false, firstColColor: T.text });
+    S.text(40, 414, 420, 42, o.notes, { size: 6.4, color: T.caption, leading: 1.45 });
+
+    var kw = (266 - 8) / 2.0;
+    var pos = [[474, 124], [474 + kw + 8, 124], [474, 186], [474 + kw + 8, 186]];
+    for (i = 0; i < 4; i++) {
+      var k = o.kpis[i] || ['', '', '', ''];
+      kpi(S, T, pos[i][0], pos[i][1], kw, 56, k[0], k[1], k[2], k[3], 14.0);
+    }
+    seclabel(S, T, 474, 254, '산정 가정 · 유의사항', 266);
+    S.text(474, 270, 266, 178, o.assumptions, { size: 7.5, color: T.text, leading: 1.38, spaceAfter: 4.0, hanging: 9 });
+    takeaway(S, T, o.takeaway);
+    footer(S, T, C, o.source);
+    return S;
+  }
+
+  /* ── IM 슬라이드 ⑪: Transaction Structure & Contact ────────────────────── */
+  function imProcess(T, D, sel, C) {
+    var S = new Slide(), o = D.iproc, i;
+    header(S, T, o.eyebrow, o.headline, o.intro);
+    seclabel(S, T, 40, 108, '거래 절차 (안)', 200, 9.0);
+    timeline(S, T, 124.0, 24.0, o.steps);
+    seclabel(S, T, 40, 278, o.checkTitle, 260, 8.8);
+    for (i = 0; i < o.checklist.length; i++) {
+      var col = i % 2, row = Math.floor(i / 2);
+      var x = 40 + col * 192, y = 293 + row * 16.5;
+      S.rect(x, y + 0.5, 8.4, 8.4, T.accent);
+      S.text(x, y + 0.9, 8.4, 9, '✓', { size: 5.8, bold: true, color: WHITE, align: 'center', leading: 1.0 });
+      S.text(x + 12, y - 0.5, 178, 11, o.checklist[i], { size: 7.2, color: T.text });
+    }
+    S.rect(40, 349, 380, 106, T.tile);
+    S.rect(40, 349, 2.5, 106, T.accent);
+    S.text(54, 355, 360, 12, '비밀유지 및 유의사항 (Disclaimer)', { size: 7.6, bold: true, color: T.primary });
+    S.text(54, 368, 356, 84, o.disclaimer, { size: 6.7, color: '#3B4757', leading: 1.5 });
+    contactPanel(S, T, sel);
+    takeaway(S, T, o.takeaway);
+    footer(S, T, C, o.source);
+    return S;
+  }
+
+  /* ── Leasing Flyer (1 page) ────────────────────────────────────────────── */
+  function flyerSlide(T, D, sel, C) {
+    var S = new Slide(), o = D.flyer, i;
+    header(S, T, o.eyebrow, o.headline, o.intro);
+    imgOrPh(S, T, D.hasImg.flyerPhoto, 'flyer_photo.jpg', 40, 120, 260, 168, '자산 전경 이미지 — 미확보');
+    S.text(40, 290, 260, 10, o.photoCap, { size: 6.4, color: T.caption });
+    var kw = (424 - 3 * 8) / 4.0;
+    for (i = 0; i < 4; i++) {
+      var k = o.kpis[i] || ['', '', '', ''];
+      kpi(S, T, 316 + i * (kw + 8), 120, kw, 52, k[0], k[1], k[2], k[3], 14.5);
+    }
+    tbl(S, T, 316, 182, 424, [92, 332], o.rows, { header: false, rowH: 21.0, fontSize: 7.3, pad: 4.5 });
+    seclabel(S, T, 40, 306, '입지 · 접근성', 260, 8.8);
+    S.text(40, 320, 260, 62, o.locBullets, { size: 7.3, color: T.text, leading: 1.36, spaceAfter: 3.0, hanging: 8 });
+    seclabel(S, T, 316, 356, '빌딩 스펙 요약', 260, 8.8);
+    S.text(316, 370, 424, 42, o.specBullets, { size: 7.3, color: T.text, leading: 1.36, spaceAfter: 3.0, hanging: 8 });
+    contactStrip(S, T, sel);
+    footer(S, T, C, o.source);
+    return S;
+  }
+
+  /* ═════════════════════════════════════════════════════════════════════════
+     샘플 데이터 — 「테헤란 스퀘어 타워 (가상 샘플)」 (nai_build_v3.py 시안 데이터 그대로)
+     ═════════════════════════════════════════════════════════════════════════ */
+  function sampleTenants() {
+    return [
+      ['IT 플랫폼 A사', 'IT·플랫폼', '11~14F·16F', '4,590.00', '1,388.48', '936,360,000', '156,060,000', '59,670,000', '155,372', '2024.02~2033.01', '잔존 6.1년', '갱신 2년(1회)'],
+      ['금융 B사', '금융', '6~10F', '4,590.00', '1,388.48', '908,820,000', '151,470,000', '59,670,000', '152,066', '2021.10~2029.12', '잔존 3.0년', '갱신 2년(1회)'],
+      ['법무법인 C', '법률', '17~18F', '1,836.00', '555.39', '396,576,000', '66,096,000', '24,786,000', '163,636', '2024.01~2030.12', '잔존 4.0년', '없음'],
+      ['핀테크 D사', 'IT·핀테크', '4~5F', '1,836.00', '555.39', '352,512,000', '58,752,000', '23,868,000', '148,760', '2025.05~2031.04', '잔존 4.3년', '갱신 2년(1회)'],
+      ['회계법인 E', '회계', '2~3F', '1,836.00', '555.39', '341,496,000', '56,916,000', '23,868,000', '145,455', '2022.07~2027.06', '잔존 0.5년', '없음'],
+      ['리테일 F사', '리테일', '1F', '618.00', '186.95', '407,880,000', '33,990,000', '9,270,000', '231,405', '2024.03~2028.02', '잔존 1.2년', '갱신 1년(1회)']
+    ];
+  }
+  function sampleExpiry() {
+    return [
+      ['2027', '회계법인 E', '1,836.00', '12.0%', '12.0%', '0.5년', '갱신 협의'],
+      ['2028', '리테일 F사', '618.00', '4.0%', '16.0%', '1.2년', '1F 리테일'],
+      ['2029', '금융 B사', '4,590.00', '30.0%', '46.0%', '3.0년', '갱신옵션 2년'],
+      ['2030', '법무법인 C', '1,836.00', '12.0%', '58.0%', '4.0년', '—'],
+      ['2031', '핀테크 D사', '1,836.00', '12.0%', '70.0%', '4.3년', '갱신옵션 2년'],
+      ['2033', 'IT 플랫폼 A사', '4,590.00', '30.0%', '100.0%', '6.1년', '갱신옵션 2년']
+    ];
+  }
+  function sampleNoi() {
+    return [
+      ['수입 · 잠재총임대료 (GPR)', '6,659.0', '임대가능 16,248.40㎡ 기준', 'plain'],
+      ['수입 · 공실 손실 (공실률 5.8%)', '(379.6)', '공실 942.40㎡', 'minus'],
+      ['유효총수입 (EGI)', '6,279.4', '임대 15,306.00㎡ × 계약 임대료', 'sum'],
+      ['비용 · 재산세·종합부동산세', '(420.0)', '과세표준 가정 (가상)', 'minus'],
+      ['비용 · 보험료', '(32.0)', '화재·배상책임', 'minus'],
+      ['비용 · 유지·보수비', '(185.0)', '연간 정상화 기준', 'minus'],
+      ['비용 · 청소·경비 (임대인 부담)', '(95.0)', '공용부', 'minus'],
+      ['비용 · 공용부 전기·수도', '(120.0)', '관리비 정산 외', 'minus'],
+      ['비용 · 임대 마케팅·중개수수료', '(55.0)', '정규화', 'minus'],
+      ['비용 · 자산관리·기타 운영비', '(60.0)', '—', 'minus'],
+      ['영업비용 계약', '(967.0)', 'EGI의 15.4%', 'sum'],
+      ['순영업수익 (NOI)', '5,312.4', 'EGI 대비 84.6%', 'noi']
+    ];
+  }
+  var SAMPLE_STEPS_TM = [
+    ['2027.01', 'Teaser 배포', '사전 자격 심사 통과 투자자 대상'],
+    ['2027.01~02', 'NDA 체결', '비밀유지계약 체결 후 자료 제공'],
+    ['2027.02', 'IM · Data Room 공개', '가상 데이터룸(VDR) 열람'],
+    ['2027.03', 'LOI 접수', '희망 매입가격·거래조건 접수'],
+    ['2027.04', '우선협상자 선정', '매도인·자문단 심사 후 선정'],
+    ['2027.05~06', '실사(DD) · SPA 체결', '권리관계 확인 후 매매계약 체결']
+  ];
+  var SAMPLE_STEPS_IM = [
+    ['2027.01', 'Teaser 배포', '사전 자격 심사 통과 투자자 대상'],
+    ['2027.01~02', 'NDA 체결', '비밀유지계약 체결 후 IM·VDR 제공'],
+    ['2027.02', 'IM · VDR 열람', '가상 자료실(VDR) 열람 · Q&A'],
+    ['2027.03', 'LOI 접수', '희망 매입가격·거래조건 접수'],
+    ['2027.04', '우선협상자 선정', '매도인·자문단 심사 후 선정'],
+    ['2027.05~06', '실사(DD) · SPA', '권리관계 확인 후 매매계약·종결']
+  ];
+  function sampleTmDisclaimer() {
+    return "본 자료는 NAI Korea(이하 '회사')가 자산 소개 목적의 정보 제공을 위해 작성한 것으로, 투자 권유 또는 청약 권유를 목적으로 하지 않습니다. 본 자료에 기재된 자산·수치는 예시로 작성한 가상 샘플이며, 실사 및 권리관계 확인 결과에 따라 달라질 수 있습니다. 본 자료의 전부 또는 일부는 사전 서면 동의 없이 제3자에게 배포·복제·전달·활용될 수 없으며, 열람자는 제공된 정보를 비밀로 유지하여야 합니다. 아울러 본 자료는 법적 효력이 있는 계약서·제안서를 대체하지 않으며, 기준일(" + asOfLabel() + ") 현재 확인된 내용을 기준으로 작성되었습니다.";
+  }
+  function sampleImDisclaimer() {
+    return "본 IM은 NDA 체결자에게만 제공되는 비공개 자료로, 자산 매각 검토 목적 외 사용하거나 제3자에게 배포·복제할 수 없습니다. 본 자료는 투자 권유·청약 권유가 아니며, 기재된 자산·수치는 예시를 위한 가상 샘플입니다. 실사 및 권리관계 확인 결과에 따라 내용이 달라질 수 있으며, 법적 효력이 있는 계약서·제안서를 대체하지 않습니다. 기준일 " + asOfLabel() + " 현재 확인 내용 기준.";
+  }
+
+  function sampleD() {
+    var D = {
+      id: SAMPLE_ID, sample: true, name: '테헤란 스퀘어 타워', tag: '(가상 샘플)',
+      hasImg: { building: 1, map: 1, stacking: 1, donut: 1, expiry: 1, expiryBig: 1, market: 1, flyerPhoto: 1, plane: 1 },
+      cover: {
+        sub: ['GBD 핵심 입지 · 지하 5층~지상 18층 업무시설', '연면적 21,487.60㎡ (6,500.00평) · 임대율 94.2% · WALE 3.8년'],
+        detTM: ['서울 강남구 테헤란로 (역삼동) — 상세 주소는 NDA 체결 후 제공', '일반상업지역 · 업무시설 · 대지 1,652.90㎡ (500.00평)', '지하 5층~지상 18층 · 기준층 918.00㎡ (277.70평) · 주차 120대'],
+        detIM: ['서울 강남구 테헤란로 000 (역삼동) — 가상 샘플 주소', '일반상업지역 · 업무시설 · 대지 1,652.90㎡ (500.00평)', 'NOI 5,312.4백만원 · 임대가능 16,248.40㎡ (가상 샘플)'],
+        noteTM: 'NDA 체결 전 배포용 블라인드 요약본 — 렌트롤·임대료·가격 등 상세 정보는 NDA 후 IM에서 제공합니다.',
+        noteIM: '본 자료의 모든 수치는 예시를 위한 가상 샘플이며 투자 권유가 아닙니다.',
+        faint: '표지 이미지: 예시 이미지 (가상 샘플)'
+      },
+      ov: {
+        eyebrow: '01   ·   자산 개요',
+        headline: '테헤란로 코어, 지하 5층~지상 18층 · 연면적 6,500평 프라임 오피스입니다.',
+        intro: [[['본 자산은 서울 강남구 테헤란로에 위치한 GBD 프라임 오피스로, 2014년 5월 준공 이후 ', {}], ['지상 임대율 94.2%', { bold: true, c: 'P' }], ['를 유지하고 있습니다. (가상 샘플)', {}]]],
+        kpis: [
+          ['대지면적', '1,652.90', '㎡', '500.00평'],
+          ['연면적', '21,487.60', '㎡', '6,500.00평'],
+          ['규모', 'B5 / 18F', '', '지하 5층 ~ 지상 18층'],
+          ['준공', '2014.05', '', '사용승인 2014.05.28'],
+          ['임대율', '94.2', '%', '지상 임대가능면적 기준 · 공실 15F']
+        ],
+        rows: [
+          ['소재지', '서울 강남구 테헤란로 (역삼동) — 상세 주소 NDA 후 제공'],
+          ['용도지역', '일반상업지역 · 지구단위계획'],
+          ['대지면적', '1,652.90㎡ (500.00평)'],
+          ['건폐율 / 용적률', '55.54% / 999.7% (허용 1,000%)'],
+          ['규모', '지하 5층 ~ 지상 18층 (B5/18F)'],
+          ['연면적', '21,487.60㎡ (6,500.00평)'],
+          ['기준층 전용면적', '642.60㎡ (194.38평) · 전용률 70.0%'],
+          ['주차대수', '120대 (기계식 48대 포함)'],
+          ['승강기', '8대 (승객 6 · 화물 1 · 비상 1)'],
+          ['냉난방', '개별 냉난방 (층별 EHP · 4WAY 시스템에어컨)'],
+          ['소유형태', '단독 소유 — (가상) 테헤란스퀘어제1호 SPV']
+        ],
+        photoCap: '자산 전경 — 예시 이미지 (가상 샘플)',
+        facts: [
+          '•  GBD 테헤란로 직접 접도 · 2호선 역삼역 도보 3분(약 210m) — 초역세권 입지',
+          '•  2014년 준공 · 연면적 21,487.60㎡(6,500.00평) · 기준층 918.00㎡(277.70평)',
+          '•  지상 임대율 94.2% — 임대 15,306.00㎡ / 임대가능 16,248.40㎡ · 공실 15F 918.00㎡',
+          '•  IT·금융·법률·회계·리테일 6개 임차인 — 면적가중 WALE 3.8년'
+        ],
+        takeaway: '테헤란로 코어 18층 프라임 오피스 — 연면적 6,500평 · 임대율 94.2% · WALE 3.8년',
+        source: '* Source : 건축물대장 · 임대인 제공자료 (가상 샘플) · NAI Korea 정리'
+      },
+      loc: {
+        eyebrowTM: '02   ·   입지 및 교통 여건',
+        eyebrowIM: '03   ·   입지 및 광역 교통 여건',
+        headline: '테헤란로 접도 · 2호선 역삼역 도보 3분 — GBD 핵심 업무벨트에 위치합니다.',
+        intro: [[['본 자산은 강남업무지구(GBD)의 중심 축인 테헤란로에 접도하며, 지하철 2호선 역삼역까지 ', {}], ['도보 3분(약 210m)', { bold: true, c: 'P' }], [' 거리에 위치합니다.', {}]]],
+        caption: '위치 모식도 — 실제 지형·거리와 다를 수 있음 (가상 샘플)',
+        access: [
+          ['2호선 역삼역', '도보 3분 · 약 210m'],
+          ['2호선·수인분당선 선릉역', '도보 6분 · 약 380m'],
+          ['수인분당선 한티역', '도보 7분 · 약 480m'],
+          ['강남역 (2·신분당선)', '도보 12분 · 약 0.9km'],
+          ['코엑스 (삼성역)', '차량 6분 · 약 1.2km'],
+          ['경부고속도로 서초IC', '차량 5분 · 약 2.0km'],
+          ['CBD 광화문', '차량 25분'],
+          ['YBD 여의도', '차량 25분'],
+          ['판교 테크노밸리', '차량 20분']
+        ],
+        features: [
+          '•  입지 — 테헤란로(왕복 8차선) 직접 접도 · 강남대로 접근',
+          '•  권역 — 역삼·선릉·삼성 업무벨트 중심 · IT·금융·법률 집적',
+          '•  인프라 — 도보 300m 내 식음·금융·편의시설 · 정주 여건 양호'
+        ],
+        takeaway: '2호선 역삼역 도보 3분 · 테헤란로 직접 접도 — GBD 코어의 초역세권 입지',
+        source: '* Source : 서울시 지하철 노선도 · 카카오맵 경로 기준 (가상 샘플) — 소요시간은 교통상황에 따라 달라질 수 있음'
+      },
+      tspec: {
+        eyebrow: '03   ·   건물 스펙 및 층별 구성',
+        headline: '지하 5층~지상 18층, 기준층 918.00㎡(277.70평) — 오피스 16개 층 임대 중입니다.',
+        intro: [[['지상 1층은 리테일과 로비, 2~18층은 오피스로 구성됩니다. ', {}], ['기준층 임대면적 918.00㎡(277.70평)·전용률 70.0%', { bold: true, c: 'P' }], ['의 정형 층을 갖추고 있습니다.', {}]]],
+        caption: '층별 스태킹 플랜 — 임대면적 기준 (가상 샘플)',
+        rows: [
+          ['기준층 임대면적', '918.00㎡ (277.70평)'],
+          ['기준층 전용면적', '642.60㎡ (194.38평) · 전용률 70.0%'],
+          ['층고 / 천정고', '4.05m / 2.70m'],
+          ['바닥하중', '400kg/㎡'],
+          ['주구조', '철골조 + 알루미늄 커튼월'],
+          ['수변전', '22.9kV 수전 · 3,200kW'],
+          ['냉난방', '개별 냉난방 (층별 EHP · 4WAY)'],
+          ['승강기', '8대 (승객 6 · 화물 1 · 비상 1) · 180m/min'],
+          ['주차', '120대 (기계식 48대) · 0.56대/100㎡'],
+          ['주용도 / 준공', '업무시설 · 2014.05 (사용승인 2014.05.28)'],
+          ['층별 면적 합계', '지상 16,524.00㎡ · 지하 4,963.60㎡']
+        ],
+        bullets: [
+          '•  지상 1F~18F — 각 층 918.00㎡ (1F 리테일 642.40㎡ + 로비·공용 275.60㎡)',
+          '•  지하 B1~B5 — 각 층 992.72㎡ · 주차 120대 · 기계·전기실',
+          '•  15F — 전층 공실 918.00㎡ (임대가능면적 포함)'
+        ],
+        takeaway: '기준층 918.00㎡ · 전용률 70.0% · 주차 120대 — IT·금융 프라임 임차 수요에 부합하는 18층 오피스',
+        source: '* Source : 건축물대장 · 건축 설계도면 기준 (가상 샘플) · NAI Korea 정리'
+      },
+      lease: {
+        eyebrow: '04   ·   임대 현황 요약',
+        headline: '임대율 94.2% · WALE 3.8년 — IT·금융 임차인 중심의 안정적 임대 구조입니다.',
+        intro: [[['2026년 12월 말 기준 지상 임대가능면적 16,248.40㎡ 중 15,306.00㎡가 임대 중으로 ', {}], ['임대율 94.2%', { bold: true, c: 'P' }], [', ', {}], ['WALE 3.8년', { bold: true, c: 'P' }], ['입니다. (가상 샘플)', {}]]],
+        kpis: [
+          ['임대율 (지상 임대가능면적 기준)', '94.2', '%', '임대 15,306.00㎡ / 임대가능 16,248.40㎡'],
+          ['공실률', '5.8', '%', '공실 942.40㎡ (15F 전층 918.00㎡)'],
+          ['WALE (면적가중)', '3.8', '년', '잔존 임대기간 · 2027.01.01 기준']
+        ],
+        donutCap: '임대가능면적 16,248.40㎡ 기준',
+        expiryCap: '임대면적 15,306.00㎡ 기준 · 단위 ㎡',
+        tenantsTitle: '주요 임차인 (익명 · 가상)',
+        tenants: [
+          ['IT 플랫폼 A사', 'IT·플랫폼', '11~14F·16F', '4,590.00', '1,388.48평', '2033'],
+          ['금융 B사', '금융', '6~10F', '4,590.00', '1,388.48평', '2029'],
+          ['법무법인 C', '법률', '17~18F', '1,836.00', '555.39평', '2030'],
+          ['회계법인 E', '회계', '2~3F', '1,836.00', '555.39평', '2027'],
+          ['핀테크 D사', 'IT·핀테크', '4~5F', '1,836.00', '555.39평', '2031'],
+          ['리테일 F사', '리테일', '1F', '618.00', '186.95평', '2028']
+        ],
+        bullets: [
+          '•  6개 임차인 · 만기 분산 — 2029년 30.0% · 2033년 30.0% (임대면적 기준)',
+          '•  임대료 연 2.5% 인상 조항 · 갱신 옵션 등 상세 조건은 NDA 후 제공',
+          '•  15F 전층 공실(918.00㎡) — 현재 임대활동 중 (가상)',
+          '•  본 TM은 NDA 전 블라인드 요약본으로 임대료·보증금·NOC는 미기재'
+        ],
+        takeaway: '임대율 94.2% · WALE 3.8년 — IT·핀테크·금융 임차인이 임대가능면적의 67.8% 차지',
+        source: '* Source : 임대차계약서 · 임대인 제공자료 (가상 샘플) — WALE은 2027.01.01 기준 면적가중 평균'
+      },
+      tproc: {
+        eyebrow: '05   ·   거래 개요 및 담당 연락처',
+        headline: '비공개 매각 — NDA 체결 후 IM·Data Room을 제공합니다.',
+        intro: [[['본 자산은 사전 자격 심사를 통과한 투자자를 대상으로 비공개 매각 절차를 진행하며, 세부 자료는 ', {}], ['NDA 체결 후 공개', { bold: true, c: 'P' }], ['됩니다.', {}]]],
+        steps: SAMPLE_STEPS_TM,
+        disclaimer: sampleTmDisclaimer(),
+        takeaway: '거래 문의 — NAI Korea Capital Markets · Advisory · 본 자료는 투자 권유가 아닙니다',
+        source: '* Source : NAI Korea Capital Markets · Advisory (가상 샘플) · 기준일 ' + asOfLabel()
+      }
+    };
+    return D;
+  }
+
+  /* 샘플 IM·Flyer 데이터 (sampleD 에 붙임) */
+  function attachSampleIm(D) {
+    D.toc = {};
+    D.exec = {
+      eyebrow: '01   ·   EXECUTIVE SUMMARY   ·   투자 하이라이트',
+      headline: 'GBD 코어 18층 프라임 오피스 — 임대율 94.2%·WALE 3.8년의 안정적 현금흐름 자산입니다.',
+      intro: [[['테헤란로에 직접 접도한 2014년 준공 프라임 오피스로, 6개 임차인이 지상 임대가능면적의 ', {}], ['94.2%', { bold: true, c: 'P' }], ['를 점유하고 있습니다. (가상 샘플)', {}]]],
+      kpis: [
+        ['연면적', '21,487.60', '㎡', '6,500.00평 · B5/18F'],
+        ['임대율', '94.2', '%', '임대 15,306.00㎡'],
+        ['WALE', '3.8', '년', '2027.01.01 기준'],
+        ['연 임대수입', '6,279.4', '백만원', '월 523,284,000원'],
+        ['NOI', '5,312.4', '백만원', 'EGI 마진 84.6%'],
+        ['평균 NOC', '156,459', '원', '원/평·월 · 임대+관리']
+      ],
+      pillars: [
+        ['01', '코어 입지 — 테헤란로 직접 접도', '테헤란로(왕복 8차선) 직접 접도 · 2호선 역삼역 도보 3분(약 210m). 역삼·선릉·삼성 업무벨트의 중심으로, 임차 수요가 상시 유지되는 GBD 코어 입지입니다.', '역삼역 도보 3분 (약 210m) · 테헤란로 8차선 접도'],
+        ['02', '안정적 임대 구조 — 6개 임차인 분산', '임대율 94.2% · 면적가중 WALE 3.8년. IT·핀테크·금융 임차인이 임대가능면적의 67.8%를 점유하며, 만기 분포도 2029년·2033년 각 30.0%로 분산되어 있습니다.', '임대율 94.2% · WALE 3.8년 · 갱신옵션 반영 시 5.3년'],
+        ['03', '즉시 현금흐름 — 연 NOI 53.1억원', '연간 임대수입 6,279.4백만원 · NOI 5,312.4백만원(EGI 마진 84.6%) · 평균 NOC 156,459원/평·월. 2014년 준공(12년차)으로 임대 경쟁력을 갖춘 기축 자산입니다.', 'NOI 5,312.4백만원 · EGI 마진 84.6% · NOC 156,459원/평·월'],
+        ['04', '업사이드 — 15F 전층 공실 리스업', '15F 전층 공실 918.00㎡(277.70평) 임대 시 임대율 99.9% · 연 임대수입 +363.5백만원(가상). 2027년 만기 비중은 12.0%로 갱신 리스크가 제한적입니다.', '15F 918.00㎡ 리스업 시 임대율 99.9% · 연 +363.5백만원']
+      ],
+      takeaway: '임대율 94.2% · WALE 3.8년 · NOI 53.1억원 — 코어 입지의 안정적 현금흐름과 15F 공실 리스업 여력',
+      source: '* Source : 건축물대장 · 임대차계약서 · 운영수지 가정 (가상 샘플) · 기준일 2026.12.31'
+    };
+    D.asset = {
+      eyebrow: '02   ·   ASSET OVERVIEW   ·   자산 개요 및 권리·소유 현황',
+      headline: '자산 개요 — 대지 500평 · 연면적 6,500평 · 지하 5층~지상 18층 단독 소유 자산입니다.',
+      intro: [[['건축물대장·토지대장·등기부등본 요약 기준의 자산 프로필과 권리·소유 현황입니다. ', {}], ['(가상 샘플)', { bold: true, c: 'P' }]]],
+      profile: [
+        ['자산명', '테헤란 스퀘어 타워 (가상 샘플)'],
+        ['소재지', '서울 강남구 테헤란로 000 (역삼동) — 가상 샘플'],
+        ['용도지역 / 지구', '일반상업지역 · 지구단위계획'],
+        ['대지면적', '1,652.90㎡ (500.00평)'],
+        ['연면적', '21,487.60㎡ (6,500.00평)'],
+        ['건폐율 / 용적률', '55.54% / 999.7% (허용 1,000%)'],
+        ['규모 / 주용도', '지하 5층~지상 18층 (B5/18F) / 업무시설·리테일'],
+        ['준공 / 사용승인', '2014.05.28'],
+        ['기준층 면적', '918.00㎡ (277.70평) · 전용률 70.0%'],
+        ['주차 / 승강기', '120대 (기계식 48대) / 8대 (승객 6·화물 1·비상 1)'],
+        ['소유형태', '단독 소유 — (가상) 테헤란스퀘어제1호 유한회사'],
+        ['자산관리 자문', '(가상) NAI Korea 자산관리 자문']
+      ],
+      profileNote: ['* Source : 건축물대장 · 토지대장 · 등기부등본 요약 (가상 샘플)', '  공시지가·권리관계는 VDR의 원본 서류로 확인 필요'],
+      rightsTitle: '권리·소유 현황 (등기 요약 · 가상 샘플)',
+      rightsHdr: ['구분', '내용 (가상 샘플)'],
+      rights: [
+        ['소유권', '(가상) 테헤란스퀘어제1호 유한회사 · 단독 소유'],
+        ['근저당권 (1순위)', '(가상) OO은행 · 채권최고액 800억원 (담보신탁)'],
+        ['지상권 · 전세권', '해당 없음'],
+        ['가압류 · 가처분', '해당 없음'],
+        ['임대차 현황', '6개 임차인 · 15,306.00㎡ (NDA 후 VDR 열람)'],
+        ['공시지가 (2026)', '㎡당 12,500,000원 · 평당 41,322,375원 (가상)']
+      ],
+      boxes: [['매도인', '테헤란스퀘어', '제1호 유한회사'], ['자산', '테헤란 스퀘어 타워', 'B5/18F · 6,500평'], ['관리 · 자문', 'NAI Korea', 'Capital Markets']],
+      bullets: [
+        '•  차입·담보 — (가상) 1순위 담보대출 800억원, 거래 시 상환·승계 협의 가능 (가상)',
+        '•  실사 — 등기사항전부증명서·임대차계약서 원본은 VDR에서 열람',
+        '•  소유구조 — 단독 소유 SPV · 제3자 공동소유·지분 제한 없음 (가상)'
+      ],
+      takeaway: '대지 500평 · 연면적 6,500평 · 단독 소유 — 권리관계는 VDR 원본으로 실사 확인',
+      source: '* Source : 건축물대장 · 토지대장 · 등기부등본 요약 (가상 샘플) · NAI Korea 정리'
+    };
+    D.market = {
+      eyebrow: '04   ·   GBD MARKET OVERVIEW   ·   권역 시장 동향 (가상 샘플)',
+      headline: 'GBD 권역 — 신규공급 제한과 완만한 임대료 상승세 (가상 샘플 지표).',
+      intro: [[['아래 지표는 레이아웃 예시를 위한 ', {}], ['가상 샘플', { bold: true, c: 'P' }], ['이며 실제 시장 통계·리서치 인용이 아닙니다. 실사 시 최신 리서치로 대체합니다.', {}]]],
+      imgCap: 'GBD 공실률·신규공급·명목임대료 추이 — 가상 샘플 (실제 통계 아님)',
+      bullets: [
+        '•  공실률 — 2023년 3.6% 저점 이후 2026E 5.1%로 완만한 상승 (가상)',
+        '•  임대료 — 2019년 93.0천원/평 → 2026E 110.5천원/평 (연평균 약 +2.5%, 가상)',
+        '•  공급 — 연간 신규공급 3~7만평 수준으로 제한적 (가상)',
+        '•  본 자산 평균 명목임대료 113,019원/평·월은 GBD 평균 대비 약 +2.3% 프리미엄 (가상)'
+      ],
+      cmpTitle: 'GBD vs 본 자산 (가상 샘플)',
+      cmpRows: [
+        ['지표', 'GBD 평균', '본 자산'],
+        ['공실률 (2026E)', '5.1%', '5.8% (15F 공실)'],
+        ['명목임대료 (원/평·월)', '110,500', '113,019'],
+        ['NOC (원/평·월)', '152,000', '156,459'],
+        ['5년 평균 공실률', '5.7%', '—'],
+        ['신규공급 (2026E)', '약 6만평', '—'],
+        ['IT·금융 임차 비중', '—', '67.8%']
+      ],
+      commentTitle: '시장 코멘터리 (가상)',
+      commentary: [
+        '•  GBD 코어 신축 공급 제한 — 기축 Grade A 자산의 임대 경쟁력 유지',
+        '•  본 자산은 권역 평균 대비 높은 임대료(113,019원/평·월) · IT·금융 임차인 67.8%',
+        '•  15F 전층 공실(918.00㎡) 리스업 시 임대율 99.9% · 연 임대수입 +363.5백만원 (가상)'
+      ],
+      takeaway: 'GBD 신규공급 제한 · 본 자산은 권역 평균 대비 소폭 프리미엄 — 15F 공실 리스업이 업사이드 (가상 샘플)',
+      source: '* Source : 가상 샘플 지표 (실제 시장 통계·리서치 인용 아님) — 실사 시 최신 리서치로 대체'
+    };
+    D.comps = {
+      eyebrow: '05   ·   COMPARABLE SALES & LEASES   ·   거래·임대 사례 비교',
+      headline: '인근 거래·임대 사례 — 실제 딜 입력 슬롯 (아래 수치는 가상 예시).',
+      intro: [[['본 페이지는 자산별 실거래·임대 사례를 입력하는 ', {}], ['비교 템플릿', { bold: true, c: 'P' }], ['입니다. 아래 사례는 레이아웃 예시를 위한 가상 수치입니다.', {}]]],
+      sales: [
+        ['Case A', '역삼동', '18,420', '2025.11', '1,050', '1,884', '4.6%', 'Grade B+ · 2009년 준공 · 공실률 6%대'],
+        ['Case B', '선릉역', '22,150', '2025.06', '1,320', '1,970', '4.4%', 'Grade A · 2016년 준공 · 임대율 97%'],
+        ['Case C', '삼성역', '15,860', '2024.12', '930', '1,938', '4.7%', '2022년 리모델링 · WALE 3년'],
+        ['Case D', '역삼동', '12,300', '2024.08', '660', '1,774', '4.8%', '소규모 오피스 · 임대율 92%']
+      ],
+      salesAvg: ['평균', '—', '17,182.5', '—', '990', '1,905', '4.6%', '4건 단순 평균'],
+      leaseRows: [
+        ['Lease A', '역삼동', '1,250.00', '12F', '108,000', '42,000', '150,000', '2025.09'],
+        ['Lease B', '선릉역', '640.00', '8F', '112,000', '44,000', '156,000', '2025.03'],
+        ['Lease C', '삼성역', '2,050.00', '15F', '115,000', '45,000', '160,000', '2024.11']
+      ],
+      leaseOurs: ['본 자산 평균', '역삼동', '15,306.00', '2~18F·1F', '113,019', '43,440', '156,459', '2026.12'],
+      notes: [
+        '* 평당가 = 거래가액 ÷ 연면적(평) · Cap Rate = NOI ÷ 거래가액 · NOC = (임대료 + 관리비) × 3.3058㎡/평 (가상 예시)',
+        '※ 위 사례는 레이아웃 예시용 가상 수치이며, 실제 딜 진행 시 인근 실거래·임대 사례로 대체 입력합니다. 본 자산 행은 「09. 렌트롤」 기준 평균입니다.',
+        '※ Cap Rate 4.6%는 4건 평균(4.625%)의 표시 반올림 값입니다.'
+      ],
+      takeaway: '권역 평당가 1,774~1,970만원 · NOC 150,000~160,000원/평·월 — 본 자산은 156,459원/평·월 (가상 예시)',
+      source: '* Source : 비교 사례는 가상 예시 (실제 거래·임대 사례 아님) — 실사 시 검증 자료로 대체'
+    };
+    D.ispec = {
+      eyebrow: '06   ·   BUILDING SPECS & ARCHITECTURE   ·   건축·설비 상세 스펙',
+      headline: '건축·설비 — 기준층 918.00㎡ · 전용률 70.0% · 층고 4.05m의 정형 오피스입니다.',
+      intro: [[['구조·설비·기준층 평면 구성을 포함한 상세 스펙입니다. ', {}], ['(가상 샘플 · 설계도면 기준)', { bold: true, c: 'P' }]]],
+      rows: [
+        ['주구조', '철골조(S조) · 알루미늄 커튼월'],
+        ['층수', '지하 5층 ~ 지상 18층 (B5/18F)'],
+        ['층고 / 천정고', '4.05m / 2.70m'],
+        ['바닥하중', '400kg/㎡'],
+        ['기준층 면적', '918.00㎡ (277.70평) · 전용률 70.0%'],
+        ['기준층 전용면적', '642.60㎡ (194.38평)'],
+        ['냉난방', '개별 냉난방 (층별 EHP · 4WAY 시스템에어컨)'],
+        ['수변전', '22.9kV 수전 · 3,200kW'],
+        ['비상발전기', '600kW (가상)'],
+        ['승강기', '8대 (승객 6 · 화물 1 · 비상 1) · 180m/min'],
+        ['주차', '120대 (기계식 48대) · 0.56대/100㎡'],
+        ['소방', '스프링클러 전층 · 종합방재실 24시간'],
+        ['통신', '이중화 회선 (KT·SK 가상) · EPS']
+      ],
+      planeTitle: '기준층 평면 구성 (전형층 · 918.00㎡)',
+      plane: { avail: '임대가능 642.60㎡ (194.38평)', sub: '전용률 70.0% · 정형 층 · 분할 임대 가능', core: '코어·공용', coreArea: '275.40㎡', corePct: '(30.0%)' },
+      planeNote: '기준층 평면 모식도 (가상 샘플) · 총 918.00㎡ = 임대 642.60 + 코어·공용 275.40',
+      planeBullets: [
+        '•  기준층 (2~14F·16~18F) — 918.00㎡ · 임대가능 100% (전용 642.60㎡)',
+        '•  1F — 리테일 642.40㎡ + 로비·공용 275.60㎡ = 918.00㎡',
+        '•  15F — 전층 공실 918.00㎡ (현재 임대활동 중)',
+        '•  지하 B1~B5 — 각 992.72㎡ · 주차 120대 · 기계·전기실',
+        '•  기준층 이외 층도 전 층 동일 918.00㎡ 정형 평면'
+      ],
+      takeaway: '기준층 918.00㎡ · 전용률 70.0% · 층고 4.05m · 주차 120대 — IT·금융 프라임 임차 수요에 부합',
+      source: '* Source : 건축물대장 · 건축 설계도면 기준 (가상 샘플) · NAI Korea 정리'
+    };
+    D.stacking = {
+      eyebrow: '07   ·   STACKING PLAN & FLOOR AREA   ·   층별 스태킹 플랜 및 면적표',
+      headline: '층별 스태킹 — 임대가능 16,248.40㎡ 중 15,306.00㎡ 임대, 15F·1F 일부 공실입니다.',
+      intro: [[['층별 임대 현황과 면적 구성입니다. 면적은 임대면적 기준이며 공용부는 별도입니다. ', {}], ['(가상 샘플)', { bold: true, c: 'P' }]]],
+      caption: '층별 스태킹 플랜 — 임대면적 기준 (가상 샘플)',
+      rows: [
+        ['17~18F', '1,836.00', '1,836.00', '1,836.00', '0.00', '법무법인 C'],
+        ['16F', '918.00', '918.00', '918.00', '0.00', 'IT 플랫폼 A사'],
+        ['15F', '918.00', '918.00', '0.00', '918.00', '공실 (전층)'],
+        ['11~14F', '3,672.00', '3,672.00', '3,672.00', '0.00', 'IT 플랫폼 A사'],
+        ['6~10F', '4,590.00', '4,590.00', '4,590.00', '0.00', '금융 B사'],
+        ['4~5F', '1,836.00', '1,836.00', '1,836.00', '0.00', '핀테크 D사'],
+        ['2~3F', '1,836.00', '1,836.00', '1,836.00', '0.00', '회계법인 E'],
+        ['1F', '918.00', '642.40', '618.00', '24.40', '리테일 F사'],
+        ['지상 소계', '16,524.00', '16,248.40', '15,306.00', '942.40', '—'],
+        ['B1~B5', '4,963.60', '—', '—', '—', '주차 · 기계실'],
+        ['합계', '21,487.60', '16,248.40', '15,306.00', '942.40', '—']
+      ],
+      note: ['※ 1F 로비·공용 275.60㎡는 임대가능면적에서 제외 · 지하 B1~B5 각 992.72㎡', '  검증: 지상 16,524.00 + 지하 4,963.60 = 21,487.60㎡ · 16,248.40㎡ − 942.40㎡ = 15,306.00㎡'],
+      takeaway: '임대가능 16,248.40㎡ = 임대 15,306.00㎡ + 공실 942.40㎡ (임대율 94.2% · 15F 전층 공실)',
+      source: '* Source : 건축물대장 · 임대차계약서 (가상 샘플) — 면적 단위 ㎡ · 기준일 2026.12.31'
+    };
+    D.rentroll = {
+      eyebrow: '08   ·   DETAILED RENT ROLL   ·   상세 렌트롤 (임차 현황)',
+      headline: '상세 렌트롤 — 6개 임차인 · 임대 15,306.00㎡ · 월 523,284,000원 (가상 샘플)',
+      intro: [[['2026년 12월 31일 기준 임대차계약서 요약입니다. 임차인명은 익명 처리된 ', {}], ['가상 샘플', { bold: true, c: 'P' }], ['입니다.', {}]]],
+      kpis: [
+        ['임대면적', '15,306.00', '㎡', '오피스 14,688.00 · 리테일 618.00'],
+        ['임대가능면적', '16,248.40', '㎡', '오피스 15,606.00 · 리테일 642.40'],
+        ['임대율', '94.2', '%', '공실 942.40㎡ · 5.8%'],
+        ['월 임대료', '523.3', '백만원', '연 환산 6,279.4백만원'],
+        ['평균 NOC', '156,459', '원', '원/평·월 · 임대료+관리비']
+      ],
+      tenants: sampleTenants(),
+      vacancy: { label: '15F 전층 · 1F 일부', floors: '15F·1F', area: '942.40', py: '285.07평' },
+      total: { sub: '임대 15,306.00 · 공실 942.40', area: '16,248.40', py: '4,915.14평', dep: '3,343,644,000', rent: '523,284,000', maint: '201,132,000', noc: '156,459 평균', wale: 'WALE 3.8년' },
+      notes: [
+        '•  보증금 — 오피스 월 임대료 6개월분 · 리테일 12개월분, 합계 3,343,644,000원 (33.44억원)',
+        '•  관리비 — 임차인 별도 정산(수납 후 대응비용 지출) · NOC = (임대료 + 관리비) × 3.305785㎡/평 · 평균은 면적가중',
+        '•  WALE = Σ(임대면적 × 잔존 임대기간) ÷ 15,306.00㎡ = 3.83년 → 3.8년 (2027.01.01 기준, 365일 기준)'
+      ],
+      takeaway: '임대면적 15,306.00㎡ · 월 임대료 523,284,000원 — 임대율 94.2%·WALE 3.8년과 정합 확인',
+      source: '* Source : 임대차계약서 · 임대인 제공자료 (가상 샘플) — 금액 부가가치세 별도 · 기준일 2026.12.31'
+    };
+    D.expiry = {
+      eyebrow: '09   ·   LEASE EXPIRY PROFILE & WALE   ·   만기 프로파일 및 임대차 조건',
+      headline: '만기 프로파일 — 2029년·2033년 각 30.0%로 분산, 면적가중 WALE 3.8년입니다.',
+      intro: [[['2027.01.01 기준 임대면적 15,306.00㎡의 만기 도래 분포입니다. 갱신 옵션은 임차인 선택 사항입니다. ', {}], ['(가상 샘플)', { bold: true, c: 'P' }]]],
+      imgCap: '연도별 만기 도래 면적 (임대면적 15,306.00㎡ 기준 · 단위 ㎡) — 2033년은 IT 플랫폼 A사 만기',
+      bullets: [
+        '•  2027년 — 회계법인 E 만기 12.0% (1,836.00㎡) · 잔존 0.5년, 갱신 옵션 없음 → 재임대·갱신 협의 필요',
+        '•  2029년 — 금융 B사 만기 30.0% (4,590.00㎡) · 갱신 옵션 2년(1회) 보유',
+        '•  2033년 — IT 플랫폼 A사 만기 30.0% (4,590.00㎡) · 갱신 옵션 2년(1회) · 장기 임차',
+        '•  갱신 옵션 전량 행사 가정 시 WALE 5.3년 · 2년 내(2027~2028년) 만기 비중 16.0% (2,454.00㎡)',
+        '•  공실 15F 918.00㎡(5.8%)는 만기 도래 면적에서 제외 — 리스업 시 WALE·임대율 동반 개선'
+      ],
+      rows: sampleExpiry(),
+      total: ['합계', '6개 임차인', '15,306.00', '100.0%', '—', '3.8년', 'WALE'],
+      kpis: [
+        ['WALE (면적가중)', '3.8', '년', '2027.01.01 기준'],
+        ['갱신 반영 WALE', '5.3', '년', '옵션 전량 행사 시'],
+        ['2년 내 만기', '16.0', '%', '2,454.00㎡']
+      ],
+      waleBox: ['WALE 산정식', 'WALE = Σ(임대면적 × 잔존기간) ÷ 15,306.00㎡ = 3.83년', '갱신옵션(A·B·D 각 2년, F 1년) 전량 반영 시 5.31년 → 5.3년', '잔존기간은 2027.01.01 기준 365일 환산 · 만기일은 계약 종료일 기준'],
+      takeaway: '만기 분산 — 2029년 30.0% · 2033년 30.0% / WALE 3.8년 (갱신 옵션 반영 시 5.3년)',
+      source: '* Source : 임대차계약서 (가상 샘플) — WALE은 2027.01.01 기준 면적가중 평균'
+    };
+    D.noi = {
+      eyebrow: '10   ·   OPERATING INCOME SUMMARY   ·   운영수지 요약 (NOI)',
+      headline: '운영수지 — 연간 EGI 62.8억원 · NOI 53.1억원 (가상 샘플 · 투자 권유 아님)',
+      intro: [[['임대차계약서 기준 연간 정상화 수익 구조입니다. 수치는 예시이며 ', {}], ['투자 권유 또는 가격 제시가 아닙니다', { bold: true, c: 'P' }], ['. (가상 샘플)', {}]]],
+      rows: sampleNoi(),
+      notes: [
+        '* 단위 백만원 · 연간 기준 (2026.12.31 임대차계약서 기준 정상화 수치 · 가상 샘플)',
+        '※ 관리비 수입·대응 운영비는 임차인 정산(별도)으로 순액 0 처리 · CapEx·보증금 운용수익 제외'
+      ],
+      kpis: [
+        ['순영업수익 (NOI)', '5,312.4', '백만원', '연간 · 53.1억원'],
+        ['유효총수입 (EGI)', '6,279.4', '백만원', '연간 · 62.8억원'],
+        ['NOI 마진', '84.6', '%', 'EGI 대비'],
+        ['잠재총임대료 (GPR)', '6,659.0', '백만원', '공실 손실 차감 전']
+      ],
+      assumptions: [
+        '•  관리비 수입 및 대응 운영비는 임차인 정산(별도)으로 순액 0 처리',
+        '•  CapEx·보증금 운용수익·임대료 연 2.5% 인상분은 미반영 (계약 임대료 기준)',
+        '•  공실 손실은 15F 918.00㎡(33,000원/㎡·월) 및 1F 24.40㎡(55,000원/㎡·월) 시장 임대료 기준',
+        '•  NOI/평 = 1,147,372원/평·년 (NOI/㎡ = 347,080원/㎡·년)',
+        '•  참고: Cap Rate 4.50% 가정 시 평가가치 1,180.5억원 (가상 예시 · 매각가·제시가 아님)'
+      ],
+      takeaway: '연간 NOI 5,312.4백만원 (NOI 마진 84.6%) — 가상 샘플 · 투자 권유 아님',
+      source: '* Source : 임대차계약서 · 재산세·보험 과세 가정 (가상 샘플) · 단위 백만원 · 기준일 2026.12.31'
+    };
+    D.iproc = {
+      eyebrow: '11   ·   TRANSACTION STRUCTURE & SCHEDULE   ·   거래 구조·일정 및 담당 연락처',
+      headline: '비공개 매각 — NDA 후 IM·VDR 열람, LOI·실사·SPA 순으로 진행합니다.',
+      intro: [[['본 자산은 사전 자격 심사를 통과한 투자자를 대상으로 비공개 매각 절차를 진행하며, 세부 자료는 ', {}], ['NDA 체결 후 VDR을 통해 제공', { bold: true, c: 'P' }], ['됩니다.', {}]]],
+      steps: SAMPLE_STEPS_IM,
+      checkTitle: 'VDR · 실사 체크리스트 (가상)',
+      checklist: ['등기사항전부증명서 · 토지대장', '임대차계약서 전부 (6건)', '임대료·관리비 정산 내역', '건축물대장 · 설계도면', '재산세·보험·유지보수 증빙', '시설·설비 점검 보고서'],
+      disclaimer: sampleImDisclaimer(),
+      takeaway: '거래 문의 — NAI Korea Capital Markets · Advisory · 본 IM은 투자 권유가 아닙니다',
+      source: '* Source : NAI Korea Capital Markets · Advisory (가상 샘플) · 기준일 ' + asOfLabel()
+    };
+    D.flyer = {
+      eyebrow: 'LEASING FLYER   ·   임대 마케팅용 (가상 샘플)',
+      headline: '테헤란 스퀘어 타워 — 15F 전층 918.00㎡ (277.70평) 임대',
+      intro: [[['2호선 역삼역 도보 3분 · 테헤란로 직접 접도 · 지하 5층~지상 18층 프라임 오피스 — ', {}], ['임대 문의: NAI Korea', { bold: true, c: 'P' }], [' (가상 샘플)', {}]]],
+      photoCap: '자산 전경 — 예시 이미지 (가상 샘플)',
+      kpis: [
+        ['임대면적 (15F 전층)', '918.00', '㎡', '277.70평'],
+        ['전용면적', '642.60', '㎡', '전용률 70.0%'],
+        ['층고 / 천정고', '4.05', 'm', '천정고 2.70m'],
+        ['주차', '120', '대', '기계식 48대 포함']
+      ],
+      rows: [
+        ['임대 위치', '15F 전층 (지상 18층 중 최상층부)'],
+        ['임대면적 / 전용', '918.00㎡ (277.70평) / 642.60㎡ (194.38평 · 전용률 70.0%)'],
+        ['임대 형태', '전층 단독 임대 · 분할 임대 협의 가능 (가상)'],
+        ['냉난방', '개별 냉난방 (EHP · 4WAY 시스템에어컨)'],
+        ['승강기 / 주차', '8대 (승객 6·화물 1·비상 1) / 120대'],
+        ['입주 시기', '즉시 (협의 가능)'],
+        ['임대 조건', '임대료·관리비·NOC 별도 문의 (가상 기준 NOC 155,000원/평·월 수준)'],
+        ['건물', '2014.05 준공 · 연면적 21,487.60㎡ (6,500.00평) · B5/18F']
+      ],
+      locBullets: [
+        '•  2호선 역삼역 도보 3분 (약 210m) · 선릉역 도보 6분 (약 380m)',
+        '•  테헤란로(왕복 8차선) 직접 접도 · 코엑스 차량 6분',
+        '•  도보 300m 내 식음·금융·편의시설 집적 (가상)'
+      ],
+      specBullets: [
+        '•  지하 5층~지상 18층 · 기준층 918.00㎡ 정형 층 · 철골조 + 알루미늄 커튼월',
+        '•  임대율 94.2% · 6개 임차인 (IT·금융·법률·회계·리테일) · WALE 3.8년 — 가상 샘플'
+      ],
+      source: '* Source : 건축물대장 · 임대차계약서 (가상 샘플) · 임대 조건은 협의 · 기준일 ' + asOfLabel()
+    };
+    return D;
+  }
+  function sampleFull() { return attachSampleIm(sampleD()); }
+
+  /* ═════════════════════════════════════════════════════════════════════════
+     물건 DB → 문서 데이터(D) — v2 의 DB 파싱 헬퍼를 이어 씀
+     ═════════════════════════════════════════════════════════════════════════ */
   function PROPS() { return (window.JKCM && window.JKCM.props) || []; }
   var PMAP = null;
   function propOf(id) {
@@ -65,14 +1501,14 @@
   }
   function AX(id) { return (((window.JKCM_DATA || {}).assets) || {})[id] || {}; }
   function FM(id) {   /* facts 라벨 → 첫 값 */
-    var x = AX(id), m = {}, fs = x.facts || [];
-    for (var i = 0; i < fs.length; i++) { if (!(fs[i].l in m) && fs[i].v != null && String(fs[i].v).trim() !== '') m[fs[i].l] = cleanBrand(fs[i].v); }
-    return m;
+    var x = AX(id), m2 = {}, fs = x.facts || [];
+    for (var i = 0; i < fs.length; i++) {
+      if (!(fs[i].l in m2) && fs[i].v != null && String(fs[i].v).trim() !== '') m2[fs[i].l] = String(fs[i].v).trim();
+    }
+    return m2;
   }
-  function COORD(id) { return (((window.JKCM_COORDS || {}).rows) || {})[id] || null; }
   function META() { return (window.JKCM || {}).meta || {}; }
   function zoneOf(p) { return (p.sec === '데이터센터' || p.sec === '골프') ? String(p.region || '') : String(p.zone || p.region || ''); }
-
   function floorFrom(p) {
     var t = [p.size, p.name, p.note].filter(Boolean).join(' ');
     var mm = t.match(/지하\s?\d+\s?층?\s*[~\-–]\s*지상\s?\d+\s?층/);
@@ -88,17 +1524,9 @@
     mm = t.match(/\d{4}\s?년?\s?준공/); if (mm) return mm[0];
     return '';
   }
-  function pyFrom(s) { var m = String(s || '').match(/([\d,.]+)\s*평/); return m ? m[1] : ''; }
-
-  function coordStr(id) {
-    var c = COORD(id); if (!c || c.lat == null) return '';
-    return String(c.lat) + ', ' + String(c.lng) + (c.g ? ' (' + c.g + ')' : '');
-  }
-
-  /* 임대 관련 값 — 물건 DB의 임대 텍스트(문장)에서 확인되는 값만 뽑습니다. 없으면 ''. */
-  function leaseVals(p, F) {
+  function rx1(s, re) { var m2 = String(s == null ? '' : s).match(re); return m2 ? String(m2[1] != null ? m2[1] : m2[0]).trim() : ''; }
+  function leaseVals(p, F) {   /* v2 이식 — 물건 DB의 임대 텍스트에서 확인되는 값만 추출, 없으면 '' */
     var leaseRaw = String(p.lease || '');
-    /* '시장 임대료 가정'(렌트롤 미확인)처럼 임대 현황이 아닌 가정 문장은 임대 값으로 쓰지 않습니다. */
     var lease = /(시장\s*임대료\s*가정|렌트롤\s*미확인|가정\s*기준)/.test(leaseRaw) ? '' : leaseRaw;
     var fdat = [F['임대 현황'], F['임대료'], F['공실률'], F['임차인'], F['임대기간/WALE']].filter(Boolean).join(' · ');
     var both = [lease, fdat].filter(Boolean).join(' · ');
@@ -119,851 +1547,896 @@
     out.tokens = tokens;
     return out;
   }
-
   function buyStr(p, F) {
     if (p.buy != null && p.buy !== '') return nf(p.buy) + '억원' + (p.buyAt ? ' (' + p.buyAt + ' 매입)' : '') + (p.stakePct ? ' · 지분 ' + p.stakePct + '%' : '');
     if (p.value != null && /매입|취득/.test(String(p.basis || ''))) return nf(p.value) + '억원' + (p.basis ? ' (' + p.basis + ')' : '');
-    return cleanBrand(pick(F['매입가'], F['매입가·취득원가'], F['취득가액'], F['매입가/추정가']));
+    return pick(F['매입가'], F['매입가·취득원가'], F['취득가액'], F['매입가/추정가']);
   }
-
   function srcLine(p) {
-    var s = cleanBrand(p.src || '');
+    var s = String(p.src || '');
     var parts = s.split(/\s+·\s+/).filter(function (x) { return x && x.length < 90; }).slice(0, 5);
     var out = parts.join(' · ');
     if (out.length > 230) out = out.slice(0, 228) + '…';
     var asof = META().asof ? (' · 기준 ' + META().asof) : '';
-    return '* Source : ' + (out || '물건 DB') + asof + ' · JK 캐피탈마켓 정리';
+    return '* Source : ' + (out || '물건 DB') + asof + ' · NAI Korea 정리';
   }
+  function splitPct(s) {   /* '94.2%' → ['94.2','%'] */
+    var t = String(s == null ? '' : s).trim();
+    if (!t || t === MISS) return [MISS, ''];
+    var mm = t.match(/^([\d.,]+)\s*(%?)$/);
+    if (mm) return [mm[1], mm[2] || ''];
+    return [clip(t, 12), ''];
+  }
+  function splitYear(s) {   /* '3.83년 (갱신 5.31년)' → ['3.83','년'] 등 앞쪽 숫자만 */
+    var t = String(s == null ? '' : s).trim();
+    if (!t || t === MISS) return [MISS, ''];
+    var mm = t.match(/^([\d.]+)\s*(년|%|개월)?/);
+    if (mm) return [mm[1], mm[2] || ''];
+    return [clip(t, 12), ''];
+  }
+  function kclip(s) { return isMiss(s) ? MISS : clip(s, 14); }
 
-  /* 기본값(L = 물건 DB에서 자동으로 채우는 값) 한 벌 — 티저(t.)·IM(i.) 둘 다 만듭니다. */
-  function baseVals(p) {
-    var F = FM(p.id), x = AX(p.id);
+  function propD(p) {
+    var F = FM(p.id), x = AX(p.id), L = leaseVals(p, F);
+    /* '2024년 만기' 같은 연도 표기는 WALE 이 아니므로 제외 */
+    if (/^\s*\d{4}\s*년/.test(L.wale || '')) L.wale = '';
+    var cap = x.cap || {};
+    var zone = zoneOf(p), sec = p.sec || '', where = p.where || '', name = p.name || '';
+    var owner = p.owner || '', status = p.status || '';
     var gfa0 = pick(F['연면적'], p.size ? String(p.size).split(/\s+·\s+/)[0] : '', p.area ? nf(p.area) + '평' : '');
     var gfa = gfa0.replace(/^연면적\s*/, '');
-    var b = {
-      F: F, x: x,
-      zone: zoneOf(p),
-      name: p.name || '',
-      sec: p.sec || '',
-      where: p.where || '',
-      owner: p.owner || '',
-      size: p.size || '',
-      gfa: gfa,
-      site: pick(F['대지면적']),
-      useZone: pick(F['용도지역']),
-      floors: pick(F['층'], F['층수'], F['지상층수'], floorFrom(p)),
-      complete: pick(F['매입/준공 시기'], F['준공'], F['준공년도'], completeFrom(p)),
-      fund: pick(F['펀드/리츠'], F['소유·운용']),
-      mat: (function () { var mm = p.mat || ''; if (!mm) return pick(F['펀드/임대 만기'], F['펀드/대출 만기']); if (!p.matType) return mm; return mm.indexOf('(') >= 0 ? mm : mm + ' (' + p.matType + ')'; })(),
-      matShort: (function () { var mm = p.mat || ''; return String(mm).replace(/\s*\(.*\)\s*$/, ''); })(),
-      buy: buyStr(p, F),
-      status: p.status || '',
-      asof: META().asof || '',
-      areaPy: pyFrom(gfa0) || (p.area ? nf(p.area) : ''),
-      cap: x.cap || {}
+    var site = pick(F['대지면적']);
+    var useZone = pick(F['용도지역']);
+    var floors = pick(F['층'], F['층수'], F['지상층수'], floorFrom(p));
+    var complete = pick(F['매입/준공 시기'], F['준공'], F['준공년도'], completeFrom(p));
+    var fund = pick(F['펀드/리츠'], F['소유·운용']);
+    var mat = (function () {
+      var mm = p.mat || '';
+      if (!mm) return pick(F['펀드/임대 만기'], F['펀드/대출 만기']);
+      if (!p.matType) return mm;
+      return mm.indexOf('(') >= 0 ? mm : mm + ' (' + p.matType + ')';
+    })();
+    var asof = META().asof || asOfLabel();
+    var rateU = splitPct(L.rate), waleU = splitYear(L.wale), vacU = splitPct(L.vac);
+    var srcP = srcLine(p);
+    var srcShort = clip(String(p.src || '물건 DB'), 120);
+
+    var D = { id: p.id, sample: false, name: name, tag: '', hasImg: {}, _ctx: null };
+    D.cover = {
+      sub: [
+        [zone, sec, gfa ? '연면적 ' + gfa : ''].filter(Boolean).join(' · ') || name,
+        ['임대율 ' + orMiss(L.rate), 'WALE ' + orMiss(L.wale)].join(' · ')
+      ],
+      detTM: [orMiss(where) + ' — 상세 주소는 NDA 체결 후 제공',
+        [useZone, sec, site ? '대지 ' + site : ''].filter(Boolean).join(' · ') || MISS,
+        [floors, gfa ? '연면적 ' + gfa : ''].filter(Boolean).join(' · ') || MISS],
+      detIM: [orMiss(where),
+        [useZone, sec, site ? '대지 ' + site : ''].filter(Boolean).join(' · ') || MISS,
+        [gfa ? '연면적 ' + gfa : '', floors, L.rate ? '임대율 ' + L.rate : ''].filter(Boolean).join(' · ') || MISS],
+      noteTM: 'NDA 체결 전 배포용 블라인드 요약본 — 렌트롤·임대료·가격 등 상세 정보는 NDA 후 IM에서 제공합니다.',
+      noteIM: '본 자료는 자산 소개 목적의 정보 제공 자료로, 투자 권유가 아닙니다. 기재된 수치는 기준일 현재 확인된 내용이며, 실사 결과에 따라 달라질 수 있습니다.',
+      faint: '물건 DB 기준 ' + asof
     };
-    b.lease = leaseVals(p, F);
-    return b;
+    D.ov = {
+      eyebrow: '01   ·   자산 개요',
+      headline: [zone, sec, gfa ? '연면적 ' + gfa : ''].filter(Boolean).join(' · ') || (name + ' — 자산 개요'),
+      intro: '본 자산은 ' + orMiss(where) + '에 위치한 ' + [zone, sec].filter(Boolean).join(' ') + ' 자산' + (gfa ? '으로, 연면적 ' + gfa + ' 규모입니다.' : '입니다.'),
+      kpis: [
+        ['대지면적', kclip(site), '', ''],
+        ['연면적', kclip(gfa), '', ''],
+        ['규모', kclip(floors), '', ''],
+        ['준공', kclip(complete), '', ''],
+        ['임대율', rateU[0], rateU[1], L.area ? '임대 ' + L.area : '']
+      ],
+      rows: [
+        ['소재지', orMiss(where)],
+        ['용도 · 권역', [sec, zone].filter(Boolean).join(' · ') || MISS],
+        ['용도지역', orMiss(useZone)],
+        ['대지면적', orMiss(site)],
+        ['건폐율 / 용적률', [F['건폐율'], F['용적률']].filter(Boolean).join(' / ') || MISS],
+        ['규모', orMiss(floors)],
+        ['연면적', orMiss(gfa)],
+        ['준공', orMiss(complete)],
+        ['소유 · 운용', orMiss(owner + (fund && fund !== owner ? ' (' + fund + ')' : ''))],
+        ['만기', orMiss(mat)],
+        ['거래 현황', orMiss(status)]
+      ],
+      photoCap: '자산 전경 — 이미지 미확보',
+      facts: [
+        '•  소재지 — ' + orMiss(where),
+        '•  규모 — ' + [orMiss(floors), gfa ? '연면적 ' + gfa : ''].filter(Boolean).join(' · '),
+        '•  임대 현황 — ' + [L.rate ? '임대율 ' + L.rate : '임대율 미확보', L.wale ? 'WALE ' + L.wale : ''].filter(Boolean).join(' · '),
+        '•  소유 · 운용 — ' + [owner || MISS, mat ? '만기 ' + mat : ''].filter(Boolean).join(' · ')
+      ],
+      takeaway: [zone, sec, gfa ? '연면적 ' + gfa : '', L.rate ? '임대율 ' + L.rate : '', L.wale ? 'WALE ' + L.wale : ''].filter(Boolean).join(' · ') || name,
+      source: srcP
+    };
+    D.loc = {
+      eyebrowTM: '02   ·   입지 및 교통 여건',
+      eyebrowIM: '03   ·   입지 및 광역 교통 여건',
+      headline: [where, zone].filter(Boolean).join(' · ') || '입지 및 교통 여건',
+      intro: '소재지는 ' + orMiss(where) + '이며, 광역 권역은 ' + orMiss(zone) + '입니다.',
+      caption: '위치 모식도 — 미확보',
+      access: [['지하철역', MISS], ['고속도로 IC', MISS], ['공항', MISS]],
+      features: ['•  소재지 — ' + orMiss(where), '•  권역 — ' + orMiss(zone), '•  용도지역 — ' + orMiss(useZone)],
+      takeaway: [where, zone].filter(Boolean).join(' · ') + ' — 접근성·소요시간 데이터 미확보',
+      source: srcP
+    };
+    D.tspec = {
+      eyebrow: '03   ·   건물 스펙 및 층별 구성',
+      headline: [floors, gfa ? '연면적 ' + gfa : ''].filter(Boolean).join(' · ') || (name + ' — 건물 스펙'),
+      intro: '물건 DB 기록 기준 건물 스펙입니다. 확인되지 않은 항목은 미확보로 표기했습니다.',
+      caption: '층별 스태킹 플랜 — 미확보',
+      rows: [
+        ['연면적', orMiss(gfa)], ['대지면적', orMiss(site)], ['용적률', orMiss(F['용적률'])], ['규모 (층수)', orMiss(floors)],
+        ['주용도', orMiss(pick(F['용도'], sec))], ['준공', orMiss(complete)], ['주차', orMiss(F['주차'])], ['주구조', orMiss(F['구조'])],
+        ['층고', orMiss(F['층고'])], ['승강기', orMiss(F['승강기'])], ['소유 · 운용', orMiss(owner)]
+      ],
+      bullets: ['•  연면적 — ' + orMiss(gfa), '•  규모 — ' + orMiss(floors), '•  준공 — ' + orMiss(complete)],
+      takeaway: [sec, zone, gfa ? '연면적 ' + gfa : '', floors].filter(Boolean).join(' · ') || name,
+      source: srcP
+    };
+    D.lease = {
+      eyebrow: '04   ·   임대 현황 요약',
+      headline: [L.rate ? '임대율 ' + L.rate : '', L.wale ? 'WALE ' + L.wale : ''].filter(Boolean).join(' · ') || '임대 현황 미확보',
+      intro: '임대 현황은 물건 DB 기록 기준입니다. 확인되지 않은 항목은 미확보로 표기했습니다.',
+      kpis: [
+        ['임대율', rateU[0], rateU[1], L.area ? '임대 ' + L.area : ''],
+        ['공실률', vacU[0], vacU[1], L.vac ? '' : '물건 DB에 공실률 기록 없음'],
+        ['WALE (면적가중)', waleU[0], waleU[1], L.wale ? '' : '물건 DB에 WALE 기록 없음']
+      ],
+      donutCap: '임대가능면적 기준',
+      expiryCap: '임대면적 기준 · 단위 ㎡',
+      tenantsTitle: '주요 임차인',
+      tenants: [],
+      noTenantsNote: '물건 DB에 임차인별 렌트롤(층·면적·만기) 기록이 없습니다. NDA 체결 후 IM·데이터룸에서 제공합니다.',
+      bullets: [
+        '•  주요 임차인 — ' + orMiss(L.tenant),
+        '•  계약기간 — ' + orMiss(L.period),
+        '•  임대 면적 — ' + orMiss(L.area) + (L.mgmt ? ' · 관리비 ' + L.mgmt : ''),
+        '•  임대료 — ' + orMiss(L.rent) + (L.dep ? ' · 보증금 ' + L.dep : '')
+      ],
+      takeaway: ['임대율 ' + orMiss(L.rate), 'WALE ' + orMiss(L.wale), L.tenant ? clip(L.tenant, 36) : ''].filter(Boolean).join(' · '),
+      source: srcP
+    };
+    D.tproc = {
+      eyebrow: '05   ·   거래 개요 및 담당 연락처',
+      headline: '비공개 매각 — NDA 체결 후 IM·Data Room을 제공합니다.',
+      intro: [[['본 자산은 사전 자격 심사를 통과한 투자자를 대상으로 비공개 매각 절차를 진행하며, 세부 자료는 ', {}], ['NDA 체결 후 공개', { bold: true, c: 'P' }], ['됩니다.', {}]]],
+      steps: SAMPLE_STEPS_TM,
+      disclaimer: "본 자료는 NAI Korea(이하 '회사')가 자산 소개 목적의 정보 제공을 위해 작성한 것으로, 투자 권유 또는 청약 권유를 목적으로 하지 않습니다. 본 자료에 기재된 자산·수치는 물건 DB 및 공개자료에 기반하며, 실사 및 권리관계 확인 결과에 따라 달라질 수 있습니다. 본 자료의 전부 또는 일부는 사전 서면 동의 없이 제3자에게 배포·복제·전달·활용될 수 없으며, 열람자는 제공된 정보를 비밀로 유지하여야 합니다. 아울러 본 자료는 법적 효력이 있는 계약서·제안서를 대체하지 않으며, 기준일(" + asOfLabel() + ") 현재 확인된 내용을 기준으로 작성되었습니다.",
+      takeaway: '거래 문의 — NAI Korea Capital Markets · Advisory · 본 자료는 투자 권유가 아닙니다',
+      source: '* Source : NAI Korea Capital Markets · Advisory · 기준일 ' + asOfLabel()
+    };
+
+    /* ── IM ── */
+    D.exec = {
+      eyebrow: '01   ·   EXECUTIVE SUMMARY   ·   투자 하이라이트',
+      headline: name + ' — ' + [zone, sec, gfa ? '연면적 ' + gfa : ''].filter(Boolean).join(' · '),
+      intro: '본 자산은 ' + orMiss(where) + '에 위치한 ' + [zone, sec].filter(Boolean).join(' ') + ' 자산으로, ' + [floors, gfa ? '연면적 ' + gfa : ''].filter(Boolean).join(' · ') + ' 규모입니다.',
+      kpis: [
+        ['연면적', kclip(gfa), '', ''],
+        ['임대율', rateU[0], rateU[1], L.area ? '임대 ' + L.area : ''],
+        ['WALE', waleU[0], waleU[1], ''],
+        ['연 임대수입', kclip(L.annual), '', L.rent ? clip(L.rent, 18) : ''],
+        ['NOI', MISS, '', '운영수지 미확보'],
+        ['평균 NOC', MISS, '', '원/평·월 · 임대+관리']
+      ],
+      pillars: [
+        ['01', '자산 개요', [orMiss(where), useZone, site ? '대지 ' + site : '', complete ? '준공 ' + complete : ''].filter(Boolean).join(' · '), '연면적 ' + orMiss(gfa) + ' · ' + orMiss(floors)],
+        ['02', '입지 · 권역', '소재지 ' + orMiss(where) + ' · 권역 ' + orMiss(zone) + (useZone ? ' · ' + useZone : ''), '권역 ' + orMiss(zone)],
+        ['03', '임대 현황', '주요 임차인 ' + orMiss(L.tenant) + ' · 임대율 ' + orMiss(L.rate) + ' · WALE ' + orMiss(L.wale), '임대율 ' + orMiss(L.rate) + ' · WALE ' + orMiss(L.wale)],
+        ['04', '소유 · 거래 여건', '소유·운용 ' + orMiss(owner) + (fund ? ' (' + fund + ')' : '') + ' · 만기 ' + orMiss(mat) + ' · ' + orMiss(status), '만기 ' + orMiss(mat)]
+      ],
+      takeaway: [name, zone, sec, gfa ? '연면적 ' + gfa : '', L.rate ? '임대율 ' + L.rate : ''].filter(Boolean).join(' · '),
+      source: srcP
+    };
+    D.asset = {
+      eyebrow: '02   ·   ASSET OVERVIEW   ·   자산 개요 및 권리·소유 현황',
+      headline: '자산 개요 — ' + [orMiss(where), useZone, gfa ? '연면적 ' + gfa : ''].filter(Boolean).join(' · '),
+      intro: [['물건 DB·공개자료 요약 기준의 자산 프로필과 권리·소유 현황입니다. 확인되지 않은 항목은 미확보로 표기했습니다.']],
+      profile: [
+        ['자산명', name], ['소재지', orMiss(where)], ['용도지역 / 지구', orMiss(useZone)], ['대지면적', orMiss(site)],
+        ['연면적', orMiss(gfa)], ['건폐율 / 용적률', [F['건폐율'], F['용적률']].filter(Boolean).join(' / ') || MISS],
+        ['규모 / 주용도', [floors, sec].filter(Boolean).join(' / ') || MISS], ['준공', orMiss(complete)],
+        ['소유 · 운용', orMiss(owner)], ['펀드 · 리츠', orMiss(fund)], ['만기', orMiss(mat)], ['거래 현황', orMiss(status)]
+      ],
+      profileNote: ['* Source : ' + srcShort, '  공시지가·권리관계는 실사·VDR 원본 서류로 확인 필요'],
+      rightsTitle: '권리·소유 현황 (실사 전 · DB 기준)',
+      rightsHdr: ['구분', '내용'],
+      rights: [
+        ['소유권', orMiss(owner)], ['근저당권 (1순위)', MISS], ['지상권 · 전세권', MISS], ['가압류 · 가처분', MISS],
+        ['임대차 현황', [L.tenant || '임차인 미확보', L.area || '', L.rate ? '임대율 ' + L.rate : ''].filter(Boolean).join(' · ')],
+        ['공시지가', MISS]
+      ],
+      boxes: [['매도인', clip(owner || MISS, 12), fund ? clip(fund, 16) : ''], ['자산', clip(name, 12), [gfa, floors].filter(Boolean).join(' · ') || ''], ['관리 · 자문', 'NAI Korea', 'Capital Markets']],
+      bullets: [
+        '•  권리관계 — 등기사항전부증명서·근저당 등 원본은 실사(데이터룸) 후 확인 필요',
+        '•  자금구조 — ' + orMiss(clip(cap.txt || '', 110)),
+        '•  소유구조 — ' + orMiss(owner + (fund && fund !== owner ? ' · ' + fund : ''))
+      ],
+      takeaway: [name, gfa ? '연면적 ' + gfa : '', owner].filter(Boolean).join(' · ') + ' — 권리관계는 실사 원본으로 확인',
+      source: srcP
+    };
+    D.market = {
+      eyebrow: '04   ·   MARKET OVERVIEW   ·   권역 시장 동향',
+      headline: zone + ' 권역 시장 동향 — 물건 DB에 권역 리서치 기록이 없어 미확보입니다.',
+      intro: [['아래 지표는 물건 DB·권역 리서치에서 입력하며, 확인되지 않은 항목은 미확보로 표기합니다.']],
+      imgCap: '권역 시장 지표 차트 — 미확보',
+      bullets: [
+        '•  공실률 — ' + orMiss(L.vac),
+        '•  명목임대료 — ' + orMiss(L.rent),
+        '•  권역 시장 통계 — 미확보 (리서치 입력 슬롯)'
+      ],
+      cmpTitle: zone + ' vs 본 자산',
+      cmpRows: [
+        ['지표', zone + ' 평균', '본 자산'],
+        ['공실률', MISS, orMiss(L.vac)],
+        ['명목임대료 (원/평·월)', MISS, orMiss(clip(L.rent, 14))],
+        ['NOC (원/평·월)', MISS, MISS],
+        ['임대율', MISS, orMiss(L.rate)],
+        ['WALE', MISS, orMiss(L.wale)],
+        ['주요 임차인', '—', orMiss(clip(L.tenant, 14))]
+      ],
+      commentTitle: '시장 코멘터리',
+      commentary: [
+        '•  권역 시장 코멘터리 — 미확보 (실사·자문 단계에서 최신 리서치로 보완)',
+        '•  본 자산 임대 현황 — 임대율 ' + orMiss(L.rate) + ' · WALE ' + orMiss(L.wale),
+        '•  출처 — 물건 DB · ' + asof
+      ],
+      takeaway: zone + ' ' + sec + ' — 권역 시장 지표는 리서치 입력 후 반영',
+      source: srcP
+    };
+    D.comps = {
+      eyebrow: '05   ·   COMPARABLE SALES & LEASES   ·   거래·임대 사례 비교',
+      headline: '인근 거래·임대 사례 — 물건 DB에 비교 사례 기록이 없어 미확보입니다.',
+      intro: [['자산별 실거래·임대 사례를 입력하는 비교 템플릿입니다. 확인되지 않은 항목은 미확보로 표기합니다.']],
+      sales: [['—', '—', '—', '—', '—', '—', '—', '비교 사례 미확보 — 리서치 입력 슬롯']],
+      salesAvg: null,
+      leaseRows: [['—', '—', '—', '—', '—', '—', '—', '—']],
+      leaseOurs: ['본 자산', zone || '—', orMiss(L.area), '—', orMiss(clip(L.rent, 16)), orMiss(clip(L.mgmt, 14)), MISS, asof],
+      notes: [
+        '* 평당가 = 거래가액 ÷ 연면적(평) · Cap Rate = NOI ÷ 거래가액 · NOC = (임대료 + 관리비) × 3.3058㎡/평',
+        '※ 비교 사례는 실제 딜 진행 시 인근 실거래·임대 사례로 대체 입력합니다. 본 자산 행은 렌트롤 기준 평균입니다.',
+        '※ 비교 사례 미확보 시 「—」로 표기합니다.'
+      ],
+      takeaway: '비교 거래·임대 사례 — 미확보 · 본 자산 임대 현황은 렌트롤 기준',
+      source: '* Source : 비교 사례 미확보 — 실사 시 검증 자료로 대체'
+    };
+    D.ispec = {
+      eyebrow: '06   ·   BUILDING SPECS & ARCHITECTURE   ·   건축·설비 상세 스펙',
+      headline: [sec, floors, gfa ? '연면적 ' + gfa : ''].filter(Boolean).join(' · ') + ' — 건축·설비 상세 스펙',
+      intro: [['물건 DB 기록 기준 건축·설비 스펙입니다. 확인되지 않은 항목은 미확보로 표기했습니다.']],
+      rows: [
+        ['주구조', orMiss(F['구조'])], ['층수', orMiss(floors)], ['층고 / 천정고', orMiss(F['층고'])], ['바닥하중', orMiss(F['바닥하중'])],
+        ['연면적', orMiss(gfa)], ['대지면적', orMiss(site)], ['용적률', orMiss(F['용적률'])], ['주차', orMiss(F['주차'])],
+        ['승강기', orMiss(F['승강기'])], ['냉난방', orMiss(F['냉난방'])], ['주용도', orMiss(pick(F['용도'], sec))], ['준공', orMiss(complete)],
+        ['소유 · 운용', orMiss(owner)]
+      ],
+      planeTitle: '기준층 평면 구성',
+      planeNote: '기준층 평면 구성 — 미확보',
+      planeBullets: [
+        '•  규모 — ' + orMiss(floors), '•  연면적 — ' + orMiss(gfa) + ' · 대지면적 ' + orMiss(site),
+        '•  용적률 — ' + orMiss(F['용적률']), '•  준공 — ' + orMiss(complete), '•  층별 면적 구성 — 미확보'
+      ],
+      takeaway: [name, floors, gfa ? '연면적 ' + gfa : ''].filter(Boolean).join(' · '),
+      source: srcP
+    };
+    D.stacking = {
+      eyebrow: '07   ·   STACKING PLAN & FLOOR AREA   ·   층별 스태킹 플랜 및 면적표',
+      headline: '층별 스태킹 — 물건 DB에 층별 면적·임차인 기록이 없어 미확보입니다.',
+      intro: [['층별 임대 현황과 면적 구성입니다. 확인되지 않은 항목은 미확보로 표기합니다.']],
+      caption: '층별 스태킹 플랜 — 미확보',
+      rows: [['—', MISS, MISS, MISS, MISS, '층별 면적 미확보']],
+      note: ['※ 층별 스태킹·면적 구성은 물건 DB에 기록이 없습니다.', '  실사(건축물대장·설계도면)에서 반영합니다.'],
+      takeaway: [name, gfa ? '연면적 ' + gfa : '', floors].filter(Boolean).join(' · ') + ' — 층별 스태킹 미확보',
+      source: srcP
+    };
+    D.rentroll = {
+      eyebrow: '08   ·   DETAILED RENT ROLL   ·   상세 렌트롤 (임차 현황)',
+      headline: '상세 렌트롤 — ' + [L.rate ? '임대율 ' + L.rate : '임대율 미확보', L.wale ? 'WALE ' + L.wale : ''].filter(Boolean).join(' · '),
+      intro: [['임대차 현황 요약입니다. 임차인별 상세 렌트롤은 물건 DB에 없으면 미확보로 표기합니다.']],
+      kpis: [
+        ['임대면적', kclip(L.area), '', ''], ['임대가능면적', MISS, '', ''], ['임대율', rateU[0], rateU[1], ''],
+        ['월 임대료', kclip(L.rent), '', ''], ['평균 NOC', MISS, '', '원/평·월 · 임대료+관리비']
+      ],
+      tenants: [],
+      noTenantsNote: '물건 DB에 임차인별 렌트롤(면적·보증금·임대료·관리비·NOC·계약기간) 기록이 없습니다. NDA 체결 후 IM·데이터룸에서 제공합니다.',
+      notes: ['•  임대 상세 조건 — ' + orMiss(clip(L.period, 80)), '•  보증금 — ' + orMiss(L.dep), '•  연 임대료 — ' + orMiss(L.annual)],
+      takeaway: ['임대율 ' + orMiss(L.rate), 'WALE ' + orMiss(L.wale), L.area ? '임대면적 ' + L.area : ''].filter(Boolean).join(' · '),
+      source: srcP
+    };
+    D.expiry = {
+      eyebrow: '09   ·   LEASE EXPIRY PROFILE & WALE   ·   만기 프로파일 및 임대차 조건',
+      headline: '만기 프로파일 — ' + (L.wale ? '면적가중 WALE ' + L.wale : 'WALE 미확보'),
+      intro: [['임대차계약서 기준 만기 도래 분포입니다. 확인되지 않은 항목은 미확보로 표기합니다.']],
+      imgCap: '연도별 만기 도래 면적 차트 — 미확보',
+      bullets: [
+        '•  WALE — ' + orMiss(L.wale), '•  주요 계약기간 — ' + orMiss(L.period),
+        '•  만기 도래 분포 — 미확보 (임차인별 만기 데이터 없음)', '•  갱신 반영 WALE — 미확보'
+      ],
+      rows: [['—', '임차인 미확보', MISS, MISS, MISS, MISS, '만기 데이터 없음']],
+      total: null,
+      kpis: [['WALE (면적가중)', waleU[0], waleU[1], '기준일 ' + asof], ['갱신 반영 WALE', MISS, '', ''], ['2년 내 만기', MISS, '', '']],
+      waleBox: ['WALE 산정식', 'WALE = Σ(임대면적 × 잔존기간) ÷ 임대면적', '물건 DB에 렌트롤(임차인별 만기)이 없어 산정하지 않았습니다.', '기준일 ' + asof],
+      takeaway: 'WALE ' + orMiss(L.wale) + ' — 만기 프로파일은 렌트롤 입력 후 산출',
+      source: srcP
+    };
+    D.noi = {
+      eyebrow: '10   ·   OPERATING INCOME SUMMARY   ·   운영수지 요약 (NOI)',
+      headline: '운영수지 — 물건 DB에 운영수지(NOI) 기록이 없어 미확보입니다.',
+      intro: [['임대차계약서 기준 연간 정상화 수익 구조입니다. 확인된 수치만 기재하며 미확보 항목은 비워 두지 않습니다.']],
+      rows: [
+        ['수입 · 잠재총임대료 (GPR)', MISS, '물건 DB 기록 없음', 'plain'],
+        ['수입 · 공실 손실', MISS, '', 'minus'],
+        ['유효총수입 (EGI)', MISS, '', 'sum'],
+        ['비용 · 영업비용 계약', MISS, '', 'sum'],
+        ['순영업수익 (NOI)', MISS, '렌트롤·OpEx 입력 후 산출', 'noi']
+      ],
+      notes: ['* 단위 백만원 · 연간 기준 (물건 DB에 운영수지 기록 없음)', '※ 관리비 수입·대응 운영비는 임차인 정산(별도)으로 순액 0 처리 · CapEx·보증금 운용수익 제외'],
+      kpis: [['순영업수익 (NOI)', MISS, '', ''], ['유효총수입 (EGI)', MISS, '', ''], ['NOI 마진', MISS, '', ''], ['잠재총임대료 (GPR)', MISS, '', '']],
+      assumptions: [
+        '•  연 임대료(DB) — ' + orMiss(L.annual), '•  임대료 — ' + orMiss(clip(L.rent, 34)), '•  관리비 — ' + orMiss(clip(L.mgmt, 34)),
+        '•  NOI 산출에는 공실 손실·OpEx(재산세·보험·유지보수) 입력이 필요합니다', '•  본 수치는 투자 권유·가격 제시가 아닙니다'
+      ],
+      takeaway: '운영수지(NOI) — 미확보 · 렌트롤·OpEx 입력 후 산출',
+      source: srcP
+    };
+    D.iproc = {
+      eyebrow: '11   ·   TRANSACTION STRUCTURE & SCHEDULE   ·   거래 구조·일정 및 담당 연락처',
+      headline: '비공개 매각 — NDA 후 IM·VDR 열람, LOI·실사·SPA 순으로 진행합니다.',
+      intro: [[['본 자산은 사전 자격 심사를 통과한 투자자를 대상으로 비공개 매각 절차를 진행하며, 세부 자료는 ', {}], ['NDA 체결 후 VDR을 통해 제공', { bold: true, c: 'P' }], ['됩니다.', {}]]],
+      steps: SAMPLE_STEPS_IM,
+      checkTitle: 'VDR · 실사 체크리스트',
+      checklist: ['등기사항전부증명서 · 토지대장', '임대차계약서 전부', '임대료·관리비 정산 내역', '건축물대장 · 설계도면', '재산세·보험·유지보수 증빙', '시설·설비 점검 보고서'],
+      disclaimer: '본 IM은 NDA 체결자에게만 제공되는 비공개 자료로, 자산 매각 검토 목적 외 사용하거나 제3자에게 배포·복제할 수 없습니다. 본 자료는 투자 권유·청약 권유가 아니며, 기재된 자산·수치는 물건 DB 및 공개자료에 기반합니다. 실사 및 권리관계 확인 결과에 따라 내용이 달라질 수 있으며, 법적 효력이 있는 계약서·제안서를 대체하지 않습니다. 기준일 ' + asOfLabel() + ' 현재 확인 내용 기준.',
+      takeaway: '거래 문의 — NAI Korea Capital Markets · Advisory · 본 IM은 투자 권유가 아닙니다',
+      source: '* Source : NAI Korea Capital Markets · Advisory · 기준일 ' + asOfLabel()
+    };
+    D.flyer = {
+      eyebrow: 'LEASING FLYER   ·   임대 마케팅용',
+      headline: name + (L.area ? ' — ' + clip(L.area, 24) + ' 임대' : ' — 임대 가능 공간 문의'),
+      intro: [[[zone, sec, where].filter(Boolean).join(' · ') + ' — ', {}], ['임대 문의: NAI Korea', { bold: true, c: 'P' }]],
+      photoCap: '자산 전경 — 이미지 미확보',
+      kpis: [
+        ['임대면적', kclip(L.area), '', ''], ['임대율', rateU[0], rateU[1], ''], ['WALE', waleU[0], waleU[1], ''], ['주차', kclip(F['주차']), '', '']
+      ],
+      rows: [
+        ['자산명', name], ['소재지', orMiss(where)], ['규모', orMiss(floors)], ['연면적', orMiss(gfa)],
+        ['임대 면적', orMiss(L.area)], ['임대 현황', '임대율 ' + orMiss(L.rate) + ' · WALE ' + orMiss(L.wale)],
+        ['임대 조건', orMiss(clip(L.rent, 44))], ['문의', 'NAI Korea Capital Markets · Advisory']
+      ],
+      locBullets: ['•  소재지 — ' + orMiss(where), '•  권역 — ' + orMiss(zone), '•  용도지역 — ' + orMiss(useZone)],
+      specBullets: ['•  규모 — ' + orMiss(floors) + ' · 연면적 ' + orMiss(gfa), '•  임대 현황 — 임대율 ' + orMiss(L.rate) + ' · WALE ' + orMiss(L.wale)],
+      source: srcP
+    };
+    return D;
   }
 
-  function addS1(f, K, p, b) {   /* 01 자산 개요 — 티저·IM 공통 */
-    var F = b.F;
-    f[K + 's1.hl'] = [b.zone, b.sec, b.sec === '골프' ? (b.size || b.gfa) : b.gfa].filter(Boolean).join(' · ') || b.name;
-    if (b.sec === '골프') {
-      f[K + 's1.lead'] = '본 자산은 ' + orMiss(b.where) + '에 위치한 골프 자산' + (b.size ? '으로, ' + b.size.replace(/\s+·\s+/g, ', ') + ' 규모입니다.' : '입니다.');
-    } else if (b.sec === '호텔') {
-      var hs = pick(F['객실수'] ? (F['객실수'] + (F['성급'] ? ' · ' + F['성급'] : '')) : String(p.size || '').replace(/\s+·\s+/g, ', '));
-      f[K + 's1.lead'] = '본 자산은 ' + orMiss(b.where) + '에 위치한 호텔 자산' + (hs ? '으로, ' + hs + ' 규모입니다.' : '입니다.');
-    } else {
-      f[K + 's1.lead'] = '본 자산은 ' + orMiss(b.where) + '에 위치한 ' + (b.sec || '부동산') + ' 자산' + (b.gfa ? '으로, 연면적 ' + b.gfa + ' 규모입니다.' : '입니다.');
+  /* ═════════════════════════════════════════════════════════════════════════
+     문서 조립 — 섹션 선택 · 페이지 번호 파생 · 텍스트 오버라이드
+     ═════════════════════════════════════════════════════════════════════════ */
+  function buildSection(secId, T, D, docType, sel, C) {
+    switch (secId) {
+      case 'overview': return tmOverview(T, D, C);
+      case 'location': return locationSlide(T, D, docType, C);
+      case 'specs': return docType === 'im' ? imSpecs(T, D, C) : tmSpecs(T, D, C);
+      case 'leasing': return tmLeasing(T, D, C);
+      case 'process': return docType === 'im' ? imProcess(T, D, sel, C) : tmProcess(T, D, sel, C);
+      case 'exec': return imExec(T, D, C);
+      case 'asset': return imAsset(T, D, C);
+      case 'market': return imMarket(T, D, C);
+      case 'comps': return imComps(T, D, C);
+      case 'stacking': return imStacking(T, D, C);
+      case 'rentroll': return imRentroll(T, D, C);
+      case 'expiry': return imExpiry(T, D, C);
+      case 'noi': return imNoi(T, D, C);
+      case 'flyer': return flyerSlide(T, D, sel, C);
     }
-    f[K + 's1.t1v'] = orMiss(b.site); f[K + 's1.t1n'] = '';
-    f[K + 's1.t2v'] = orMiss(b.gfa); f[K + 's1.t2n'] = b.floors || '';
-    f[K + 's1.t3v'] = orMiss(b.useZone); f[K + 's1.t3n'] = F['용적률'] ? ('용적률 ' + F['용적률']) : '';
-    f[K + 's1.t4v'] = orMiss(b.owner); f[K + 's1.t4n'] = p.mat ? ((p.matType ? p.matType + ' ' : '만기 ') + b.matShort) : b.fund;
-    f[K + 's1.r.자산명'] = b.name || MISS;
-    f[K + 's1.r.소재지'] = orMiss(b.where);
-    f[K + 's1.r.용도 · 권역'] = [b.sec, b.zone].filter(Boolean).join(' · ') || MISS;
-    f[K + 's1.r.용도지역'] = orMiss(b.useZone);
-    f[K + 's1.r.규모 (층수)'] = orMiss(b.floors);
-    f[K + 's1.r.연면적'] = orMiss(b.gfa);
-    f[K + 's1.r.준공'] = orMiss(b.complete);
-    f[K + 's1.r.소유 · 운용'] = orMiss(b.owner + (b.fund && b.fund !== b.owner ? ' (' + b.fund + ')' : ''));
-    f[K + 's1.src'] = srcLine(p);
-  }
-  var S1_ROWS = ['자산명', '소재지', '용도 · 권역', '용도지역', '규모 (층수)', '연면적', '준공', '소유 · 운용'];
-
-  function addLoc(f, K, p, b, im) {
-    var F = b.F;
-    f[K + 's2.hl'] = [b.where, b.zone].filter(Boolean).join(' · ') || b.name;
-    f[K + 's2.lead'] = '소재지는 ' + orMiss(b.where) + '이며, 광역 권역은 ' + orMiss(b.zone) + '입니다.';
-    f[K + 's2.r.소재지'] = orMiss(b.where);
-    f[K + 's2.r.광역 권역'] = orMiss(b.zone);
-    f[K + 's2.r.용도지역'] = orMiss(b.useZone);
-    f[K + 's2.r.용적률'] = orMiss(F['용적률']);
-    f[K + 's2.r.접도 도로'] = orMiss('');
-    if (!im) f[K + 's2.r.좌표'] = orMiss(coordStr(p.id));
-    f[K + 's2.src'] = srcLine(p);
-  }
-  var LOC_ROWS_T = ['소재지', '광역 권역', '용도지역', '용적률', '접도 도로', '좌표'];
-  var LOC_ROWS_I = ['소재지', '광역 권역', '용도지역', '용적률', '접도 도로'];
-
-  function addBld(f, tb, K, p, b, im) {
-    var F = b.F;
-    f[K + 's3.hl'] = b.sec === '골프' ? (b.size || b.gfa) : [b.floors || '층수 미확보', b.gfa ? '연면적 ' + b.gfa : ''].filter(Boolean).join(' · ');
-    f[K + 's3.lead'] = '';
-    f[K + 's3.r.연면적'] = orMiss(b.gfa);
-    f[K + 's3.r.대지면적'] = orMiss(b.site);
-    f[K + 's3.r.용적률'] = orMiss(F['용적률']);
-    f[K + 's3.r.규모 (층수)'] = orMiss(b.floors);
-    f[K + 's3.r.주용도'] = orMiss(pick(F['용도'], p.sec));
-    f[K + 's3.r.준공'] = orMiss(b.complete);
-    f[K + 's3.r.주차'] = orMiss(F['주차']);
-    if (im) {
-      f[K + 's3.r.건축면적'] = orMiss(F['건축면적']);
-      f[K + 's3.r.건폐율'] = orMiss(F['건폐율']);
-      f[K + 's3.r.주구조'] = orMiss(F['구조']);
-      f[K + 's3.b0'] = '건물 스펙(층고·도크·기둥 간격·설비 등) 미확보 — 물건 DB에 기록 없음';
-    }
-    tb[K + 'g.floor'] = im
-      ? [['지상', MISS, '', ''], ['지하', MISS, '', ''], ['합계', orMiss(b.areaPy), '', '']]
-      : [['지상', MISS, ''], ['지하', MISS, ''], ['합계', orMiss(b.areaPy), '']];
-    f[K + 's3.src'] = srcLine(p);
-  }
-  var BLD_ROWS_T = ['연면적', '대지면적', '용적률', '규모 (층수)', '주용도', '준공', '주차'];
-  var BLD_ROWS_I = ['연면적', '대지면적', '건축면적', '건폐율', '용적률', '규모 (층수)', '주구조', '주차', '주용도', '준공'];
-  var FLOOR_COLS_T = ['구분', '면적 (평)', '비고'];
-  var FLOOR_COLS_I = ['층', '면적 (평)', '용도', '비고'];
-  var ACCESS_COLS = ['구분', '거리', '소요시간'];
-
-  function addLease(f, K, p, b, im) {
-    var L = b.lease;
-    f[K + 's4.hl'] = [L.rate ? '임대율 ' + L.rate : '', L.wale ? 'WALE ' + L.wale : ''].filter(Boolean).join(' · ') || '임대 현황 미확보';
-    f[K + 's4.lead'] = '';
-    f[K + 's4.r.주요 임차인'] = orMiss(L.tenant);
-    f[K + 's4.r.임대율'] = orMiss(L.rate);
-    f[K + 's4.r.공실률'] = orMiss(L.vac);
-    f[K + 's4.r.WALE'] = orMiss(L.wale);
-    f[K + 's4.r.계약기간'] = orMiss(L.period);
-    f[K + 's4.r.임대료'] = orMiss(L.rent);
-    f[K + 's4.r.임대보증금'] = orMiss(L.dep ? (L.dep.indexOf('원') >= 0 ? L.dep : L.dep + '원') : '');
-    f[K + 's4.r.연 임대료'] = orMiss(L.annual ? (L.annual.indexOf('원') >= 0 ? L.annual : L.annual + '원') : '');
-    if (im) {
-      f[K + 's4.r.임대 면적'] = orMiss(L.area);
-      f[K + 's4.r.관리비'] = orMiss(L.mgmt);
-    }
-    var toks = (L.tokens || []).slice(0, im ? 7 : 5);
-    if (!toks.length) toks = ['임대차 조건 미확보 — 물건 DB에 임대 기록 없음'];
-    for (var i = 0; i < toks.length; i++) f[K + 's4.b' + i] = toks[i];
-    /* 토큰이 줄어든 경우를 위해 최대 개수만큼 빈 칸을 두지 않고, 렌더는 f에 있는 키만 씁니다. */
-    f[K + 's4.bn'] = String(toks.length);
-    f[K + 's4.src'] = srcLine(p);
-  }
-  var LEASE_ROWS_T = ['주요 임차인', '임대율', '공실률', 'WALE', '계약기간', '임대료', '임대보증금', '연 임대료'];
-  var LEASE_ROWS_I = ['주요 임차인', '임대 면적', '임대율', '공실률', 'WALE', '계약기간', '임대료', '임대보증금', '연 임대료', '관리비'];
-
-  var NOTICE4 = [
-    '본 자료는 매도인·운용사 제공 자료와 공개자료를 정리한 자산 소개 자료로, 투자 권유가 아님',
-    '기재된 수치의 기준일은 각 장 각주에 표기하며, 확인되지 않은 항목은 ‘미확보’로 표기함',
-    '실사·권리분석 결과에 따라 기재 내용이 달라질 수 있음 — 등기부·건축물대장 확인 필요',
-    '본 자료는 사전 동의 없이 제3자에게 배포할 수 없음'
-  ];
-
-  function addOwnT(f, K, p, b) {   /* 05 소유·거래 여건 · 유의사항 (티저) */
-    f[K + 's5.hl'] = [b.owner, p.mat ? '만기 ' + b.matShort : (b.mat ? '만기 ' + b.mat : '')].filter(Boolean).join(' · ') || '소유·거래 여건';
-    f[K + 's5.lead'] = '';
-    f[K + 's5.r.소유 · 운용'] = orMiss(b.owner);
-    f[K + 's5.r.펀드 · 리츠'] = orMiss(b.fund);
-    f[K + 's5.r.만기'] = orMiss(b.mat);
-    f[K + 's5.r.매입가'] = orMiss(b.buy);
-    f[K + 's5.r.거래 현황'] = orMiss(b.status);
-    f[K + 's5.r.자료 기준일'] = orMiss(b.asof);
-    for (var i = 0; i < NOTICE4.length; i++) f[K + 's5.b' + i] = NOTICE4[i];
-    f[K + 's5.bn'] = String(NOTICE4.length);
-    f[K + 's5.src'] = srcLine(p);
-  }
-  var OWN_ROWS_T = ['소유 · 운용', '펀드 · 리츠', '만기', '매입가', '거래 현황', '자료 기준일'];
-
-  function addOwnI(f, K, p, b) {   /* 05 소유·권리·거래 여건 (IM) */
-    var c = b.cap || {};
-    f[K + 's5.hl'] = [b.owner, p.mat ? '만기 ' + b.matShort : (b.mat ? '만기 ' + b.mat : '')].filter(Boolean).join(' · ') || '소유·권리·거래 여건';
-    f[K + 's5.lead'] = '';
-    f[K + 's5.r.소유 · 운용'] = orMiss(b.owner);
-    f[K + 's5.r.펀드 · 리츠'] = orMiss(b.fund);
-    f[K + 's5.r.만기'] = orMiss(b.mat);
-    f[K + 's5.r.매입가'] = orMiss(b.buy);
-    f[K + 's5.r.매입시기'] = orMiss(p.buyAt, b.F['매입시기']);
-    f[K + 's5.r.자금구조 (참고)'] = orMiss(clip(pick(c.txt, b.F['자본구조']), 170));
-    f[K + 's5.r.LTV'] = orMiss(c.ltv);
-    f[K + 's5.r.금리'] = orMiss(c.rate);
-    f[K + 's5.r.대출 만기'] = orMiss(c.mat);
-    f[K + 's5.r.거래 현황'] = orMiss(b.status);
-    f[K + 's5.b0'] = '권리관계(등기부·근저당)·임대차계약서 원문은 실사(데이터룸) 후 확인 필요';
-    f[K + 's5.b1'] = '자금구조는 물건 DB 기록 기준이며, 대출 조건·만기는 대주 확인 필요';
-    f[K + 's5.b2'] = '면적·용도지역은 건축물대장·토지이용계획 확인서 기준 확인 필요';
-    f[K + 's5.bn'] = '3';
-    f[K + 's5.src'] = srcLine(p);
-  }
-  var OWN_ROWS_I = ['소유 · 운용', '펀드 · 리츠', '만기', '매입가', '매입시기', '자금구조 (참고)', 'LTV', '금리', '대출 만기', '거래 현황'];
-
-  var NOTICE7 = [
-    '본 자료는 자산 소개 목적의 정보 제공 자료이며, 투자 권유·청약 권유가 아님',
-    '기재된 수치와 사실은 매도인·운용사 제공 자료 및 공개자료에 기반하며, 기준일은 각 장 각주에 표기함',
-    '확인되지 않은 항목은 ‘미확보’로 표기했으며, 추정치로 채우지 않음',
-    '면적·권리관계·인허가 사항은 실사 및 등기부·건축물대장·토지이용계획 확인서로 최종 확인 필요',
-    '실사 결과, 매도인 사정, 시장 여건에 따라 내용이 변경되거나 거래가 중단될 수 있음',
-    '본 자료의 전부 또는 일부를 사전 서면 동의 없이 복제·배포·공개할 수 없음',
-    '본 자료 수령자는 비밀유지 의무를 부담하며, 자료 열람 목적 외 사용할 수 없음'
-  ];
-  function addNoticeI(f, K) {
-    f[K + 's6.hl'] = '본 자료 이용 시 유의사항';
-    f[K + 's6.lead'] = '';
-    for (var i = 0; i < NOTICE7.length; i++) f[K + 's6.b' + i] = NOTICE7[i];
-    f[K + 's6.bn'] = String(NOTICE7.length);
+    return new Slide();
   }
 
-  function addCover(f, K, p, b, im) {
-    f[K + 'cv.kicker'] = im ? 'INFORMATION MEMORANDUM' : 'PROPERTY INTRODUCTION · TEASER MEMORANDUM';
-    f[K + 'cv.name'] = b.name || MISS;
-    f[K + 'cv.sub'] = [(b.zone ? b.zone + ' ' : '') + b.sec, b.gfa].filter(Boolean).join(' · ') || b.name;
-    f[K + 'cv.where'] = orMiss(b.where);
-    f[K + 'cv.zone'] = orMiss(b.useZone);
-    f[K + 'cv.conf'] = 'CONFIDENTIAL · JK 캐피탈마켓';
-    f[K + 'cv.cm'] = 'Capital Markets · Advisory';
-    f[K + 'cv.date'] = monthLabel();
-  }
-  function addContact(f, K) {
-    f[K + 'ct.hl'] = '본 자료에 대한 문의는 아래 담당자에게 연락 주시기 바랍니다.';
-    f[K + 'ct.name'] = '권준오 상무';
-    f[K + 'ct.phone'] = 'M. 010-7731-4316';
-    f[K + 'ct.mail'] = 'E. jk@naikorea.com';
-    f[K + 'ct.note'] = '본 자료는 자산 소개 목적의 정보 제공 자료로, 투자 권유가 아닙니다. 기재된 수치와 사실은 기준일 현재 확인된 내용이며, 실사 및 권리관계 확인 결과에 따라 달라질 수 있습니다. 확인되지 않은 항목은 ‘미확보’로 표기했습니다.';
-    f[K + 'ct.src'] = 'JK 캐피탈마켓 · Capital Markets · Advisory — 본 자료는 사전 동의 없이 제3자에게 배포할 수 없습니다.';
-  }
-
-  /* 물건 → 기본값 전체 (티저 t. / IM i.) */
-  function defaultsFor(p) {
-    var b = baseVals(p), f = {}, tb = {};
-    addCover(f, 't.', p, b, false); addCover(f, 'i.', p, b, true);
-    addS1(f, 't.', p, b); addS1(f, 'i.', p, b);
-    addLoc(f, 't.', p, b, false); addLoc(f, 'i.', p, b, true);
-    addBld(f, tb, 't.', p, b, false); addBld(f, tb, 'i.', p, b, true);
-    addLease(f, 't.', p, b, false); addLease(f, 'i.', p, b, true);
-    addOwnT(f, 't.', p, b); addOwnI(f, 'i.', p, b);
-    addNoticeI(f, 'i.');
-    addContact(f, 't.'); addContact(f, 'i.');
-    tb['i.g.access'] = [['지하철역', MISS, MISS], ['고속도로 IC', MISS, MISS], ['공항', MISS, MISS]];
-    tb['t.g.access'] = [['지하철역', MISS, MISS], ['고속도로 IC', MISS, MISS], ['공항', MISS, MISS]];
-    /* 블라인드 — 모든 기본 문구에서 NAI 표기 제거 */
-    Object.keys(f).forEach(function (k) { f[k] = cleanBrand(f[k]); });
-    Object.keys(tb).forEach(function (k) { tb[k] = tb[k].map(function (r) { return r.map(cleanBrand); }); });
-    return { f: f, tb: tb, b: b };
-  }
-
-  /* ── 문서 모형(pages/blocks) ────────────────────────────────────────────── */
-  var SEC_T = [
-    { k: 's1', no: '01', title: '자산 개요', en: 'ASSET OVERVIEW' },
-    { k: 's2', no: '02', title: '입지 · 교통', en: 'LOCATION & ACCESS' },
-    { k: 's3', no: '03', title: '건물 · 면적', en: 'BUILDING & AREA' },
-    { k: 's4', no: '04', title: '임대 현황', en: 'LEASE STATUS' },
-    { k: 's5', no: '05', title: '소유 · 거래 여건 · 유의사항', en: 'OWNERSHIP, DEAL & NOTICE' }
-  ];
-  var SEC_I = [
-    { k: 's1', no: '01', title: '자산 개요', en: 'ASSET OVERVIEW' },
-    { k: 's2', no: '02', title: '입지 · 광역 접근성', en: 'LOCATION & REGIONAL ACCESS' },
-    { k: 's3', no: '03', title: '건물 스펙 · 층별 면적', en: 'BUILDING SPEC & FLOOR AREA' },
-    { k: 's4', no: '04', title: '임대차 현황', en: 'LEASE STATUS' },
-    { k: 's5', no: '05', title: '소유 · 권리 · 거래 여건', en: 'OWNERSHIP, RIGHTS & DEAL' },
-    { k: 's6', no: '06', title: '유의사항', en: 'NOTICE' }
-  ];
-
-  function kvRows(labels, f, K, sec) {
-    return labels.map(function (l) {
-      var k = K + sec + '.r.' + l;
-      return { l: l, k: k, v: f[k] != null ? f[k] : '' };
+  function applyOverrides(st, docType, slides) {
+    var f = st.f || {};
+    slides.forEach(function (s) {
+      var ops = s.slide.ops;
+      for (var oi = 0; oi < ops.length; oi++) {
+        var op = ops[oi];
+        if (op.t !== 'text') continue;
+        var key = docType + '|' + s.id + '#' + oi;
+        op.k = key;
+        if (typeof f[key] === 'string') {
+          op.paras = [[{ t: f[key], ov: {} }]];
+          op.override = true;
+        }
+      }
     });
   }
-  function bulItems(f, K, sec, n) {
-    var n2 = f[K + sec + '.bn'] != null ? Number(f[K + sec + '.bn']) : n;
-    var out = [];
-    for (var i = 0; i < Math.max(n2, 1); i++) out.push({ k: K + sec + '.b' + i, v: f[K + sec + '.b' + i] != null ? f[K + sec + '.b' + i] : '' });
+
+  /* order = (cover) + (toc) + 선택 섹션 · page = order.indexOf(sec)+1 · total = order.length */
+  function getDoc(id) {
+    var isSample = (id === SAMPLE_ID);
+    var p = isSample ? null : propOf(id);
+    if (!isSample && !p) return null;
+    var st = stOf(id);
+    var docType = st.docType, T = themeOf(st.theme);
+    CUR_T = T;
+    var D = isSample ? sampleFull() : propD(p);
+    var sel = contactSel(st);
+    var defs = SECTIONS[docType];
+    var chosen = defs.filter(function (s) { return secOn(st, docType, s.id); });
+    if (docType === 'flyer') chosen = [defs[0]];
+    var order = docType === 'flyer' ? ['flyer'] : ['cover'].concat(docType === 'im' ? ['toc'] : [], chosen.map(function (s) { return s.id; }));
+    var total = order.length;
+    var fmtLabel = [fmtOn(st, 'pdf') ? 'PDF' : '', fmtOn(st, 'pptx') ? 'PPTX' : ''].filter(Boolean).join(' · ') || '선택 없음';
+    D._ctx = { themeLabel: T.name, themeShort: '', contactN: sel.length, fmtLabel: fmtLabel };
+    var docLabel = DOCTYPE_LABEL[docType];
+    var slides = [];
+    order.forEach(function (secId, i) {
+      var page = i + 1;
+      var C = { page: page, total: total, doc: docLabel, name: D.name };
+      var slide;
+      if (secId === 'cover') slide = coverSlide(T, D, docType, total);
+      else if (secId === 'toc') slide = tocSlide(T, D, chosen, total);
+      else slide = buildSection(secId, T, D, docType, sel, C);
+      slides.push({ id: secId, page: page, slide: slide });
+    });
+    applyOverrides(st, docType, slides);
+    CUR_T = null;
+    return { id: id, isSample: isSample, p: p, st: st, docType: docType, theme: T, D: D, slides: slides, total: total, docLabel: docLabel, sel: sel, chosen: chosen };
+  }
+
+  /* ═════════════════════════════════════════════════════════════════════════
+     HTML 렌더러 (화면 편집 · 인쇄 PDF 공용) — ops → 절대좌표(pt) DOM
+     ═════════════════════════════════════════════════════════════════════════ */
+  function assetUrl(name) { return (/^assets\//.test(name) || /^https?:/.test(name)) ? name : BASE + name; }
+  function px(n) { return (Math.round(n * 100) / 100) + 'pt'; }
+  function hex(c) { return String(c || '').replace('#', ''); }
+
+  function cellSpec(op, ri, ci, raw, T) {
+    var s = (raw && typeof raw === 'object') ? raw : { text: raw };
+    var isHead = op.header && ri === 0;
+    var out = {};
+    if (isHead) {
+      out.fill = (s.fill !== undefined) ? s.fill : op.headerFill;
+      out.color = (s.color !== undefined) ? s.color : op.headerColor;
+      out.bold = (s.bold !== undefined) ? s.bold : true;
+      out.size = (s.size !== undefined) ? s.size : op.headerSize;
+      out.align = (s.align !== undefined) ? s.align : 'center';
+    } else {
+      out.fill = (s.fill !== undefined) ? s.fill : ((ci === 0 && op.firstColFill) ? op.firstColFill : null);
+      out.bold = (s.bold !== undefined) ? s.bold : (ci === 0 ? op.firstColBold : false);
+      out.color = (s.color !== undefined) ? s.color : ((ci === 0 && op.firstColFill) ? op.firstColColor : op.bodyColor);
+      out.size = (s.size !== undefined) ? s.size : op.fontSize;
+      out.align = (s.align !== undefined) ? s.align : ((ci === 0 && op.firstColFill) ? 'center' : op.cellAlign);
+    }
+    out.text = (s.text == null) ? '' : String(s.text);
+    out.sub = s.sub ? String(s.sub) : '';
+    out.subSize = (s.subSize !== undefined) ? s.subSize : (out.size - 1);
+    out.subColor = (s.subColor !== undefined) ? s.subColor : ((T && T.caption) || '#5B6573');
+    out.pad = (s.pad !== undefined) ? s.pad : op.pad;
     return out;
   }
-  function tileBlock(f, K, sec) {
-    var L = ['대지면적', '연면적', '용도지역', '소유·운용'];
-    var items = [];
-    for (var i = 1; i <= 4; i++) items.push({
-      l: L[i - 1], k: K + sec + '.t' + i + 'v', v: f[K + sec + '.t' + i + 'v'] != null ? f[K + sec + '.t' + i + 'v'] : '',
-      kn: K + sec + '.t' + i + 'n', n: f[K + sec + '.t' + i + 'n'] != null ? f[K + sec + '.t' + i + 'n'] : ''
-    });
-    return { t: 'tiles', items: items };
-  }
-  function gridBlock(tb, K, key, cap, unit, cols, totalIdx) {
-    var tk = K + key;
-    return { t: 'grid', tk: tk, cap: cap, unit: unit, cols: cols, rows: tb[tk] || [], total: totalIdx };
-  }
 
-  /* 티저·IM 문서 모형 만들기 (f = 기본값+고친값, tb = 표 값) */
-  function buildModel(kind, f, tb, opt) {
-    opt = opt || {};
-    var isIm = kind === 'im';
-    var K = isIm ? 'i.' : 't.';
-    var secs = isIm ? SEC_I : SEC_T;
-    var docLabel = isIm ? 'Information Memorandum' : 'Teaser Memorandum';
-    var name = f[K + 'cv.name'] || '';
-    var pages = [];
-    var pgNo = 1;
-
-    pages.push({ type: 'cover', pageNo: pgNo++, K: K, sample: !!opt.sample });
-    if (isIm) {
-      var toc = secs.map(function (s, i) { return { no: s.no, title: s.title, en: s.en, page: 3 + i }; });
-      toc.push({ no: '', title: '담당 연락처', en: 'CONTACT', page: 3 + secs.length });
-      pages.push({ type: 'toc', pageNo: pgNo++, items: toc, sample: !!opt.sample });
-    }
-
-    secs.forEach(function (s) {
-      var blocks = [];
-      var sec = s.k;
-      blocks.push({ t: 'hl', k: K + sec + '.hl', v: f[K + sec + '.hl'] || '' });
-      blocks.push({ t: 'lead', k: K + sec + '.lead', v: f[K + sec + '.lead'] || '' });
-
-      if (sec === 's1') {
-        blocks.push(tileBlock(f, K, sec));
-        blocks.push({ t: 'kv', rows: kvRows(S1_ROWS, f, K, sec) });
-      } else if (sec === 's2') {
-        blocks.push({ t: 'kv', rows: kvRows(isIm ? LOC_ROWS_I : LOC_ROWS_T, f, K, sec) });
-        blocks.push(gridBlock(tb, K, 'g.access', '광역 접근성', '거리 · 소요시간', ACCESS_COLS, -1));
-      } else if (sec === 's3') {
-        blocks.push({ t: 'kv', rows: kvRows(isIm ? BLD_ROWS_I : BLD_ROWS_T, f, K, sec) });
-        blocks.push(gridBlock(tb, K, 'g.floor', '층별 면적', '(단위: 평)', isIm ? FLOOR_COLS_I : FLOOR_COLS_T, -1));
-        if (isIm) blocks.push({ t: 'sub', l: '건물 특징' });
-        if (isIm) blocks.push({ t: 'bul', items: bulItems(f, K, sec, 1) });
-      } else if (sec === 's4') {
-        blocks.push({ t: 'kv', rows: kvRows(isIm ? LEASE_ROWS_I : LEASE_ROWS_T, f, K, sec) });
-        blocks.push({ t: 'sub', l: '임대차 상세' });
-        blocks.push({ t: 'bul', items: bulItems(f, K, sec, isIm ? 7 : 5) });
-      } else if (sec === 's5') {
-        blocks.push({ t: 'kv', rows: kvRows(isIm ? OWN_ROWS_I : OWN_ROWS_T, f, K, sec) });
-        blocks.push({ t: 'sub', l: '유의사항' });
-        blocks.push({ t: 'bul', items: bulItems(f, K, sec, isIm ? 3 : 4) });
-      } else if (sec === 's6') {
-        blocks.push({ t: 'bul', items: bulItems(f, K, sec, 7) });
+  function tableHTML(op, T) {
+    var h = '<table class="v3-op v3-tbl" style="left:' + px(op.x) + ';top:' + px(op.y) + ';width:' + px(op.w) + '">';
+    h += '<colgroup>' + op.colW.map(function (cw) { return '<col style="width:' + px(cw) + '">'; }).join('') + '</colgroup><tbody>';
+    for (var ri = 0; ri < op.rows.length; ri++) {
+      var row = op.rows[ri], rh = op.heights[ri] || op.rowH;
+      h += '<tr style="height:' + px(rh) + '">';
+      for (var ci = 0; ci < op.colW.length; ci++) {
+        var cs = cellSpec(op, ri, ci, row[ci], T);
+        var st = 'height:' + px(rh) + ';';
+        if (cs.fill) st += 'background:' + cs.fill + ';';
+        st += 'color:' + cs.color + ';font-size:' + cs.size + 'pt;font-weight:' + (cs.bold ? 700 : 400) + ';text-align:' + cs.align + ';';
+        st += 'padding:0 ' + px(cs.pad) + ';border:0.5pt solid ' + op.border + ';';
+        h += '<td' + (cs.text === MISS ? ' class="v3-miss"' : '') + ' style="' + st + '">' + esc(cs.text) +
+          (cs.sub ? '<div class="v3-sub" style="font-size:' + cs.subSize + 'pt;color:' + cs.subColor + ';font-weight:400;line-height:1.15">' + esc(cs.sub) + '</div>' : '') + '</td>';
       }
-      blocks.push({ t: 'src', k: K + sec + '.src', v: f[K + sec + '.src'] || '' });
-      pages.push({ type: 'sec', no: s.no, title: s.title, en: s.en, pageNo: pgNo++, blocks: blocks, sample: !!opt.sample });
-    });
-
-    /* 마지막 — 담당 연락처 */
-    var cblocks = [
-      { t: 'hl', k: K + 'ct.hl', v: f[K + 'ct.hl'] || '' },
-      { t: 'contact', kName: K + 'ct.name', name: f[K + 'ct.name'] || '', kPhone: K + 'ct.phone', phone: f[K + 'ct.phone'] || '', kMail: K + 'ct.mail', mail: f[K + 'ct.mail'] || '' },
-      { t: 'sub', l: '자료 이용 유의사항' },
-      { t: 'disclaim', k: K + 'ct.note', v: f[K + 'ct.note'] || '' },
-      { t: 'src', k: K + 'ct.src', v: f[K + 'ct.src'] || '' }
-    ];
-    pages.push({ type: 'contact', no: '', title: '담당 연락처', en: 'CONTACT', pageNo: pgNo++, blocks: cblocks, sample: !!opt.sample });
-
-    return {
-      kind: kind, K: K, id: opt.id || '', sample: !!opt.sample, docLabel: docLabel, name: name, f: f, tb: tb, pages: pages,
-      code: 'JKCM_TM_' + (opt.id || 'sample') + '_' + kind,
-      title: name + ' — ' + (kind === 'im' ? 'Information Memorandum' : 'Teaser Memorandum')
-    };
-  }
-
-  /* ── 문서 HTML (화면·인쇄 공용) ───────────────────────────────────────── */
-  var NUM_RE = /^[\d,.\-~%]+$/;
-  function att(editable, k, ph) {
-    if (!editable) return '';
-    return ' data-tk="' + esc(k) + '" contenteditable="true" spellcheck="false" data-ph="' + esc(ph || '') + '"';
-  }
-  function sampleBar() { return '<div class="tmp-sbar">SAMPLE — 가상 자산과 예시 수치로 쓴 양식 견본입니다 (실제 자산·시세와 무관)</div>'; }
-  function footHTML(doc, pg) {
-    return '<div class="tmp-foot"><span><b>' + esc(doc.name) + '</b> ' + esc(doc.docLabel) + (doc.sample ? ' · SAMPLE' : '') +
-      '</span><span>' + pg.pageNo + '</span></div>';
-  }
-  function gridHTML(b, editable) {
-    var cols = b.cols || [], W = cols.length;
-    var h = '<div class="tmp-cap">' + esc(b.cap) + (b.unit ? '<span class="u">' + esc(b.unit) + '</span>' : '') + '</div>';
-    h += '<table class="tmp-grid"><thead><tr>' + cols.map(function (c, i) {
-      return '<th' + ((i > 0 && /평|면적|거리|소요/.test(c)) ? ' class="num"' : '') + '>' + esc(c) + '</th>';
-    }).join('') + (editable ? '<th class="xcol"></th>' : '') + '</tr></thead><tbody>';
-    (b.rows || []).forEach(function (r, ri) {
-      var isTot = (b.total === ri) || /^(합계|계|소계)$/.test(String(r[0] == null ? '' : r[0]).trim());
-      h += '<tr' + (isTot ? ' class="tot"' : '') + '>';
-      for (var ci = 0; ci < W; ci++) {
-        var c = r[ci] == null ? '' : String(r[ci]);
-        var cls = (c === MISS ? 'miss ' : '') + (NUM_RE.test(c.trim()) && c.trim() !== '' ? 'num' : '');
-        if (editable) h += '<td class="' + cls.trim() + '" data-tb="' + esc(b.tk) + '" data-r="' + ri + '" data-c="' + ci + '" contenteditable="true" spellcheck="false" data-ph="—">' + esc(c) + '</td>';
-        else h += '<td class="' + cls.trim() + '">' + esc(c) + '</td>';
-      }
-      if (editable) h += '<td class="xcol"><button type="button" class="tmp-rowdel" data-tmk-delrow="' + esc(b.tk) + '|' + ri + '" title="이 행 삭제">×</button></td>';
       h += '</tr>';
-    });
+    }
     h += '</tbody></table>';
-    if (editable) h += '<button type="button" class="tmp-addrow" data-tmk-addrow="' + esc(b.tk) + '">＋ 행 추가</button>';
     return h;
   }
-  function blocksHTML(blocks, editable) {
-    var h = '';
-    blocks.forEach(function (b) {
-      if (b.t === 'hl') {
-        h += '<h2 class="tmp-hl' + (b.v === MISS ? ' miss' : '') + '"' + att(editable, b.k, '헤드라인 1문장') + '>' + esc(b.v) + '</h2>';
-      } else if (b.t === 'lead') {
-        h += '<div class="tmp-lead"' + att(editable, b.k, '도입 문장 — 비워 둘 수 있음') + '>' + esc(b.v) + '</div>';
-      } else if (b.t === 'sub') {
-        h += '<div class="tmp-sub">' + esc(b.l) + '</div>';
-      } else if (b.t === 'tiles') {
-        h += '<div class="tmp-tiles">' + b.items.map(function (it) {
-          return '<div class="tmp-tile"><div class="tl">' + esc(it.l) + '</div>' +
-            '<div class="tv' + (it.v === MISS ? ' miss' : '') + '"' + att(editable, it.k, '—') + '>' + esc(it.v) + '</div>' +
-            '<div class="tn"' + att(editable, it.kn, '') + '>' + esc(it.n || '') + '</div></div>';
-        }).join('') + '</div>';
-      } else if (b.t === 'kv') {
-        h += '<table class="tmp-kv"><tbody>' + b.rows.map(function (r) {
-          return '<tr><th>' + esc(r.l) + '</th><td class="' + (r.v === MISS ? 'miss' : '') + '"' + att(editable, r.k, '—') + '>' + esc(r.v) + '</td></tr>';
-        }).join('') + '</tbody></table>';
-      } else if (b.t === 'grid') {
-        h += gridHTML(b, editable);
-      } else if (b.t === 'bul') {
-        h += '<ul class="tmp-bul">' + b.items.map(function (it) {
-          return '<li' + att(editable, it.k, '') + '>' + esc(it.v) + '</li>';
-        }).join('') + '</ul>';
-      } else if (b.t === 'note') {
-        h += '<p class="tmp-note"' + att(editable, b.k, '') + '>' + esc(b.v) + '</p>';
-      } else if (b.t === 'disclaim') {
-        h += '<div class="tmp-disclaim"' + att(editable, b.k, '') + '>' + esc(b.v) + '</div>';
-      } else if (b.t === 'contact') {
-        h += '<div class="tmp-contact"><div class="c-l">CONTACT</div><div class="c-co">JK 캐피탈마켓</div>' +
-          '<div class="c-nm"' + att(editable, b.kName, '성명') + '>' + esc(b.name) + '</div>' +
-          '<div class="c-ln"' + att(editable, b.kPhone, '전화') + '>' + esc(b.phone) + '</div>' +
-          '<div class="c-ln"' + att(editable, b.kMail, '이메일') + '>' + esc(b.mail) + '</div>' +
-          '<div class="c-ln2">Capital Markets · Advisory</div></div>';
-      } else if (b.t === 'src') {
-        h += '<div class="tmp-src"' + att(editable, b.k, '출처') + '>' + esc(b.v) + '</div>';
+
+  function opHTML(op, editable) {
+    var a = '';
+    if (op.a) for (var k in op.a) if (Object.prototype.hasOwnProperty.call(op.a, k)) a += ' ' + k + '="' + esc(op.a[k]) + '"';
+    var cls = (op.cls ? ' ' + op.cls : '');
+    if (op.t === 'rect') {
+      var st = 'left:' + px(op.x) + ';top:' + px(op.y) + ';width:' + px(op.w) + ';height:' + px(op.h) + ';';
+      st += 'background:' + (op.fill ? op.fill : 'transparent') + ';';
+      if (op.line) st += 'border:' + px(op.lw) + ' solid ' + op.line + ';';
+      return '<div class="v3-op' + cls + '"' + a + ' style="' + st + '"></div>';
+    }
+    if (op.t === 'line') {
+      var dx = op.x2 - op.x1, dy = op.y2 - op.y1;
+      if (Math.abs(dx) >= Math.abs(dy)) {
+        var lx = Math.min(op.x1, op.x2);
+        return '<div class="v3-op" style="left:' + px(lx) + ';top:' + px(op.y1 - op.lw / 2) + ';width:' + px(Math.abs(dx)) + ';height:' + px(op.lw) + ';background:' + op.color + '"></div>';
       }
-    });
-    return h;
+      var ly = Math.min(op.y1, op.y2);
+      return '<div class="v3-op" style="left:' + px(op.x1 - op.lw / 2) + ';top:' + px(ly) + ';width:' + px(op.lw) + ';height:' + px(Math.abs(dy)) + ';background:' + op.color + '"></div>';
+    }
+    if (op.t === 'img') {
+      return '<img class="v3-op" src="' + esc(assetUrl(op.name)) + '" alt="" draggable="false" style="left:' + px(op.x) + ';top:' + px(op.y) + ';width:' + px(op.w) + ';height:' + px(op.h) + '">';
+    }
+    if (op.t === 'text') {
+      var st2 = 'left:' + px(op.x) + ';top:' + px(op.y) + ';width:' + px(op.w) + ';height:' + px(op.h) + ';';
+      st2 += 'font-size:' + op.size + 'pt;line-height:' + op.leading + ';color:' + op.color + ';';
+      st2 += 'font-weight:' + (op.bold ? 700 : 400) + ';text-align:' + op.align + ';';
+      if (op.valign === 'middle') st2 += 'justify-content:center;';
+      else if (op.valign === 'bottom') st2 += 'justify-content:flex-end;';
+      if (op.hanging) st2 += 'padding-left:' + px(op.hanging) + ';text-indent:-' + px(op.hanging) + ';';
+      if (op.nowrap) st2 += 'white-space:nowrap;word-break:normal;';
+      var isEd = !!(editable && op.k);
+      var attr = isEd ? ' contenteditable="true" spellcheck="false" data-v3-k="' + esc(op.k) + '"' : '';
+      var inner = '';
+      for (var pi = 0; pi < op.paras.length; pi++) {
+        var p = op.paras[pi], lastP = pi === op.paras.length - 1;
+        var pst = (op.spaceAfter && !lastP) ? ' style="margin:0 0 ' + px(op.spaceAfter) + ' 0"' : '';
+        inner += '<p' + pst + '>' + p.map(function (r) {
+          var ov = r.ov || {};
+          var rs = '';
+          if (ov.size) rs += 'font-size:' + ov.size + 'pt;';
+          if (ov.bold !== undefined) rs += 'font-weight:' + (ov.bold ? 700 : 400) + ';';
+          if (ov.color) rs += 'color:' + ov.color + ';';
+          return rs ? '<span style="' + rs + '">' + esc(r.t) + '</span>' : esc(r.t);
+        }).join('') + '</p>';
+      }
+      var missCls = (op.paras.length === 1 && op.paras[0].length === 1 && String(op.paras[0][0].t).trim() === MISS) ? ' v3-miss' : '';
+      return '<div class="v3-op v3-t' + missCls + (isEd ? ' v3-ed' : '') + '"' + attr + ' style="' + st2 + '">' + inner + '</div>';
+    }
+    return '';
   }
-  function coverHTML(pg, doc, editable) {
-    var f = doc.f, K = pg.K;
-    return '<section class="tmp-page tmp-cover">' + (pg.sample ? '<div class="cv-sample">SAMPLE · 예시 수치</div>' : '') +
-      '<div class="cv-brand">JK <b>CAPITAL MARKETS</b></div>' +
-      '<div class="cv-top"' + att(editable, K + 'cv.kicker', '') + '>' + esc(f[K + 'cv.kicker'] || '') + '</div>' +
-      '<h1' + att(editable, K + 'cv.name', '자산명') + '>' + esc(f[K + 'cv.name'] || '') + '</h1>' +
-      '<div class="cv-sub"' + att(editable, K + 'cv.sub', '한 줄 요약') + '>' + esc(f[K + 'cv.sub'] || '') + '</div>' +
-      '<div class="cv-rule"></div>' +
-      '<div class="cv-where"' + att(editable, K + 'cv.where', '소재지') + '>' + esc(f[K + 'cv.where'] || '') + '</div>' +
-      '<div class="cv-zone"' + att(editable, K + 'cv.zone', '용도지역') + '>' + esc(f[K + 'cv.zone'] || '') + '</div>' +
-      '<div class="cv-bot"><b' + att(editable, K + 'cv.conf', '') + '>' + esc(f[K + 'cv.conf'] || '') + '</b><br>' +
-      '<span' + att(editable, K + 'cv.cm', '') + '>' + esc(f[K + 'cv.cm'] || '') + '</span><br>' +
-      '<span' + att(editable, K + 'cv.date', '') + '>' + esc(f[K + 'cv.date'] || '') + '</span></div></section>';
-  }
-  function tocHTML(pg, doc) {
-    return '<section class="tmp-page"><div class="tmp-body"><div class="tmp-flow">' + (pg.sample ? sampleBar() : '') +
-      '<header class="tmp-h"><span class="ttl">목차</span><span class="en">CONTENTS</span></header>' +
-      '<h2 class="tmp-hl">Contents</h2>' +
-      '<div class="tmp-toc">' + pg.items.map(function (it) {
-        return '<div class="row"><span class="n">' + esc(it.no) + '</span><span class="t">' + esc(it.title) + '</span>' +
-          '<span class="e">' + esc(it.en) + '</span><span class="dot"></span><span class="p">' + it.page + '</span></div>';
-      }).join('') + '</div></div></div>' + footHTML(doc, pg) + '</section>';
-  }
-  function secPageHTML(pg, doc, editable) {
-    var h = '<section class="tmp-page">' + (pg.sample ? '' : '') + '<div class="tmp-body"><div class="tmp-flow">' + (pg.sample ? sampleBar() : '') +
-      '<header class="tmp-h">' + (pg.no ? '<span class="no">' + esc(pg.no) + '</span>' : '') + '<span class="ttl">' + esc(pg.title) + '</span>' +
-      '<span class="en">' + esc(pg.en) + '</span></header>' + blocksHTML(pg.blocks, editable) + '</div></div>' + footHTML(doc, pg) + '</section>';
-    return h;
+
+  function slideHTML(s, editable, T) {
+    var ops = s.slide.ops.map(function (op) { return op.t === 'table' ? tableHTML(op, T) : opHTML(op, editable); }).join('');
+    return '<section class="v3-slide" data-v3-slide="' + esc(s.id) + '" style="background:' + s.slide.bg + '">' + ops + '</section>';
   }
   function docHTML(doc, editable) {
-    return '<div class="tmp-doc" data-kind-of-doc="' + esc(doc.kind) + '">' + doc.pages.map(function (pg) {
-      if (pg.type === 'cover') return coverHTML(pg, doc, editable);
-      if (pg.type === 'toc') return tocHTML(pg, doc);
-      return secPageHTML(pg, doc, editable);
-    }).join('') + '</div>';
+    var T = doc.theme;
+    return '<div class="v3-doc' + (editable ? ' v3-edit' : '') + '" style="--v3-accent:' + T.accent + ';--v3-primary:' + T.primary + '">' +
+      doc.slides.map(function (s) { return slideHTML(s, editable, T); }).join('') + '</div>';
   }
 
-  /* ── 본문 텍스트(복사용) ───────────────────────────────────────────────── */
-  function plainText(doc) {
-    var out = [], f = doc.f, K = doc.K;
-    out.push('[' + (doc.kind === 'im' ? 'INFORMATION MEMORANDUM' : 'TEASER MEMORANDUM') + ']');
-    out.push(f[K + 'cv.name'] || '');
-    out.push(f[K + 'cv.sub'] || '');
-    out.push(f[K + 'cv.where'] || '');
-    out.push(f[K + 'cv.zone'] || '');
-    out.push((f[K + 'cv.conf'] || '') + ' · ' + (f[K + 'cv.cm'] || '') + ' · ' + (f[K + 'cv.date'] || ''));
-    doc.pages.forEach(function (pg) {
-      if (pg.type === 'cover') return;
-      out.push('');
-      if (pg.type === 'toc') {
-        out.push('[목차]');
-        pg.items.forEach(function (it) { out.push((it.no ? it.no + ' ' : '') + it.title + ' ... ' + it.page); });
-        return;
-      }
-      out.push((pg.no ? pg.no + ' ' : '') + pg.title);
-      pg.blocks.forEach(function (b) {
-        if (b.t === 'hl') out.push(b.v);
-        else if (b.t === 'lead') { if (b.v) out.push(b.v); }
-        else if (b.t === 'sub') out.push('— ' + b.l);
-        else if (b.t === 'tiles') b.items.forEach(function (it) { out.push('· ' + it.l + ': ' + it.v + (it.n ? ' (' + it.n + ')' : '')); });
-        else if (b.t === 'kv') b.rows.forEach(function (r) { out.push('- ' + r.l + ': ' + r.v); });
-        else if (b.t === 'grid') {
-          out.push('[' + b.cap + (b.unit ? ' ' + b.unit : '') + ']');
-          b.rows.forEach(function (r) { out.push((b.cols || []).map(function (c, i) { return (r[i] == null ? '' : r[i]); }).join(' | ')); });
-        }
-        else if (b.t === 'bul') b.items.forEach(function (it) { out.push('• ' + it.v); });
-        else if (b.t === 'note' || b.t === 'disclaim') out.push(b.v);
-        else if (b.t === 'contact') { out.push('CONTACT · JK 캐피탈마켓'); out.push(b.name); out.push(b.phone); out.push(b.mail); }
-        else if (b.t === 'src') out.push(b.v);
-      });
-    });
-    return out.join('\n');
+  /* ═════════════════════════════════════════════════════════════════════════
+     다운로드 — 파일명 NAI_{TM|IM|LeasingFlyer}_{자산명}_{YYYYMMDD}.{pdf|pptx}
+     ═════════════════════════════════════════════════════════════════════════ */
+  function fileBase(doc) {
+    var code = doc.docType === 'tm' ? 'TM' : doc.docType === 'im' ? 'IM' : 'LeasingFlyer';
+    var nm = String(doc.D.name || '').replace(/[\\/:*?"<>|]/g, ' ').replace(/[()]/g, ' ').replace(/\s+/g, '_').replace(/^_+|_+$/g, '') || '자산';
+    return 'NAI_' + code + '_' + nm + '_' + dateStamp();
   }
 
-  /* ── Word(.docx) — 외부 라이브러리 없이 OOXML zip(무압축) ──────────────── */
-  function crc32(str) {
-    var tbl = crc32.t || (crc32.t = (function () {
-      var t = [], c, n, k;
-      for (n = 0; n < 256; n++) { c = n; for (k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; }
-      return t;
-    })());
-    var c = 0xFFFFFFFF, bytes = new TextEncoder().encode(str);
-    for (var i = 0; i < bytes.length; i++) c = tbl[(c ^ bytes[i]) & 0xFF] ^ (c >>> 8);
-    return (c ^ 0xFFFFFFFF) >>> 0;
-  }
-  function zipStore(files) {
-    var enc = new TextEncoder(), parts = [], central = [], off = 0;
-    function u16(n) { return [n & 255, (n >>> 8) & 255]; }
-    function u32(n) { return [n & 255, (n >>> 8) & 255, (n >>> 16) & 255, (n >>> 24) & 255]; }
-    files.forEach(function (f) {
-      var d = enc.encode(f.data), nm = enc.encode(f.name), crc = crc32(f.data);
-      var head = [].concat([0x50, 0x4B, 3, 4], u16(20), u16(0), u16(0), u16(0), u16(0),
-        u32(crc), u32(d.length), u32(d.length), u16(nm.length), u16(0));
-      parts.push(new Uint8Array(head), nm, d);
-      central.push({ nm: nm, crc: crc, len: d.length, off: off });
-      off += head.length + nm.length + d.length;
-    });
-    var cd = [], cdStart = off, cdLen = 0;
-    central.forEach(function (c) {
-      var e = [].concat([0x50, 0x4B, 1, 2], u16(20), u16(20), u16(0), u16(0), u16(0), u16(0),
-        u32(c.crc), u32(c.len), u32(c.len), u16(c.nm.length), u16(0), u16(0), u16(0), u16(0),
-        u32(0), u32(c.off));
-      cd.push(new Uint8Array(e), c.nm); cdLen += e.length + c.nm.length;
-    });
-    var end = new Uint8Array([].concat([0x50, 0x4B, 5, 6], u16(0), u16(0), u16(central.length), u16(central.length),
-      u32(cdLen), u32(cdStart), u16(0)));
-    return new Blob(parts.concat(cd, [end]), { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' });
-  }
-  function xesc(s) {
-    return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; });
-  }
-  function wfnt() { return '<w:rFonts w:ascii="\uB9D1\uC740 \uACE0\uB515" w:hAnsi="\uB9D1\uC740 \uACE0\uB515" w:eastAsia="\uB9D1\uC740 \uACE0\uB515"/>'; }
-  function wp(text, o) {
-    o = o || {};
-    var sz = o.size || 19;
-    var rpr = '<w:rPr>' + (o.b ? '<w:b/>' : '') + '<w:sz w:val="' + sz + '"/><w:szCs w:val="' + sz + '"/>' +
-      (o.color ? '<w:color w:val="' + o.color + '"/>' : '') + wfnt() + '</w:rPr>';
-    var ppr = '<w:pPr><w:spacing w:before="' + (o.before || 0) + '" w:after="' + (o.after == null ? 50 : o.after) + '" w:line="' + (o.line || 276) + '" w:lineRule="auto"/>' +
-      (o.align ? '<w:jc w:val="' + o.align + '"/>' : '') + '</w:pPr>';
-    return '<w:p>' + ppr + '<w:r>' + rpr + '<w:t xml:space="preserve">' + xesc(text) + '</w:t></w:r></w:p>';
-  }
-  function wcell(t, w, bold, fill, color) {
-    return '<w:tc><w:tcPr><w:tcW w:w="' + w + '" w:type="dxa"/>' + (fill ? '<w:shd w:val="clear" w:color="auto" w:fill="' + fill + '"/>' : '') +
-      '<w:vAlign w:val="center"/></w:tcPr><w:p><w:pPr><w:spacing w:before="20" w:after="20" w:line="260" w:lineRule="auto"/></w:pPr>' +
-      '<w:r><w:rPr>' + (bold ? '<w:b/>' : '') + '<w:sz w:val="17"/><w:szCs w:val="17"/>' +
-      (color ? '<w:color w:val="' + color + '"/>' : '') + wfnt() + '</w:rPr><w:t xml:space="preserve">' + xesc(t) + '</w:t></w:r></w:p></w:tc>';
-  }
-  function wtbl(o) {
-    var rows = o.rows || [], n = rows.length ? rows[0].length : (o.head ? o.head.length : 1);
-    var W = o.widths || (function () { var w = [], per = Math.floor(9600 / n); for (var i = 0; i < n; i++) w.push(i === n - 1 ? 9600 - per * (n - 1) : per); return w; })();
-    var h = '<w:tbl><w:tblPr><w:tblStyle w:val="TableGrid"/><w:tblW w:w="9600" w:type="dxa"/><w:tblLayout w:type="fixed"/><w:tblBorders>' +
-      ['top', 'left', 'bottom', 'right', 'insideH', 'insideV'].map(function (s) { return '<w:' + s + ' w:val="single" w:sz="4" w:color="D7D1C3"/>'; }).join('') +
-      '</w:tblBorders></w:tblPr>';
-    if (o.head) h += '<w:tr>' + o.head.map(function (t, i) { return wcell(t, W[i], true, '2F4B46', 'FFFFFF'); }).join('') + '</w:tr>';
-    rows.forEach(function (r, ri) {
-      var tot = (o.totalIdx != null && ri === o.totalIdx) || /^(합계|계|소계)$/.test(String(r[0] == null ? '' : r[0]).trim());
-      h += '<w:tr>' + r.map(function (c, ci) {
-        var t = String(c == null ? '' : c);
-        var bold = tot || (o.boldFirst && ci === 0);
-        var fill = (o.boldFirst && ci === 0) ? 'F3F0E9' : null;
-        var color = (t === MISS) ? 'B03A2E' : null;
-        return wcell(t, W[ci], bold, fill, color);
-      }).join('') + '</w:tr>';
-    });
-    return h + '</w:tbl>' + wp('', { size: 8, after: 0 });
-  }
-  function pbreak() { return '<w:p><w:r><w:br w:type="page"/></w:r></w:p>'; }
-
-  function docxXml(doc) {
-    var f = doc.f, K = doc.K, b = '';
-    doc.pages.forEach(function (pg, pi) {
-      if (pi > 0) b += pbreak();
-      if (pg.type === 'cover') {
-        b += wp(f[K + 'cv.kicker'], { size: 18, color: '9C4A2A', b: true, before: 1400, after: 120 });
-        b += wp(f[K + 'cv.name'], { size: 56, b: true, color: '161A1E', after: 120 });
-        b += wp(f[K + 'cv.sub'], { size: 28, b: true, color: '3C4147', after: 100 });
-        b += wp(f[K + 'cv.where'], { size: 20, after: 0 });
-        b += wp(f[K + 'cv.zone'], { size: 20, color: '6B7280', after: 800 });
-        b += wp(f[K + 'cv.conf'], { size: 17, b: true, color: '777D85', after: 0 });
-        b += wp(f[K + 'cv.cm'], { size: 17, color: '777D85', after: 0 });
-        b += wp(f[K + 'cv.date'], { size: 17, color: '777D85', after: 0 });
-        return;
-      }
-      if (pg.type === 'toc') {
-        b += wp('목차  CONTENTS', { size: 28, b: true, color: '161A1E', after: 160 });
-        pg.items.forEach(function (it) { b += wp((it.no ? it.no + '  ' : '      ') + it.title + '  ........  ' + it.page, { size: 20, after: 60 }); });
-        return;
-      }
-      b += wp((pg.no ? pg.no + '  ' : '') + pg.title, { size: 30, b: true, color: '161A1E', after: 60 });
-      pg.blocks.forEach(function (bl) {
-        if (bl.t === 'hl') b += wp(bl.v, { size: 28, b: true, color: '161A1E', after: 50 });
-        else if (bl.t === 'lead') { if (bl.v) b += wp(bl.v, { size: 20, after: 80 }); }
-        else if (bl.t === 'sub') b += wp(bl.l, { size: 22, b: true, color: '9C4A2A', before: 160, after: 60 });
-        else if (bl.t === 'tiles') {
-          var labs = bl.items.map(function (it) { return it.l; });
-          var vals = bl.items.map(function (it) { return it.v; });
-          var notes = bl.items.map(function (it) { return it.n || ''; });
-          var rows = [vals]; if (notes.join('').trim()) rows.push(notes);
-          b += wtbl({ head: labs, rows: rows, widths: [2400, 2400, 2400, 2400] });
-        }
-        else if (bl.t === 'kv') b += wtbl({ rows: bl.rows.map(function (r) { return [r.l, r.v]; }), widths: [2200, 7400], boldFirst: true });
-        else if (bl.t === 'grid') b += wtbl({ head: bl.cols, rows: bl.rows, totalIdx: bl.total >= 0 ? bl.total : null });
-        else if (bl.t === 'bul') bl.items.forEach(function (it) { b += wp('• ' + it.v, { size: 19, after: 40 }); });
-        else if (bl.t === 'note' || bl.t === 'disclaim') b += wp(bl.v, { size: 17, color: '555B63', after: 60 });
-        else if (bl.t === 'contact') {
-          b += wp('CONTACT', { size: 16, b: true, color: '9C4A2A', before: 120, after: 30 });
-          b += wp('JK 캐피탈마켓', { size: 22, b: true, after: 20 });
-          b += wp(bl.name, { size: 32, b: true, after: 20 });
-          b += wp(bl.phone, { size: 20, after: 0 });
-          b += wp(bl.mail, { size: 20, after: 0 });
-          b += wp('Capital Markets · Advisory', { size: 16, color: '777D85', after: 100 });
-        }
-        else if (bl.t === 'src') b += wp(bl.v, { size: 15, color: '777D85', before: 200, after: 40 });
-      });
-    });
-    return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
-      '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>' + b +
-      '<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1134" w:right="1134" w:bottom="1134" w:left="1134"/></w:sectPr></w:body></w:document>';
-  }
-  function docxBlob(doc) {
-    var files = [
-      { name: '[Content_Types].xml', data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>' },
-      { name: '_rels/.rels', data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>' },
-      { name: 'word/document.xml', data: docxXml(doc) }
-    ];
-    return zipStore(files);
-  }
-  function dl(name, blob) {
-    var url = URL.createObjectURL(blob);
-    var a = document.createElement('a');
-    a.href = url; a.download = name;
-    document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(function () { URL.revokeObjectURL(url); }, 5000);
-  }
-  function dateStamp() { var d = new Date(); return d.getFullYear() + ('0' + (d.getMonth() + 1)).slice(-2) + ('0' + d.getDate()).slice(-2); }
-
-  /* 인쇄 창 — 브라우저 'PDF로 저장'으로 PDF가 됩니다. */
-  function printDoc(doc) {
-    if (!doc) return;
-    var base = location.href.replace(/[?#].*$/, '').replace(/[^\/]*$/, '');
-    var html = '<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>' + esc(doc.code) + ' — ' + esc(doc.name) + '</title>' +
-      '<link rel="stylesheet" href="' + base + 'assets/dev/cm-teaser.css?v=20261229a">' +
-      '<style>@page{size:A4;margin:0}@media print{html,body{background:#fff!important;margin:0!important}body.tmpwin .tmp-docwrap{padding:0;display:block;background:#fff}' +
-      'body.tmpwin .tmp-page{box-shadow:none!important;margin:0!important;page-break-after:always;break-after:page}body.tmpwin .tmp-page:last-child{page-break-after:auto;break-after:auto}}</style></head>' +
-      '<body class="tmpwin"><div class="tmp-docwrap">' + docHTML(doc, false) + '</div>' +
+  /* PDF — 780×540pt 인쇄 CSS(@page) 기반 벡터 인쇄/저장. 컨트롤 없는 문서 전용 창. */
+  function openPrint(doc, base) {
+    var cssBase = location.href.replace(/[?#].*$/, '').replace(/[^\/]*$/, '');
+    var html = '<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>' + esc(base) + '</title>' +
+      '<link rel="stylesheet" href="' + cssBase + 'assets/dev/cm-teaser.css?v=20261230a">' +
+      '<style>@page{size:780pt 540pt;margin:0}' +
+      '@media print{html,body{background:#fff!important;margin:0!important;padding:0!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}' +
+      'body.v3-pw{display:block;background:#fff;margin:0}.v3-pw .v3-doc{display:block;width:auto;background:#fff}' +
+      '.v3-pw .v3-slide{margin:0;box-shadow:none;page-break-after:always;break-after:page;page-break-inside:avoid}' +
+      '.v3-pw .v3-slide:last-child{page-break-after:auto;break-after:auto}}</style></head>' +
+      '<body class="v3-pw">' + docHTML(doc, false) +
       '<script>window.onload=function(){setTimeout(function(){try{window.focus();window.print();}catch(e){}},350);};<\/script></body></html>';
     var w = window.open('', '_blank');
-    if (!w) { if (window.naiToast) window.naiToast('팝업이 막혀 인쇄 창을 열지 못했습니다.', true); return; }
+    if (!w) { toast('팝업이 막혀 인쇄 창을 열지 못했습니다 — 팝업 허용 후 다시 시도해 주세요.', true); return; }
     w.document.open(); w.document.write(html); w.document.close();
   }
 
-  function copyText(doc) {
-    var t = plainText(doc);
-    function done(ok) { if (window.naiToast) window.naiToast(ok ? '본문 텍스트를 복사했습니다 (' + nf(t.length) + '자)' : '복사에 실패했습니다 — 인쇄·Word 저장을 이용해 주십시오.', !ok); }
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(t).then(function () { done(true); }, function () { fallback(); });
-    } else fallback();
-    function fallback() {
-      try {
-        var ta = document.createElement('textarea'); ta.value = t; ta.style.position = 'fixed'; ta.style.left = '-9999px';
-        document.body.appendChild(ta); ta.select(); var ok = document.execCommand('copy'); ta.remove(); done(!!ok);
-      } catch (e) { done(false); }
+  /* PPTX — PptxGenJS(로컬 vendor)로 780×540pt 슬라이드 · 네이티브 편집 가능 텍스트·표 */
+  var IMG_CACHE = {};
+  function fetchDataUrl(name) {
+    if (IMG_CACHE[name]) return Promise.resolve(IMG_CACHE[name]);
+    return fetch(assetUrl(name)).then(function (r) {
+      if (!r.ok) throw new Error('이미지 로드 실패: ' + name + ' (' + r.status + ')');
+      return r.blob();
+    }).then(function (b) {
+      return new Promise(function (res, rej) {
+        var fr = new FileReader();
+        fr.onload = function () { IMG_CACHE[name] = fr.result; res(fr.result); };
+        fr.onerror = function () { rej(new Error('이미지 변환 실패: ' + name)); };
+        fr.readAsDataURL(b);
+      });
+    });
+  }
+  function inPt(v) { return v / 72; }
+
+  function addOpToPptx(s, op, T, pptx) {
+    if (op.t === 'rect') {
+      s.addShape(pptx.ShapeType.rect, {
+        x: inPt(op.x), y: inPt(op.y), w: inPt(op.w), h: inPt(op.h),
+        fill: op.fill ? { color: hex(op.fill) } : { type: 'none' },
+        line: op.line ? { color: hex(op.line), width: op.lw } : { type: 'none' }
+      });
+    } else if (op.t === 'line') {
+      s.addShape(pptx.ShapeType.line, {
+        x: inPt(op.x1), y: inPt(op.y1), w: inPt(op.x2 - op.x1), h: inPt(op.y2 - op.y1),
+        line: { color: hex(op.color), width: op.lw, beginArrowType: 'none', endArrowType: 'none' }
+      });
+    } else if (op.t === 'img') {
+      s.addImage({ data: IMG_CACHE[op.name], x: inPt(op.x), y: inPt(op.y), w: inPt(op.w), h: inPt(op.h) });
+    } else if (op.t === 'text') {
+      var runs = [];
+      op.paras.forEach(function (p, pi) {
+        var lastP = pi === op.paras.length - 1;
+        p.forEach(function (r, ri) {
+          var ov = r.ov || {};
+          var lastRun = ri === p.length - 1;
+          var o = {
+            fontSize: ov.size || op.size,
+            bold: (ov.bold !== undefined ? ov.bold : op.bold),
+            color: hex(ov.color || op.color),
+            fontFace: 'Noto Sans KR',
+            align: op.align,
+            breakLine: lastRun,
+            lineSpacingMultiple: op.leading
+          };
+          if (op.spaceAfter && lastRun && !lastP) o.paraSpaceAfter = op.spaceAfter;
+          runs.push({ text: String(r.t == null ? '' : r.t), options: o });
+        });
+      });
+      s.addText(runs, {
+        x: inPt(op.x), y: inPt(op.y), w: inPt(op.w), h: inPt(op.h),
+        margin: 0, fontFace: 'Noto Sans KR', valign: op.valign, align: op.align, fit: 'none', wrap: true, isTextBox: true
+      });
+    } else if (op.t === 'table') {
+      var rows = op.rows.map(function (row, ri) {
+        return row.map(function (raw, ci) {
+          var cs = cellSpec(op, ri, ci, raw, T);
+          var textArr = [{ text: cs.text, options: { fontSize: cs.size, bold: cs.bold, color: hex(cs.color), fontFace: 'Noto Sans KR', align: cs.align, breakLine: !!cs.sub } }];
+          if (cs.sub) textArr.push({ text: cs.sub, options: { fontSize: cs.subSize, color: hex(cs.subColor), fontFace: 'Noto Sans KR', align: cs.align, bold: false, breakLine: true } });
+          return {
+            text: textArr,
+            options: {
+              fill: cs.fill ? { color: hex(cs.fill) } : { type: 'none' },
+              color: hex(cs.color), bold: cs.sub ? undefined : cs.bold, fontSize: cs.size, align: cs.align, valign: 'middle',
+              margin: [1.5, cs.pad, 1.5, cs.pad], fontFace: 'Noto Sans KR', lineSpacingMultiple: 1.16
+            }
+          };
+        });
+      });
+      s.addTable(rows, {
+        x: inPt(op.x), y: inPt(op.y), w: inPt(op.w), colW: op.colW.map(inPt), rowH: op.heights.map(inPt),
+        autoPage: false, border: { type: 'solid', pt: 0.6, color: hex(op.border) }, margin: 0,
+        fontFace: 'Noto Sans KR', valign: 'middle', fill: { type: 'none' }, firstRow: false, bandRow: false
+      });
     }
   }
 
-  /* ── 상태·병합 ─────────────────────────────────────────────────────────── */
-  function toast(m, err) { if (window.naiToast) window.naiToast(m, !!err); }
-  function stOf(id) {
-    if (!ST.p[id] || typeof ST.p[id] !== 'object') ST.p[id] = { kind: 'teaser', f: {}, tb: {} };
-    var s = ST.p[id]; if (!s.f) s.f = {}; if (!s.tb) s.tb = {}; if (!s.kind) s.kind = 'teaser';
-    return s;
+  function buildPptx(doc) {
+    if (typeof window.PptxGenJS === 'undefined') return Promise.reject(new Error('PptxGenJS 라이브러리가 로드되지 않았습니다.'));
+    var pptx = new window.PptxGenJS();
+    pptx.defineLayout({ name: 'NAIV3', width: W / 72, height: H / 72 });
+    pptx.layout = 'NAIV3';
+    pptx.author = 'NAI Korea';
+    pptx.company = 'NAI Korea Capital Markets · Advisory';
+    pptx.title = doc.D.name + ' — ' + doc.docLabel;
+    pptx.subject = doc.docLabel;
+    var names = {};
+    doc.slides.forEach(function (sd) { sd.slide.ops.forEach(function (op) { if (op.t === 'img') names[op.name] = 1; }); });
+    var nameList = Object.keys(names);
+    return Promise.all(nameList.map(fetchDataUrl)).then(function () {
+      doc.slides.forEach(function (sd) {
+        var s = pptx.addSlide();
+        s.background = { color: hex(sd.slide.bg) };
+        sd.slide.ops.forEach(function (op) { addOpToPptx(s, op, doc.theme, pptx); });
+      });
+      return pptx.writeFile({ fileName: fileBase(doc) + '.pptx' });
+    });
   }
-  function cleanTable(rows) {
-    if (!Array.isArray(rows)) return [];
-    return rows.map(function (r) { return (Array.isArray(r) ? r : [r]).map(function (c) { return c == null ? '' : String(c); }); });
+
+  function doDownload(doc) {
+    var st = doc.st;
+    var wantPdf = fmtOn(st, 'pdf'), wantPptx = fmtOn(st, 'pptx');
+    if (!wantPdf && !wantPptx) { toast('다운로드 포맷을 하나 이상 선택하세요 — [✓] PDF · [✓] PPTX', true); return; }
+    var base = fileBase(doc);
+    if (wantPdf) openPrint(doc, base);   /* 클릭 이벤트 안에서 동기로 창을 열어 팝업 차단을 피함 */
+    if (wantPptx) {
+      toast('PPTX 생성 중… (' + base + '.pptx)');
+      buildPptx(doc).then(function () {
+        toast('PPTX 저장 완료 — ' + base + '.pptx');
+      }, function (e) {
+        toast('PPTX 생성 실패: ' + (e && e.message ? e.message : e), true);
+      });
+    }
   }
-  function merged(id, p, kind) {
-    var st = stOf(id), d = defaultsFor(p), K = kind === 'im' ? 'i.' : 't.';
-    var f = {}, tb = {};
-    Object.keys(d.f).forEach(function (k) { f[k] = (k in st.f) ? cleanBrand(st.f[k]) : d.f[k]; });
-    Object.keys(st.f).forEach(function (k) { if (!(k in f) && k.indexOf(K) === 0 && k.indexOf('.r.') < 0 && k.indexOf('.b') < 0) f[k] = cleanBrand(st.f[k]); });
-    Object.keys(d.tb).forEach(function (k) { tb[k] = st.tb[k] ? cleanTable(st.tb[k]) : d.tb[k]; });
-    return { f: f, tb: tb, df: d.f, dtb: d.tb, st: st };
+
+  /* ═════════════════════════════════════════════════════════════════════════
+     편집기 화면 — 선택형 컨트롤 5종 (문서 유형 · 포맷 테마 · 목차 섹션 · 담당자 · 다운로드)
+     ═════════════════════════════════════════════════════════════════════════ */
+  var CUR = null, SAVE_T = null, LAST_SAVE = '', DOC_PX_W = 1040;   /* 780pt = 1040px */
+
+  function group(label, body, cls) {
+    return '<div class="v3-grp' + (cls ? ' v3-grp-' + cls : '') + '"><div class="v3-gl">' + label + '</div>' + body + '</div>';
   }
-  function changedCount(st, kind) {
-    var K = kind === 'im' ? 'i.' : 't.', n = 0;
-    Object.keys(st.f || {}).forEach(function (k) { if (k.indexOf(K) === 0) n++; });
-    Object.keys(st.tb || {}).forEach(function (k) { if (k.indexOf(K) === 0) n++; });
-    return n;
+  function docButtons(docType) {
+    var seg = [['tm', 'TM'], ['im', 'IM'], ['flyer', 'Leasing Flyer']];
+    return '<div class="tm-seg" role="group" aria-label="문서 유형">' + seg.map(function (s) {
+      return '<button type="button" data-v3-doc="' + s[0] + '" class="' + (docType === s[0] ? 'on' : '') + '" title="' + esc(DOCTYPE_LABEL[s[0]]) + '">' + s[1] + '</button>';
+    }).join('') + '</div>';
   }
-  function ensureTb(tk) {
-    if (!CUR.st.tb[tk]) { CUR.st.tb[tk] = clone(CUR.doc.tb[tk] || []); }
-    CUR.doc.tb[tk] = CUR.st.tb[tk];
-    return CUR.st.tb[tk];
+  function themeButtons(cur) {
+    return '<div class="v3-th" role="group" aria-label="포맷 테마">' + ['A', 'B', 'C'].map(function (k) {
+      var T = themeOf(k);
+      return '<button type="button" class="v3-thb' + (cur === k ? ' on' : '') + '" data-v3-theme="' + k + '" title="' + esc(T.label) + '">' +
+        '<span class="v3-sw"><i style="background:' + T.primary + '"></i><i style="background:' + T.accent + '"></i><i style="background:' + T.coverBg + ';border:1px solid #cbd5e1"></i></span>' +
+        esc(T.name) + '</button>';
+    }).join('') + '</div>';
   }
-  function pushHist() {
-    if (!CUR || !CUR.editing) return;
-    var id = CUR.id, a = HIST[id] || (HIST[id] = []);
-    var snap = JSON.stringify({ f: CUR.st.f, tb: CUR.st.tb });
-    if (a.length && a[a.length - 1] === snap) return;
-    a.push(snap); if (a.length > 30) a.shift();
+  function sectionChecks(docType, st) {
+    var defs = SECTIONS[docType];
+    return defs.map(function (s) {
+      if (docType === 'flyer') {
+        return '<label class="v3-chk"><input type="checkbox" data-v3-sec="' + s.id + '" checked disabled><span>' + esc(s.label) + ' · 1페이지</span></label>';
+      }
+      var on = secOn(st, docType, s.id);
+      return '<label class="v3-chk"><input type="checkbox" data-v3-sec="' + s.id + '"' + (on ? ' checked' : '') + '><span>' + (s.no ? '<b>' + s.no + '</b> ' : '') + esc(s.label) + '</span></label>';
+    }).join('');
   }
-  function scheduleSave() {
-    clearTimeout(SAVE_T);
-    SAVE_T = setTimeout(function () { save(); LAST_SAVE = hhmm(); updateStat(); checkOverflow(); }, 350);
+  function contactChecks(st) {
+    return CONTACTS.map(function (c) {
+      var extra = (c.id === 'lisa') ? ' title="황지영 매니저 휴대번호 확인 메모: 010-7316-0452 가능성 — 기본 표기 010-4812-4676"' : '';
+      return '<label class="v3-chk"' + extra + '><input type="checkbox" data-v3-ct="' + c.id + '"' + (st.contacts[c.id] !== false ? ' checked' : '') + '><span>' + esc(c.name) + '</span></label>';
+    }).join('');
   }
-  function updateStat() {
-    var el = document.getElementById('tmStat');
-    if (!el || !CUR || !CUR.editing) return;
-    var n = changedCount(CUR.st, CUR.kind);
-    el.innerHTML = '고친 칸 <b>' + n + '</b> · ' + (LAST_SAVE ? '자동 저장 ' + esc(LAST_SAVE) : (n ? '이 브라우저에 저장됨' : 'DB 자동값 그대로'));
+  function fmtChecks(st) {
+    return '<label class="v3-chk v3-chk-fmt"><input type="checkbox" data-v3-fmt="pdf"' + (fmtOn(st, 'pdf') ? ' checked' : '') + '><span>PDF</span></label>' +
+      '<label class="v3-chk v3-chk-fmt"><input type="checkbox" data-v3-fmt="pptx"' + (fmtOn(st, 'pptx') ? ' checked' : '') + '><span>PPTX</span></label>';
   }
+  function updateStat(doc) {
+    var el = document.getElementById('v3Stat'); if (!el || !doc) return;
+    var n = Object.keys(doc.st.f || {}).length;
+    el.innerHTML = '<b>' + doc.total + '</b>페이지 · 글자 편집 <b>' + n + '</b>' + (LAST_SAVE ? ' · 저장 ' + esc(LAST_SAVE) : '');
+  }
+  function renderEditor(v, id) {
+    var doc = getDoc(id);
+    if (!doc) return renderList(v);
+    CUR = doc;
+    var st = doc.st, p = doc.p;
+    var title = doc.isSample ? (doc.D.name + ' (가상 샘플)') : (p ? p.name : id);
+    var badges = doc.isSample ? '<span class="tm-badge">SAMPLE · 가상 자산</span>' :
+      ('<span class="tm-badge">' + esc(p.sec || '') + '</span>' + (zoneOf(p) ? '<span class="tm-badge">' + esc(zoneOf(p)) + '</span>' : ''));
+    var h = '<div class="tm-wrap tm-ed v3-wrap">' +
+      '<div class="tm-top v3-top"><div class="tm-top1">' +
+        '<a class="tm-back" href="#/tm">← 티저·TM</a><h1>' + esc(title) + '</h1>' + badges +
+        '<span class="sp"></span><span class="tm-stat" id="v3Stat"></span>' +
+        '<button type="button" class="btn sm" data-v3-act="reset" title="문서 글자 편집을 모두 지우고 DB 자동값으로 되돌립니다">↺ 글자 편집 초기화</button>' +
+      '</div>' +
+      '<div class="v3-ctl">' +
+        group('① 문서 유형', docButtons(doc.docType)) +
+        group('② 포맷 테마', themeButtons(st.theme)) +
+        group('③ 목차 (섹션)', '<div class="v3-checks v3-checks-sec">' + sectionChecks(doc.docType, st) + '</div>', 'sec') +
+        group('④ 담당자', '<div class="v3-checks v3-checks-ct">' + contactChecks(st) + '</div>', 'ct') +
+        group('⑤ 다운로드', '<div class="v3-checks v3-checks-fmt">' + fmtChecks(st) + '</div>' +
+          '<button type="button" class="btn sm pri v3-dl" data-v3-act="download" title="선택한 포맷으로 내려받습니다 — 파일명 NAI_{TM|IM|LeasingFlyer}_{자산명}_{YYYYMMDD}">⬇ 다운로드</button>', 'dl') +
+      '</div>' +
+      '<div class="v3-hint"><b>' + esc(DOCTYPE_LABEL[doc.docType]) + '</b> · ' + doc.total + '페이지 · 포맷 ' + esc(doc.theme.name) + ' · 담당 ' + doc.sel.length + '명 — 문서의 글자를 눌러 바로 고칠 수 있고, 고친 값·선택 상태는 이 브라우저에 자산별로 저장됩니다. 목차 슬라이드의 체크박스 행을 눌러도 섹션이 토글됩니다.</div>' +
+      '</div>' +
+      '<div class="tmp-docwrap v3-docwrap" id="tmDocWrap">' + docHTML(doc, true) + '</div>' +
+      '</div>';
+    v.innerHTML = h;
+    updateStat(doc);
+    fitDoc();
+  }
+
   function readText(el) {
     var t = String(el.innerText == null ? el.textContent : el.innerText);
     return t.replace(/\u00a0/g, ' ').replace(/\s*\n\s*/g, ' ').trim();
   }
-
-  /* ── 편집 이벤트 ───────────────────────────────────────────────────────── */
-  function onInput(e) {
-    if (!CUR || !CUR.editing) return;
-    var el = e.target && e.target.closest ? e.target.closest('[data-tk],[data-tb]') : null;
-    if (!el) return;
-    var v = readText(el);
-    if (el.hasAttribute('data-tk')) {
-      var k = el.getAttribute('data-tk');
-      var cur = CUR.doc.f[k] == null ? '' : CUR.doc.f[k];
-      if (v === cur) return;
-      CUR.doc.f[k] = v;
-      if (CUR.df[k] != null && v === CUR.df[k]) delete CUR.st.f[k]; else CUR.st.f[k] = v;
-      if (el.classList && (k.indexOf('.hl') >= 0)) el.classList.toggle('miss', v === MISS);
-    } else {
-      var tk = el.getAttribute('data-tb'), r = Number(el.getAttribute('data-r')), c = Number(el.getAttribute('data-c'));
-      var rows = ensureTb(tk);
-      if (!rows[r]) return;
-      if (rows[r][c] === v) return;
-      rows[r][c] = v;
-      el.classList.remove('miss');
-      if (v === MISS) el.classList.add('miss');
-    }
-    scheduleSave();
-    updateStat();
-  }
-  function onKeyDown(e) {
-    if (!CUR || !CUR.editing) return;
-    var el = e.target && e.target.closest ? e.target.closest('[data-tk],[data-tb]') : null;
-    if (!el) return;
-    if (e.key === 'Enter') { e.preventDefault(); }
-    else if (e.key === 'Escape') { el.blur(); }
-  }
-  function onPaste(e) {
-    if (!CUR || !CUR.editing) return;
-    var el = e.target && e.target.closest ? e.target.closest('[data-tk],[data-tb]') : null;
-    if (!el) return;
-    e.preventDefault();
-    var t = '';
-    try { t = (e.clipboardData || window.clipboardData).getData('text/plain') || ''; } catch (er) { /* noop */ }
-    t = t.replace(/\s+/g, ' ').trim();
-    try { document.execCommand('insertText', false, t); } catch (er) { /* noop */ }
-  }
-  function onFocusIn(e) {
-    if (!CUR || !CUR.editing) return;
-    var el = e.target && e.target.closest ? e.target.closest('[data-tk],[data-tb]') : null;
-    if (el) pushHist();
-  }
-  function doAct(a) {
-    if (!CUR || !CUR.doc) return;
-    if (a === 'print') printDoc(CUR.doc);
-    else if (a === 'docx') { dl(CUR.doc.code + '_' + dateStamp() + '.docx', docxBlob(CUR.doc)); toast('Word 파일을 내려받았습니다 — ' + CUR.doc.code + '.docx'); }
-    else if (a === 'copy') copyText(CUR.doc);
-    else if (a === 'undo') undo();
-    else if (a === 'reset') resetKind();
-  }
-  function onClick(e) {
-    var t = e.target; if (!t || !t.closest) return;
-    var kb = t.closest('[data-tmk-kind]');
-    if (kb) { e.preventDefault(); if (CUR && CUR.editing) { CUR.st.kind = kb.getAttribute('data-tmk-kind') === 'im' ? 'im' : 'teaser'; save(); rerenderKeep(); } return; }
-    var act = t.closest('[data-tmk-act]');
-    if (act) { e.preventDefault(); doAct(act.getAttribute('data-tmk-act')); return; }
-    var add = t.closest('[data-tmk-addrow]');
-    if (add) {
-      e.preventDefault(); if (!CUR || !CUR.editing) return;
-      pushHist(); var tk = add.getAttribute('data-tmk-addrow'); var rows = ensureTb(tk);
-      var n = (rows[0] ? rows[0].length : 3); var nr = []; for (var i = 0; i < n; i++) nr.push('');
-      rows.push(nr); save(); LAST_SAVE = hhmm(); rerenderKeep(); return;
-    }
-    var del = t.closest('[data-tmk-delrow]');
-    if (del) {
-      e.preventDefault(); if (!CUR || !CUR.editing) return;
-      var pv = String(del.getAttribute('data-tmk-delrow')).split('|'); var tk2 = pv[0], ri = Number(pv[1]);
-      pushHist(); var rows2 = ensureTb(tk2); if (rows2.length <= 1) { toast('마지막 행은 지울 수 없습니다.', true); return; }
-      rows2.splice(ri, 1); save(); LAST_SAVE = hhmm(); rerenderKeep(); return;
-    }
-  }
-  function rerenderKeep() {
-    if (!CUR || !CUR.editing) return;
-    var v = document.getElementById('view'), p = propOf(CUR.id); if (!p) return;
-    var y = window.scrollY; LAST_SAVE = LAST_SAVE || hhmm();
-    renderEditor(v, p);
+  function rerender() {
+    var v = document.getElementById('view'); if (!v || !CUR) return;
+    var id = CUR.id, y = window.scrollY;
+    renderEditor(v, id);
     window.scrollTo(0, y);
-  }
-  function resetKind() {
-    if (!CUR || !CUR.editing) return;
-    pushHist();
-    var K = CUR.kind === 'im' ? 'i.' : 't.';
-    Object.keys(CUR.st.f).forEach(function (k) { if (k.indexOf(K) === 0) delete CUR.st.f[k]; });
-    Object.keys(CUR.st.tb).forEach(function (k) { if (k.indexOf(K) === 0) delete CUR.st.tb[k]; });
-    save(); LAST_SAVE = hhmm(); rerenderKeep();
-    toast('DB 자동값으로 되돌렸습니다 — 되돌리기로 복구할 수 있습니다.');
-  }
-  function undo() {
-    if (!CUR || !CUR.editing) return;
-    var a = HIST[CUR.id] || [];
-    if (!a.length) { toast('되돌릴 변경이 없습니다.'); return; }
-    var s = JSON.parse(a.pop());
-    CUR.st.f = s.f || {}; CUR.st.tb = s.tb || {};
-    save(); LAST_SAVE = hhmm(); rerenderKeep();
   }
   function fitDoc() {
     var wrap = document.getElementById('tmDocWrap'); if (!wrap) return;
-    var doc = wrap.firstElementChild; if (!doc) return;
-    var w = wrap.clientWidth - 26;
-    var s = Math.min(1, w / 794);
-    try { doc.style.zoom = (s < 0.999) ? String(Math.max(0.3, s)) : ''; } catch (e) { /* noop */ }
-  }
-  function checkOverflow() {
-    var wrap = document.getElementById('tmDocWrap'); if (!wrap) return;
-    Array.prototype.forEach.call(wrap.querySelectorAll('.tmp-page'), function (pg) {
-      var body = pg.querySelector('.tmp-body'); if (!body) { pg.setAttribute('data-over', '0'); return; }
-      var flow = body.querySelector('.tmp-flow'); if (!flow) { pg.setAttribute('data-over', '0'); return; }
-      var over = flow.scrollHeight > body.clientHeight + 2;
-      if (!over) {
-        var br = body.getBoundingClientRect().bottom, kids = flow.children;
-        if (kids.length) over = kids[kids.length - 1].getBoundingClientRect().bottom > br + 1;
-      }
-      pg.classList.toggle('tmp-over', over);
-      pg.setAttribute('data-over', over ? '1' : '0');
-    });
+    var docEl = wrap.querySelector('.v3-doc'); if (!docEl) return;
+    var w = wrap.clientWidth - 24;
+    var z = Math.min(1, w / DOC_PX_W);
+    try { docEl.style.zoom = (z < 0.995) ? String(Math.max(0.3, z)) : ''; } catch (e) { /* noop */ }
   }
 
-  /* ── 목록 화면 ─────────────────────────────────────────────────────────── */
+  /* ── 이벤트 ────────────────────────────────────────────────────────────── */
+  function onClick3(e) {
+    var t = e.target; if (!t || !t.closest || !CUR) return;
+    var db = t.closest('[data-v3-doc]');
+    if (db) { e.preventDefault(); CUR.st.docType = db.getAttribute('data-v3-doc'); save(); rerender(); return; }
+    var tb = t.closest('[data-v3-theme]');
+    if (tb) { e.preventDefault(); CUR.st.theme = tb.getAttribute('data-v3-theme'); save(); rerender(); return; }
+    var act = t.closest('[data-v3-act]');
+    if (act) {
+      e.preventDefault();
+      var a = act.getAttribute('data-v3-act');
+      if (a === 'download') doDownload(CUR);
+      else if (a === 'reset') {
+        if (Object.keys(CUR.st.f || {}).length) {
+          if (window.confirm('이 문서에서 고친 글자를 모두 지우고 DB 자동값으로 되돌릴까요?')) {
+            CUR.st.f = {}; save(); rerender(); toast('글자 편집을 되돌렸습니다.');
+          }
+        } else toast('되돌릴 글자 편집이 없습니다.');
+      }
+      return;
+    }
+    var tg = t.closest('[data-v3-togglesec]');
+    if (tg) {
+      e.preventDefault();
+      var sid = tg.getAttribute('data-v3-togglesec');
+      if (CUR.docType === 'flyer') { toast('리징 플라이어는 1페이지 단일 문서입니다.'); return; }
+      var o = CUR.st.sec[CUR.docType] || (CUR.st.sec[CUR.docType] = {});
+      var cur = secOn(CUR.st, CUR.docType, sid);
+      o[sid] = !cur;
+      save(); rerender();
+      return;
+    }
+  }
+  function onChange3(e) {
+    var t = e.target; if (!t || !CUR || !t.hasAttribute) return;
+    if (t.hasAttribute('data-v3-sec')) {
+      if (CUR.docType === 'flyer') { t.checked = true; return; }
+      var o = CUR.st.sec[CUR.docType] || (CUR.st.sec[CUR.docType] = {});
+      o[t.getAttribute('data-v3-sec')] = !!t.checked;
+      save(); rerender();
+      return;
+    }
+    if (t.hasAttribute('data-v3-ct')) {
+      CUR.st.contacts[t.getAttribute('data-v3-ct')] = !!t.checked;
+      save(); rerender();
+      return;
+    }
+    if (t.hasAttribute('data-v3-fmt')) {
+      CUR.st.exportFmt[t.getAttribute('data-v3-fmt')] = !!t.checked;
+      save(); rerender();
+      return;
+    }
+  }
+  function onInput3(e) {
+    var t = e.target;
+    if (!t || !CUR || !t.getAttribute || !t.getAttribute('data-v3-k')) return;
+    var k = t.getAttribute('data-v3-k');
+    CUR.st.f[k] = readText(t);
+    LAST_SAVE = hhmm();
+    clearTimeout(SAVE_T);
+    SAVE_T = setTimeout(function () { save(); updateStat(CUR); }, 300);
+    updateStat(CUR);
+  }
+  function onKeyDown3(e) {
+    var t = e.target;
+    if (!t || !t.getAttribute || !t.getAttribute('data-v3-k')) return;
+    if (e.key === 'Enter') e.preventDefault();
+    else if (e.key === 'Escape') t.blur();
+  }
+  function onPaste3(e) {
+    var t = e.target;
+    if (!t || !t.getAttribute || !t.getAttribute('data-v3-k')) return;
+    e.preventDefault();
+    var txt = '';
+    try { txt = (e.clipboardData || window.clipboardData).getData('text/plain') || ''; } catch (er) { /* noop */ }
+    txt = txt.replace(/\s+/g, ' ').trim();
+    try { document.execCommand('insertText', false, txt); } catch (er) { /* noop */ }
+  }
+  function bind(v) {
+    if (v.__v3Bound) return;
+    v.__v3Bound = 1;
+    v.addEventListener('click', onClick3);
+    v.addEventListener('change', onChange3);
+    v.addEventListener('input', onInput3);
+    v.addEventListener('keydown', onKeyDown3);
+    v.addEventListener('paste', onPaste3);
+    window.addEventListener('resize', function () { if (CUR) fitDoc(); });
+  }
+
+  /* ═════════════════════════════════════════════════════════════════════════
+     목록 화면
+     ═════════════════════════════════════════════════════════════════════════ */
+  var UI = { q: '', sec: 'ALL', limit: 60 };
+  var UKEY = 'jkcm:tm:ui:v3';
+  try { var u0 = JSON.parse(localStorage.getItem(UKEY) || '{}'); if (u0) { UI.q = u0.q || ''; UI.sec = u0.sec || 'ALL'; UI.limit = u0.limit || 60; } } catch (e) { /* noop */ }
+  function saveUI() { try { localStorage.setItem(UKEY, JSON.stringify(UI)); } catch (e) { /* noop */ } }
+
   var REAL = [
     ['nai_tm_osan_kcar_20261123', '오산 케이카 직영센터 — Teaser Memorandum', '7p · 891KB · 2026.11.23 · NAI Korea TM 실물'],
     ['nai_teaser_icheon_deokpyeong_20261120', '이천 덕평 물류센터 — 블라인드 Teaser', '7p · 282KB · 2026.11.20 · NAI Korea Teaser 실물'],
@@ -975,22 +2448,14 @@
     return '<button type="button" class="tm-chip' + (UI.sec === v ? ' on' : '') + '" data-tmsec="' + esc(v) + '">' + esc(label) + ' <i>' + nf(n) + '</i></button>';
   }
   function sampleBlockHTML() {
-    function card(k, t, d, href) {
-      return '<div class="tm-scard"><span class="k">' + esc(k) + '</span><b>' + esc(t) + '</b><p>' + esc(d) + '</p>' +
-        '<div class="tm-sacts"><a class="pri" href="' + href + '">샘플 열기 →</a><span style="font-size:11.5px;color:var(--faint);align-self:center">인쇄·Word 저장 가능</span></div></div>';
-    }
-    var h = '<div class="tm-samples"><h2>TM 샘플</h2>' +
-      '<p class="tm-slead">통일 양식으로 만든 견본 두 편입니다. 수치는 모두 예시(가상 자산)이고 캐마(JK 캐피탈마켓) 브랜드로만 작성했습니다 — 외부 자문사 표기·직원 연락처는 넣지 않았습니다.</p>' +
-      '<div class="tm-scards">' +
-      card('SAMPLE · TEASER', '티저 샘플 — 샘플 오피스 빌딩 (가상)',
-        '자산 소개 1종 · 표지 + 5개 장 + 담당 연락처(7장). 작은 오피스 자산을 예시로 자산 개요 · 입지·교통 · 건물·면적 · 임대 현황 · 소유·거래 여건·유의사항 · 연락처 구조를 보여 줍니다.', '#/tm/sample-teaser') +
-      card('SAMPLE · IM', 'IM 샘플 — 샘플 마이스트림 물류센터 (가상)',
-        '티저 확장형 · 표지 · 목차 · 6개 장 · 담당 연락처(9장). 2개동·층별 면적·임차인 2개사 등 facts가 많은 물류 자산을 예시로 IM이 채워지는 태를 보여 줍니다.', '#/tm/sample-im') +
-      '</div>' +
-      '<div class="tm-real"><h3>실물 NAI Korea TM·Teaser (양식 원본)</h3><ul>' + REAL.map(function (r) {
+    var h = '<div class="tm-samples"><h2>v3 시안 샘플 — 테헤란 스퀘어 타워 (가상 샘플)</h2>' +
+      '<p class="tm-slead">NAI Korea v3 리뉴얼 사양(2026-12-30)의 가상 자산 샘플입니다. 수치는 모두 예시이며 실제 자산·시세와 무관합니다. 문서 유형(TM 6p · IM 13p · Leasing Flyer 1p)과 포맷 A/B/C를 모두 전환해 볼 수 있습니다.</p>' +
+      '<div class="tm-scards"><div class="tm-scard"><span class="k">SAMPLE · NAI Korea v3</span><b>테헤란 스퀘어 타워 (가상 샘플)</b>' +
+      '<p>GBD 핵심 입지 · 지하 5층~지상 18층 · 연면적 21,487.60㎡(6,500.00평) · 임대율 94.2% · WALE 3.8년 · NOI 5,312.4백만원</p>' +
+      '<div class="tm-sacts"><a class="pri" href="#/tm/' + SAMPLE_ID + '?d=tm">TM 열기 →</a><a href="#/tm/' + SAMPLE_ID + '?d=im">IM 열기</a><a href="#/tm/' + SAMPLE_ID + '?d=flyer">Leasing Flyer</a></div></div></div>' +
+      '<div class="tm-real"><h3>실물 NAI Korea TM·Teaser (원본 양식 참고)</h3><ul>' + REAL.map(function (r) {
         return '<li><img src="assets/tm/samples/' + r[0] + '_p1.jpg" alt="" loading="lazy"><div><a href="assets/tm/samples/' + r[0] + '.pdf" target="_blank" rel="noopener">' + esc(r[1]) + '</a><span class="sub">' + esc(r[2]) + '</span></div></li>';
-      }).join('') + '</ul>' +
-      '<p class="tm-notice" style="margin-top:8px">참고용 실물 NAI Korea 자료입니다(양식의 원본). 원문에는 NAI Korea 표기와 NAI 직원 연락처가 있으니 대외 배포하지 마십시오. 캐마에서 쓰는 티저·IM은 위 통일 양식(캐마 브랜드)로 만듭니다.</p></div></div>';
+      }).join('') + '</ul></div></div>';
     return h;
   }
   function renderList(v) {
@@ -1006,13 +2471,12 @@
       return [p.name, p.where, p.owner, p.id, p.status, p.zone, p.region, p.sec].join(' ').toLowerCase().indexOf(q) >= 0;
     });
     var h = '<div class="tm-wrap">';
-    h += '<div class="phead"><div><p class="k">TEASER · INFORMATION MEMORANDUM</p><h1>티저·TM</h1>' +
-      '<p class="lead">물건을 고르면 물건 DB 값으로 채운 <b>티저(TEASER MEMORANDUM)</b>·<b>IM(INFORMATION MEMORANDUM)</b> 초안이 바로 열립니다. 양식은 기존 매각자문 TM·Teaser 7장 구성을 하나로 통일했고, 자산 소개 사실 항목만 싣습니다(사업성·밸류에이션 없음). 없는 값은 비우지 않고 <b>미확보</b>로 둡니다.</p></div>' +
-      '<span class="sp"></span><div class="asof">물건 DB 기준 ' + esc(META().asof || '') + '<br>블라인드 운영 · JK 캐피탈마켓</div></div>';
+    h += '<div class="phead"><div><p class="k">NAI KOREA v3 — TEASER MEMORANDUM · INFORMATION MEMORANDUM · LEASING FLYER</p><h1>티저·TM</h1>' +
+      '<p class="lead">물건을 고르면 물건 DB 값으로 채운 <b>TM</b>·<b>IM</b>·<b>Leasing Flyer</b> 문서가 NAI Korea v3 양식(780×540pt 가로)으로 열립니다. <b>문서 유형 · 포맷 테마(A/B/C) · 목차(섹션) · 담당자(1~5명) · 다운로드(PDF·PPTX)</b> 5가지를 선택해 내려받습니다. 없는 값은 비우지 않고 <b>미확보</b>로 둡니다.</p></div>' +
+      '<span class="sp"></span><div class="asof">물건 DB 기준 ' + esc(META().asof || '') + '<br>NAI Korea · Capital Markets · Advisory</div></div>';
     h += '<div class="tm-tools"><input type="search" id="tmQ" placeholder="물건명·소재지·운용사·용도 검색" value="' + esc(UI.q || '') + '" autocomplete="off">' +
-      secChip('ALL', '전체', all.length) + secs.map(function (s) { return secChip(s, s, all.filter(function (p) { return p.sec === s; }).length); }).join('') +
-      '</div>';
-    h += '<div class="tm-lst"><div class="tm-lrow hd"><div>물건 · 소재지</div><div>용도</div><div class="c-zone">권역</div><div class="c-area">면적</div><div class="c-own">소유 · 운용</div><div class="c-mat">만기</div><div class="tm-cta">TM</div></div>';
+      secChip('ALL', '전체', all.length) + secs.map(function (s) { return secChip(s, s, all.filter(function (p) { return p.sec === s; }).length); }).join('') + '</div>';
+    h += '<div class="tm-lst"><div class="tm-lrow hd"><div>물건 · 소재지</div><div>용도</div><div class="c-zone">권역</div><div class="c-area">면적</div><div class="c-own">소유 · 운용</div><div class="c-mat">만기</div><div class="tm-cta">문서</div></div>';
     var shown = list.slice(0, UI.limit);
     if (!shown.length) h += '<div class="tm-empty">조건에 맞는 물건이 없습니다. 검색어를 지우거나 다른 용도를 눌러 보십시오.</div>';
     shown.forEach(function (p) {
@@ -1023,11 +2487,11 @@
         '<div class="c-area">' + esc(clip(sz, 20) || '—') + '</div>' +
         '<div class="c-own">' + esc(clip(p.owner || '—', 16)) + '</div>' +
         '<div class="c-mat">' + esc(p.mat || '—') + '</div>' +
-        '<div class="tm-cta"><a href="#/tm/' + esc(p.id) + '">TM 작성</a><a class="im" href="#/tm/' + esc(p.id) + '?k=im">IM</a></div></div>';
+        '<div class="tm-cta"><a href="#/tm/' + esc(p.id) + '?d=tm">TM</a><a class="im" href="#/tm/' + esc(p.id) + '?d=im">IM</a><a class="fl" href="#/tm/' + esc(p.id) + '?d=flyer">Flyer</a></div></div>';
     });
     h += '</div>';
     if (list.length > shown.length) h += '<div class="tm-more"><button type="button" class="btn sm" id="tmMore">더 보기 (' + nf(list.length - shown.length) + ')</button></div>';
-    h += '<p class="tm-notice">목록 ' + nf(list.length) + '건 / 물건 DB ' + nf(all.length) + '건. 검색어와 용도 필터는 이 브라우저에 기억됩니다. 각 행의 <b>TM 작성</b>을 누르면 그 물건의 티저 초안이, <b>IM</b>을 누르면 IM 초안이 바로 열립니다. 물건 상세(↗ 물건 탭)의 <b>📄 티저·TM 작성</b> 버튼으로도 열립니다.</p>';
+    h += '<p class="tm-notice">목록 ' + nf(list.length) + '건 / 물건 DB ' + nf(all.length) + '건. 검색어와 용도 필터는 이 브라우저에 기억됩니다. 각 행의 <b>TM</b>·<b>IM</b>·<b>Flyer</b>를 누르면 해당 문서가 바로 열립니다.</p>';
     h += sampleBlockHTML();
     h += '</div>';
     v.innerHTML = h;
@@ -1050,219 +2514,24 @@
     if (mb) mb.addEventListener('click', function () { UI.limit += 60; saveUI(); var y = window.scrollY; renderList(v); window.scrollTo(0, y); });
   }
 
-  /* ── 작성 화면 ─────────────────────────────────────────────────────────── */
-  function topButtons(kind) {
-    return '<div class="tm-seg" role="group" aria-label="문서 종류">' +
-      '<button type="button" data-tmk-kind="teaser" class="' + (kind === 'teaser' ? 'on' : '') + '" title="자산 소개 1종 — 7장">티저</button>' +
-      '<button type="button" data-tmk-kind="im" class="' + (kind === 'im' ? 'on' : '') + '" title="티저 확장형 — 9장(목차·유의사항 장 추가)">IM</button></div>';
-  }
-  function renderEditor(v, p) {
-    var st = stOf(p.id);
-    var kind = st.kind === 'im' ? 'im' : 'teaser';
-    var M = merged(p.id, p, kind);
-    var doc = buildModel(kind, M.f, M.tb, { id: p.id, sample: false });
-    CUR = { editing: true, sample: false, id: p.id, kind: kind, st: st, df: M.df, dtb: M.dtb, doc: doc };
-    var h = '<div class="tm-wrap tm-ed"><div class="tm-top"><div class="tm-top1">' +
-      '<a class="tm-back" href="#/tm">← 티저·TM</a><h1>' + esc(p.name) + '</h1>' +
-      '<span class="tm-badge">' + esc(p.sec || '') + '</span>' + (zoneOf(p) ? '<span class="tm-badge">' + esc(zoneOf(p)) + '</span>' : '') +
-      '<span class="sp"></span>' + topButtons(kind) +
-      '<div class="tm-acts">' +
-      '<button type="button" class="btn sm" data-tmk-act="print">🖨 인쇄 → PDF 저장</button>' +
-      '<button type="button" class="btn sm" data-tmk-act="docx">⬇ Word(.docx)</button>' +
-      '<button type="button" class="btn sm" data-tmk-act="copy">📋 본문 복사</button>' +
-      '<button type="button" class="btn sm" data-tmk-act="undo">↶ 되돌리기</button>' +
-      '<button type="button" class="btn sm danger" data-tmk-act="reset">↺ 초기화(DB값)</button>' +
-      '</div></div>' +
-      '<div class="tm-bar2"><span class="tm-hint">문서의 글자를 눌러 바로 고칩니다. 고친 값은 이 브라우저에 <b>물건별로 자동 저장</b>되고, [초기화]는 이 문서(티저/IM)의 DB 자동값으로 되돌립니다. 없는 값은 <b>미확보</b>로 두었으며 추정으로 채우지 않았습니다.</span>' +
-      '<span class="sp"></span><span class="tm-stat" id="tmStat"></span></div></div>' +
-      '<div class="tmp-docwrap" id="tmDocWrap">' + docHTML(doc, true) + '</div></div>';
-    v.innerHTML = h;
-    updateStat();
-    fitDoc();
-    checkOverflow();
-  }
-  function renderSample(v, kind) {
-    var S = (kind === 'im') ? sampleIm() : sampleTeaser();
-    var doc = buildModel(kind, S.f, S.tb, { id: kind === 'im' ? 'sample-im' : 'sample-teaser', sample: true });
-    CUR = { editing: false, sample: true, kind: kind, doc: doc };
-    var h = '<div class="tm-wrap"><div class="tm-top"><div class="tm-top1"><a class="tm-back" href="#/tm">← 티저·TM</a>' +
-      '<h1>샘플 ' + (kind === 'im' ? 'IM' : '티저') + ' — ' + esc(doc.name) + '</h1><span class="tm-badge">SAMPLE · 가상 자산</span><span class="sp"></span>' +
-      '<div class="tm-acts"><button type="button" class="btn sm" data-tmk-act="print">🖨 인쇄 → PDF 저장</button>' +
-      '<button type="button" class="btn sm" data-tmk-act="docx">⬇ Word(.docx)</button>' +
-      '<button type="button" class="btn sm" data-tmk-act="copy">📋 본문 복사</button>' +
-      '<a class="btn sm" href="#/tm/' + (kind === 'im' ? 'sample-teaser' : 'sample-im') + '">' + (kind === 'im' ? '티저 샘플 보기 →' : 'IM 샘플 보기 →') + '</a></div></div>' +
-      '<div class="tm-bar2"><span class="tm-hint">통일 양식 견본입니다 — <b>수치는 모두 예시(가상 자산)</b>이며 실제 자산·시세와 무관합니다. 이 화면은 읽기 전용이고, 인쇄·Word 저장으로 양식을 그대로 내려받을 수 있습니다.</span></div></div>' +
-      '<div class="tmp-docwrap" id="tmDocWrap">' + docHTML(doc, false) + '</div></div>';
-    v.innerHTML = h;
-    fitDoc();
-  }
-
-  /* ── 샘플 견본 (가상 자산·예시 수치) ──────────────────────────────────── */
-  var SP_T = { id: 'sample-teaser', name: '샘플 오피스 빌딩 (가상)', sec: '오피스', region: 'GBD', zone: 'GBD',
-    where: '서울특별시 강남구 테헤란로 000 (역삼동) — 샘플', size: '연면적 7,800㎡(2,360평) · 지하 2층~지상 10층 · 2005-03 준공',
-    area: 2360, owner: '샘플자산운용 (가상)', value: 1530, basis: '매입가', buy: 1530, buyAt: '2022.3Q', mat: '2028.2Q', matType: '펀드', status: '비공개 매각 추진 (샘플)' };
-  function sampleTeaser() {
-    var d = defaultsFor(SP_T), f = d.f, tb = d.tb;
-    var o = {
-      't.cv.name': '샘플 오피스 빌딩', 't.cv.sub': 'GBD 오피스 · 연면적 2,360평 · 지하 2층~지상 10층',
-      't.cv.where': '서울특별시 강남구 테헤란로 000 (역삼동) — 샘플', 't.cv.zone': '일반상업지역 · 샘플(가상) 수치',
-      't.s1.hl': 'GBD 오피스 · 연면적 2,360평 · 지하 2층~지상 10층',
-      't.s1.lead': '본 자산은 서울특별시 강남구 역삼동에 위치한 GBD 권역 오피스 자산으로, 연면적 7,800㎡(2,360평) 규모입니다. (샘플)',
-      't.s1.t1v': '363평', 't.s1.t1n': '1,200㎡ · 1필지',
-      't.s1.t2v': '2,360평', 't.s1.t2n': '7,800㎡ · 지하 2층~지상 10층',
-      't.s1.t3v': '일반상업지역', 't.s1.t3n': '용적률 650% · 건폐율 55%',
-      't.s1.t4v': '샘플자산운용 (가상)', 't.s1.t4n': '펀드 만기 2028.2Q',
-      't.s1.r.자산명': '샘플 오피스 빌딩',
-      't.s1.r.소재지': '서울특별시 강남구 테헤란로 000 (역삼동) — 샘플',
-      't.s1.r.용도 · 권역': '오피스 · GBD',
-      't.s1.r.용도지역': '일반상업지역',
-      't.s1.r.규모 (층수)': '지하 2층 ~ 지상 10층',
-      't.s1.r.연면적': '7,800㎡(2,360평)',
-      't.s1.r.준공': '2005-03',
-      't.s1.r.소유 · 운용': '샘플자산운용 (가상) · 샘플오피스제1호 펀드',
-      't.s1.src': '* Source : 샘플 — 예시 수치로 작성한 양식 견본(가상 자산) · JK 캐피탈마켓 정리',
-      't.s2.hl': '테헤란로변 · 2호선 역삼역 도보 3분 (샘플)',
-      't.s2.lead': '소재지는 서울특별시 강남구 테헤란로 000(역삼동)이며, 광역 권역은 GBD입니다. (샘플)',
-      't.s2.r.소재지': '서울특별시 강남구 테헤란로 000 (역삼동) — 샘플',
-      't.s2.r.광역 권역': 'GBD', 't.s2.r.용도지역': '일반상업지역', 't.s2.r.용적률': '650%',
-      't.s2.r.지하철역': '2호선 역삼역 도보 3분 (샘플)',
-      't.s2.r.고속도로 IC': '한남IC 12분 · 6.2km (샘플)',
-      't.s2.r.접도 도로': '테헤란로 왕복 8차선 접도 (샘플)',
-      't.s2.r.좌표': '샘플 좌표 (가상)',
-      't.s2.src': '* Source : 샘플 — 예시 수치로 작성한 양식 견본(가상 자산) · JK 캐피탈마켓 정리',
-      't.s3.hl': '지하 2층 ~ 지상 10층 · 연면적 2,360평',
-      't.s3.r.연면적': '7,800㎡(2,360평)', 't.s3.r.대지면적': '1,200㎡(363평)', 't.s3.r.용적률': '650%',
-      't.s3.r.규모 (층수)': '지하 2층 ~ 지상 10층', 't.s3.r.주용도': '업무시설', 't.s3.r.준공': '2005-03', 't.s3.r.주차': '주차 60대 (샘플)',
-      't.s3.src': '* Source : 샘플 — 예시 수치로 작성한 양식 견본(가상 자산) · JK 캐피탈마켓 정리',
-      't.s4.hl': '임대율 94% · WALE 3.2년 (샘플)',
-      't.s4.r.주요 임차인': '임차인 3개사 — A사 45% · B사 30% · C사 19% (샘플)',
-      't.s4.r.임대율': '94%', 't.s4.r.공실률': '6%', 't.s4.r.WALE': '3.2년',
-      't.s4.r.계약기간': '2026-01-01~2031-12-31 (샘플)',
-      't.s4.r.임대료': '명목 95,000원/평·월 (샘플)', 't.s4.r.임대보증금': '18억원 (샘플)', 't.s4.r.연 임대료': '26.8억원 (샘플)',
-      't.s4.b0': '임대율 94% — 임대면적 2,218평, 공실 142평(4~5층 일부) (샘플)',
-      't.s4.b1': '임차인 3개사 · WALE 3.2년 · 2031년 만기 비중 45% (샘플)',
-      't.s4.b2': '명목 임대료 95,000원/평·월, 연 임대료 26.8억원 (샘플)',
-      't.s4.b3': '임대보증금 18억원 · 관리비 3,200원/평·월 (샘플)', 't.s4.bn': '4',
-      't.s4.src': '* Source : 샘플 — 예시 수치로 작성한 양식 견본(가상 자산) · JK 캐피탈마켓 정리',
-      't.s5.hl': '샘플자산운용 (가상) · 펀드 만기 2028.2Q',
-      't.s5.r.소유 · 운용': '샘플자산운용 (가상)', 't.s5.r.펀드 · 리츠': '샘플오피스제1호 펀드 (샘플)',
-      't.s5.r.만기': '2028.2Q (펀드)', 't.s5.r.매입가': '1,530억원 (2022.3Q 매입, 샘플)',
-      't.s5.r.거래 현황': '비공개 매각 추진 (샘플)', 't.s5.r.자료 기준일': '2026-12 (샘플)',
-      't.s5.src': '* Source : 샘플 — 예시 수치로 작성한 양식 견본(가상 자산) · JK 캐피탈마켓 정리'
-    };
-    Object.keys(o).forEach(function (k) { f[k] = o[k]; });
-    tb['t.g.floor'] = [
-      ['10F', '210', '업무시설 (샘플)'], ['9F', '210', '업무시설 (샘플)'], ['8F', '210', '업무시설 (샘플)'], ['7F', '210', '업무시설 (샘플)'], ['6F', '210', '업무시설 (샘플)'],
-      ['5F', '210', '업무시설 (샘플)'], ['4F', '210', '업무시설 (샘플)'], ['3F', '210', '업무시설 (샘플)'], ['2F', '210', '업무시설 (샘플)'], ['1F', '210', '업무시설 · 근린생활시설 (샘플)'],
-      ['B1', '130', '주차 30대 · 기계실 (샘플)'], ['B2', '130', '주차 30대 (샘플)'], ['합계', '2,360', '연면적 7,800㎡']
-    ];
-    tb['t.g.access'] = [['지하철역', '0.25km', '도보 3분 (샘플)'], ['고속도로 IC', '6.2km', '차량 12분 (샘플)'], ['공항', '65km', '차량 60분 (샘플)']];
-    return { f: f, tb: tb };
-  }
-
-  var SP_I = { id: 'sample-im', name: '샘플 마이스트림 물류센터 (가상)', sec: '물류', region: '수도권 남부', zone: '수도권 남부',
-    where: '경기도 용인시 처인구 000 — 샘플', size: '연면적 42,000㎡(12,705평) · 지하 1층~지상 4층 · 2021-05 준공',
-    area: 12705, owner: '샘플물류운용 (가상)', value: 700, basis: '매입가', buy: 700, buyAt: '2021.05', mat: '2029.3Q', matType: '펀드', status: '비공개 매각 추진 (샘플)' };
-  function sampleIm() {
-    var d = defaultsFor(SP_I), f = d.f, tb = d.tb;
-    var o = {
-      'i.cv.name': '샘플 마이스트림 물류센터', 'i.cv.sub': '수도권 남부 물류 · 연면적 12,705평 · 2개동 · 지하 1층~지상 4층',
-      'i.cv.where': '경기도 용인시 처인구 000 — 샘플', 'i.cv.zone': '계획관리지역 · 창고시설 (샘플)',
-      'i.s1.hl': '수도권 남부 · 물류 · 연면적 12,705평 · 2개동',
-      'i.s1.lead': '본 자산은 경기도 용인시 처인구에 위치한 수도권 남부권 물류 자산으로, 대지 15,000㎡(4,538평)·연면적 42,000㎡(12,705평) 규모입니다. (샘플)',
-      'i.s1.t1v': '4,538평', 'i.s1.t1n': '15,000㎡ · 1필지',
-      'i.s1.t2v': '12,705평', 'i.s1.t2n': '42,000㎡ · 지하 1층~지상 4층',
-      'i.s1.t3v': '계획관리지역', 'i.s1.t3n': '용적률 280% · 건폐율 55%',
-      'i.s1.t4v': '샘플물류운용 (가상)', 'i.s1.t4n': '펀드 만기 2029.3Q',
-      'i.s1.r.자산명': '샘플 마이스트림 물류센터 (가상)',
-      'i.s1.r.소재지': '경기도 용인시 처인구 000 — 샘플',
-      'i.s1.r.용도 · 권역': '물류 · 수도권 남부', 'i.s1.r.용도지역': '계획관리지역',
-      'i.s1.r.규모 (층수)': '지하 1층 ~ 지상 4층 · 2개동',
-      'i.s1.r.연면적': '42,000㎡(12,705평)', 'i.s1.r.준공': '2021-05',
-      'i.s1.r.소유 · 운용': '샘플물류운용 (가상) · 샘플물류제1호 펀드',
-      'i.s1.src': '* Source : 샘플 — 예시 수치로 작성한 양식 견본(가상 자산) · JK 캐피탈마켓 정리',
-      'i.s2.hl': '용인 처인 · 영동고속도로 처인IC 2.4km · 지방도 321번 접도 (샘플)',
-      'i.s2.lead': '소재지는 경기도 용인시 처인구 000이며, 광역 권역은 수도권 남부입니다. (샘플)',
-      'i.s2.r.소재지': '경기도 용인시 처인구 000 — 샘플', 'i.s2.r.광역 권역': '수도권 남부',
-      'i.s2.r.용도지역': '계획관리지역', 'i.s2.r.용적률': '280%',
-      'i.s2.r.지하철역': '경강선 처인역 6.5km (샘플)', 'i.s2.r.접도 도로': '지방도 321번 왕복 4차선 접도 (샘플)',
-      'i.s2.src': '* Source : 샘플 — 예시 수치로 작성한 양식 견본(가상 자산) · JK 캐피탈마켓 정리',
-      'i.s3.hl': '지하 1층 ~ 지상 4층 · 연면적 12,705평 · 2개동 (샘플)',
-      'i.s3.r.연면적': '42,000㎡(12,705평)', 'i.s3.r.대지면적': '15,000㎡(4,538평)',
-      'i.s3.r.건축면적': '8,250㎡(2,496평)', 'i.s3.r.건폐율': '55%', 'i.s3.r.용적률': '280%',
-      'i.s3.r.규모 (층수)': '지하 1층 ~ 지상 4층 · 2개동', 'i.s3.r.주구조': '철골조 · 샌드위치 패널 (샘플)',
-      'i.s3.r.주차': '주차 120대 (샘플)', 'i.s3.r.주용도': '창고시설 (상온 70% / 저온 30%)', 'i.s3.r.준공': '2021-05',
-      'i.s3.b0': '전층 직접 접안 · 층고 10m · 기둥 11m×11m 모듈 · 도크 24기 (샘플)',
-      'i.s3.src': '* Source : 샘플 — 예시 수치로 작성한 양식 견본(가상 자산) · JK 캐피탈마켓 정리',
-      'i.s4.hl': '임대율 100% · WALE 4.6년 · 임차인 2개사 (샘플)',
-      'i.s4.lead': '현재 2개 임차인이 전 층을 임차 중이며, 면적 기준 평균 잔존 임대기간은 4.6년입니다. (샘플)',
-      'i.s4.r.주요 임차인': 'A물류 60% (7,623평) · B식품 40% (5,082평) (샘플)',
-      'i.s4.r.임대 면적': '12,705평 (100%)', 'i.s4.r.임대율': '100%', 'i.s4.r.공실률': '0%', 'i.s4.r.WALE': '4.6년',
-      'i.s4.r.계약기간': 'A사 2023-08~2031-07 · B사 2024-02~2030-01 (샘플)',
-      'i.s4.r.임대료': '상온 32,000원/평·월 · 저온 58,000원/평·월 (샘플)',
-      'i.s4.r.임대보증금': '24억원 (샘플)', 'i.s4.r.연 임대료': '118억원 (샘플)', 'i.s4.r.관리비': '2,500원/평·월 (샘플)',
-      'i.s4.b0': 'A물류 — 상온 7,623평(60%), 2023-08~2031-07, 연 76억원 (샘플)',
-      'i.s4.b1': 'B식품 — 저온 5,082평(40%), 2024-02~2030-01, 연 42억원 (샘플)',
-      'i.s4.b2': '임대율 100% · 공실 0% · WALE 4.6년 (면적 기준) (샘플)',
-      'i.s4.b3': '임대보증금 24억원 · 연 임대료 118억원 (샘플)',
-      'i.s4.b4': '매년 2.0% 임대료 인상 · 임차인 갱신 옵션 5년 (샘플)', 'i.s4.bn': '5',
-      'i.s4.src': '* Source : 샘플 — 예시 수치로 작성한 양식 견본(가상 자산) · JK 캐피탈마켓 정리',
-      'i.s5.hl': '샘플물류운용 (가상) · 펀드 만기 2029.3Q (샘플)',
-      'i.s5.r.소유 · 운용': '샘플물류운용 (가상)', 'i.s5.r.펀드 · 리츠': '샘플물류제1호 펀드 (샘플)',
-      'i.s5.r.만기': '2029.3Q (펀드)', 'i.s5.r.매입가': '700억원 (2021.05 매입, 샘플)', 'i.s5.r.매입시기': '2021-05',
-      'i.s5.r.자금구조 (참고)': '선순위 대출 500억원 · 자기자본 200억원 · LTV 55% (샘플)',
-      'i.s5.r.LTV': '55%', 'i.s5.r.금리': '4.6% (All-in, 샘플)', 'i.s5.r.대출 만기': '2029.1Q (샘플)',
-      'i.s5.r.거래 현황': '비공개 매각 추진 (샘플)',
-      'i.s5.b0': '근저당권 설정 — ○○은행 채권최고액 600억원 (샘플)',
-      'i.s5.b1': '임대차계약서·등기부등본 원문은 실사(데이터룸) 후 확인 필요',
-      'i.s5.b2': '자금구조는 예시이며, 대출 조건·만기는 대주 확인 필요', 'i.s5.bn': '3',
-      'i.s5.src': '* Source : 샘플 — 예시 수치로 작성한 양식 견본(가상 자산) · JK 캐피탈마켓 정리'
-    };
-    Object.keys(o).forEach(function (k) { f[k] = o[k]; });
-    for (var i = 0; i < 7; i++) f['i.s6.b' + i] = f['i.s6.b' + i] || '';
-    tb['i.g.access'] = [['지하철역', '6.5km', '차량 10분 (샘플)'], ['고속도로 IC', '2.4km', '차량 4분 (샘플)'], ['공항', '78km', '차량 70분 (샘플)']];
-    tb['i.g.floor'] = [
-      ['4F', '3,015', '저온창고', 'A동 1,510 · B동 1,505'],
-      ['3F', '3,015', '저온창고', 'A동 1,510 · B동 1,505'],
-      ['2F', '3,015', '상온창고', 'A동 1,510 · B동 1,505'],
-      ['1F', '3,015', '상온창고 · 하역장', 'A동 1,510 · B동 1,505'],
-      ['B1F', '645', '주차 · 기계실', 'A동 322 · B동 323'],
-      ['합계', '12,705', '', 'A동 6,362 · B동 6,343']
-    ];
-    return { f: f, tb: tb };
-  }
-
   /* ── 진입점 ────────────────────────────────────────────────────────────── */
-  function bind(v) {
-    if (v.__tmBound) return;
-    v.__tmBound = 1;
-    v.addEventListener('input', onInput);
-    v.addEventListener('keydown', onKeyDown);
-    v.addEventListener('paste', onPaste);
-    v.addEventListener('focusin', onFocusIn);
-    v.addEventListener('click', onClick);
-    window.addEventListener('resize', function () { if (CUR && CUR.editing) fitDoc(); });
-  }
   function view(arg) {
     var v = document.getElementById('view'); if (!v) return;
     bind(v);
     arg = String(arg == null ? '' : arg);
     var hash = String(location.hash || '');
     var qi = hash.indexOf('?'), qs = qi >= 0 ? hash.slice(qi + 1) : '';
-    if (!arg && qs) { var mm = qs.match(/(?:^|&)id=([^&]+)/); if (mm) { try { arg = decodeURIComponent(mm[1]); } catch (e) { arg = mm[1]; } } }
-    if (arg === 'sample-teaser' || arg === 'sample-im') return renderSample(v, arg === 'sample-im' ? 'im' : 'teaser');
-    if (arg) {
-      var p = propOf(arg);
-      if (!p) { try { p = propOf(decodeURIComponent(arg)); } catch (e) { /* noop */ } }
-      if (p) {
-        var pk = qs.match(/(?:^|&)k=(teaser|im)/);
-        if (pk) {
-          stOf(p.id).kind = pk[1]; save();
-          /* 한 번 쓰고 주소에서 k= 를 뺍니다 — 새로 고침해도 방금 고른 문서 종류가 유지되게 */
-          try { history.replaceState(null, '', location.pathname + location.search + '#/tm/' + encodeURIComponent(p.id)); } catch (e) { /* noop */ }
-        }
-        return renderEditor(v, p);
+    if (arg === 'sample-teaser') arg = SAMPLE_ID;
+    if (arg === 'sample-im') { arg = SAMPLE_ID; if (!/d=|k=/.test(qs)) qs += '&d=im'; }
+    var dm = qs.match(/(?:^|&)d=(tm|im|flyer)(?:&|$)/);
+    var km = qs.match(/(?:^|&)k=(teaser|im)(?:&|$)/);
+    var wantType = dm ? dm[1] : (km ? (km[1] === 'im' ? 'im' : 'tm') : '');
+    if (arg === SAMPLE_ID || propOf(arg)) {
+      if (wantType) {
+        stOf(arg).docType = wantType; save();
+        try { history.replaceState(null, '', location.pathname + location.search + '#/tm/' + encodeURIComponent(arg)); } catch (e) { /* noop */ }
       }
+      return renderEditor(v, arg);
     }
     return renderList(v);
   }
@@ -1270,11 +2539,12 @@
   window.JKCM_TEASER = {
     view: view,
     _state: function () { return { ST: ST, UI: UI }; },
-    _model: function (id, kind) {
-      var p = propOf(id); if (!p) return null;
-      var M = merged(id, p, kind || stOf(id).kind);
-      return buildModel(kind || stOf(id).kind, M.f, M.tb, { id: id });
-    },
-    _samples: function () { return { teaser: sampleTeaser(), im: sampleIm() }; }
+    _doc: function (id) { return getDoc(id); },
+    _docHTML: function (id, editable) { var d = getDoc(id); return d ? docHTML(d, !!editable) : ''; },
+    _sampleD: function () { return sampleFull(); },
+    _theme: themeOf,
+    _contacts: CONTACTS,
+    _sections: SECTIONS,
+    _fileBase: fileBase
   };
 })();

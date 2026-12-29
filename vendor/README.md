@@ -24,3 +24,14 @@ curl -sL https://unpkg.com/maplibre-gl@$V/LICENSE.txt          -o vendor/maplibr
 ```
 
 버전을 올리면 `index.html`의 `pilot3d.js?v=` 캐시 버스터도 함께 올립니다.
+
+---
+
+## 캐마 티저·TM v3 편집기 — PptxGenJS (2026-12-30)
+
+| 파일 | 내용 | 출처 · 라이선스 |
+| --- | --- | --- |
+| `pptxgen.bundle.js` | **PptxGenJS 3.12.0** 브라우저 번들 그대로 (`window.PptxGenJS`) | https://cdn.jsdelivr.net/npm/pptxgenjs@3.12.0/dist/pptxgen.bundle.js · MIT |
+
+- `#/tm` 편집기의 **PPTX 다운로드**(`assets/dev/cm-teaser.js` → `buildPptx`)가 이 번들을 씁니다. CDN이 막힌 망에서도 PPTX를 만들도록 저장소에 함께 둡니다.
+- 갱신: `curl -sL https://cdn.jsdelivr.net/npm/pptxgenjs@<버전>/dist/pptxgen.bundle.js -o vendor/pptxgen.bundle.js` 후 `app.html`의 `vendor/pptxgen.bundle.js?v=` 캐시 버스터를 올립니다.
