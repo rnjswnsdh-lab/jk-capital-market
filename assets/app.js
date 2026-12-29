@@ -1374,6 +1374,112 @@
   }
 
   /* ── 시장분석 (공통 모듈 — assets/market/) ── */
+  /* ── 물류센터 캡레이트 참고자료 (2026-12-29 반영) ─────────────────────
+     · 데이터: assets/cm-logistics-cap.js (window.JKCM_LOGISTICS_CAP)
+     · 시장분석 탭 안, 섹터 거래사례 아래에 붙습니다 — 새 탭·메뉴를 만들지 않습니다.
+     · 팀 열람 모드(isTeam)에서도 그대로 보입니다(관리자 전용 필터 없음).
+     · 공개 리서치(Savills)와 IM 내부 참고는 배지로 구분하고 출처·기준시점을 각각 적습니다. */
+  function capKindBadge(kind) {
+    var im = String(kind || '') === 'IM 내부 참고';
+    return '<span class="badge ' + (im ? 'b-priv' : 'b-team') + '">' + esc(kind || '') + '</span>';
+  }
+  function capPctText(v, d) {
+    return (v == null || v === '' || !isFinite(Number(v))) ? '—' : Number(v).toFixed(d == null ? 2 : d) + '%';
+  }
+  function logisticsCapHTML() {
+    var C = window.JKCM_LOGISTICS_CAP;
+    if (!C) return '';
+    var deals = C.cap_deals || [], rs = C.regional_stats || [], sc = C.subject_caps || [];
+    var h = '<div class="dsec" id="mkCapRef" style="margin-top:26px">' +
+      '<h3>물류센터 캡레이트 참고자료 <span class="sub2">공개 리서치 거래사례 ' + deals.length + '건 · 권역/유형 통계 · IM 본건 Cap(내부 참고) — 출처·구분 배지 분리</span></h3>' +
+      '<p class="basis">' + esc((C.meta && C.meta.note) || '') + '</p>';
+
+    /* 1) 권역 평균 — 표본 3건 이상만 */
+    if ((C.zone_avg || []).length) {
+      var zsh = C.zone_avg.filter(function (z) { return z.display; });
+      var zlow = C.zone_avg.filter(function (z) { return !z.display; });
+      h += '<h4 style="margin:16px 0 6px;font-size:14px">권역 평균 캡레이트 <span class="sub2">공개 리서치 개별 거래사례 ' + ((C.all_avg || {}).n || 0) + '건 단순평균 · 표본 3건 이상만 표시</span></h4>' +
+        '<div style="overflow-x:auto"><table class="fin"><thead><tr><th>권역</th><th class="num">표본</th><th class="num">평균 Cap</th><th>범위</th></tr></thead><tbody>';
+      zsh.forEach(function (z) {
+        h += '<tr><td><b>' + esc(z.zone) + '</b></td><td class="num">' + z.n + '건</td><td class="num"><b>' + capPctText(z.avg) + '</b></td><td>' + Number(z.min).toFixed(2) + ' ~ ' + Number(z.max).toFixed(2) + '%</td></tr>';
+      });
+      h += '</tbody></table></div>';
+      if (zlow.length) {
+        h += '<p class="basis" style="margin-top:6px">표본 3건 미만이라 평균을 내지 않은 권역: ' + zlow.map(function (z) { return '<span class="badge b-hold">표본 부족</span> ' + esc(z.zone) + ' ' + z.n + '건(' + Number(z.min).toFixed(2) + '%)'; }).join(' · ') + '</p>';
+      }
+      if ((C.type_avg || []).length) {
+        h += '<h4 style="margin:16px 0 6px;font-size:14px">유형별 캡레이트 <span class="sub2">같은 ' + deals.length + '건 단순평균</span></h4>' +
+          '<div style="overflow-x:auto"><table class="fin"><thead><tr><th>유형</th><th class="num">표본</th><th class="num">평균 Cap</th><th>최저~최고</th></tr></thead><tbody>';
+        C.type_avg.forEach(function (t) {
+          h += '<tr><td><b>' + esc(t.type) + '</b></td><td class="num">' + t.n + '건</td><td class="num"><b>' + capPctText(t.avg) + '</b></td><td>' + Number(t.min).toFixed(2) + ' ~ ' + Number(t.max).toFixed(2) + '%</td></tr>';
+        });
+        if (C.all_avg) h += '<tr><td><b>전체</b></td><td class="num">' + C.all_avg.n + '건</td><td class="num"><b>' + capPctText(C.all_avg.avg) + '</b></td><td>' + Number(C.all_avg.min).toFixed(2) + ' ~ ' + Number(C.all_avg.max).toFixed(2) + '%</td></tr>';
+        h += '</tbody></table></div>';
+      }
+    }
+
+    /* 2) 권역별·전국 시장 통계 (문서 원문 값) */
+    if (rs.length) {
+      var rsMain = rs.filter(function (r) { return r.zone !== '물류센터 (시계열 전망)'; });
+      var rsFore = rs.filter(function (r) { return r.zone === '물류센터 (시계열 전망)'; });
+      h += '<h4 style="margin:16px 0 6px;font-size:14px">권역별·전국 시장 통계 <span class="sub2">문서 원문 값 그대로 · 중앙권은 원문에 수치 없음</span></h4>' +
+        '<div style="overflow-x:auto"><table class="fin"><thead><tr><th>구분</th><th class="num">Cap</th><th>평당 매매가</th><th>E.Rent</th><th class="num">거래금액</th><th>기준시점</th><th>출처</th></tr></thead><tbody>';
+      rsMain.forEach(function (r) {
+        h += '<tr><td><b>' + esc(r.zone || '') + '</b>' + (r.type ? ' <span class="sub2">' + esc(r.type) + '</span>' : '') +
+          ((r.cap_label || r.note) ? '<div class="sub2" style="margin-left:0;display:block">' + esc(r.cap_label || '') + (r.cap_label && r.note ? ' · ' : '') + esc(r.note || '') + '</div>' : '') + '</td>' +
+          '<td class="num">' + (r.cap_pct != null ? '<b>' + Number(r.cap_pct) + '%</b>' : '<span class="badge b-hold">수치 없음</span>') + '</td>' +
+          '<td>' + esc(r.price_per_py || '—') + '</td><td>' + esc(r.e_rent || '—') + '</td>' +
+          '<td class="num">' + (r.volume_eok != null ? nf.format(r.volume_eok) + '억원' + (r.area_man_py != null ? '<div class="sub2" style="margin-left:0;display:block">' + esc(r.area_man_py) + '만평</div>' : '') : '—') + '</td>' +
+          '<td>' + esc(r.asof || '') + '</td><td style="font-size:12px;color:var(--faint)">' + esc(r.src || '') + '</td></tr>';
+      });
+      h += '</tbody></table></div>';
+      if (rsFore.length) {
+        h += '<p class="basis" style="margin-top:6px">참고(전망, C&amp;W Research · 2024.12 드림물류센터 IM p43): ' +
+          rsFore.map(function (r) { return esc(r.cap_label || '') + ' ' + (r.cap_pct != null ? Number(r.cap_pct) + '%' : '—'); }).join(' · ') +
+          ' — 2024년 작성 전망치로 현재 실측(수도권 5.3%, 2026.1Q)과 어긋납니다(참고용).</p>';
+      }
+    }
+
+    /* 3) IM 본건 Cap — IM 내부 참고 / 공개 리서치 구분 배지 · 출처·기준시점 분리 */
+    if (sc.length) {
+      h += '<h4 style="margin:16px 0 6px;font-size:14px">IM 본건 Cap <span class="sub2">내부 참고 — 공개 리서치와 구분 배지로 나눠 표시</span></h4>';
+      sc.forEach(function (s) {
+        var isIm = String(s.kind || '') === 'IM 내부 참고';
+        h += '<div style="border:1px solid var(--line2);border-radius:4px;padding:11px 13px;margin:9px 0' + (isIm ? ';border-left:3px solid #8c4b3f' : '') + '">' +
+          '<div style="margin-bottom:6px"><b>' + esc(s.asset || '') + '</b> ' + capKindBadge(s.kind) +
+          ' <span class="sub2">' + esc(s.doc || '') + ' · 기준 ' + esc(s.asof || '') + '</span></div>' +
+          '<div style="overflow-x:auto"><table class="fin"><thead><tr><th>항목</th><th class="num">Cap</th></tr></thead><tbody>' +
+          (s.items || []).map(function (it) {
+            return '<tr><td>' + esc(it.label || '') + '</td><td class="num"><b>' + capPctText(it.cap_pct) + '</b></td></tr>';
+          }).join('') + '</tbody></table></div>' +
+          '<p class="basis" style="margin:8px 0 0">출처: ' + esc(s.src || '') + ' · 기준 ' + esc(s.asof || '') + (isIm ? ' · <b>IM 내부 참고(대외 공유 금지)</b>' : '') + '</p>' +
+          (s.note ? '<p class="basis" style="margin:4px 0 0">' + esc(s.note) + '</p>' : '') + '</div>';
+      });
+    }
+
+    /* 4) 개별 거래사례 20건 (Savills 공개 리서치 표) */
+    if (deals.length) {
+      h += '<h4 style="margin:16px 0 6px;font-size:14px">개별 거래사례 <span class="sub2">' + deals.length + '건 — 자산별 Cap rate(공개 리서치)</span></h4>' +
+        '<div style="overflow-x:auto"><table class="fin"><thead><tr><th>자산</th><th>소재지</th><th>권역</th><th>유형</th><th>거래시점</th><th class="num">매매가(억)</th><th class="num">평당(만원)</th><th class="num">연면적(평)</th><th class="num">Cap</th><th>매도 → 매수 (투자자)</th><th>구분·출처</th></tr></thead><tbody>';
+      deals.forEach(function (d) {
+        h += '<tr><td><b>' + esc(d.name || '') + '</b>' + (d.note ? '<div class="sub2" style="margin-left:0;display:block">괴리 주석 ↓</div>' : '') + '</td>' +
+          '<td>' + esc(d.city || '') + '</td><td>' + esc(d.zone || '') + '</td><td>' + esc(d.type || '') + '</td>' +
+          '<td>' + esc(d.deal_date || '') + '</td>' +
+          '<td class="num">' + (d.price_eok != null ? nf.format(d.price_eok) : '—') + '</td>' +
+          '<td class="num">' + (d.ppp_man != null ? nf.format(d.ppp_man) : '—') + '</td>' +
+          '<td class="num">' + (d.area_py != null ? nf.format(d.area_py) : '—') + '</td>' +
+          '<td class="num"><b>' + capPctText(d.cap_pct) + '</b></td>' +
+          '<td>' + esc([d.seller, d.buyer].filter(Boolean).join(' → ')) + (d.investor ? ' <span class="sub2" style="margin-left:0">(' + esc(d.investor) + ')</span>' : '') + '</td>' +
+          '<td style="font-size:12px">' + capKindBadge(d.kind) + '<div class="sub2" style="margin-left:0;display:block">' + esc(d.grade || '') + '<br>' + esc(d.src || '') + '</div></td></tr>';
+      });
+      h += '</tbody></table></div>';
+      var dn = deals.filter(function (d) { return d.note; });
+      if (dn.length) h += '<p class="basis" style="margin-top:6px">괴리 주석 — ' + dn.map(function (d) { return '<b>' + esc(d.name) + '</b>: ' + esc(d.note); }).join(' / ') + '</p>';
+      h += '<p class="basis" style="margin-top:4px">개별 거래사례 20건 출처: Savills Korea Research &amp; Consultancy, 안양물류센터 매입 시장조사(2026.08.10) p38(상온 10건)·p39(복합 10건) — 공개 리서치 표 인용값. 기준시점은 각 거래시점(분기). 시장분석 탭의 거래사례(Rsquare 물류 DB 25.4Q)와는 출처·기준이 달라 같은 거래라도 Cap 값이 다를 수 있습니다.</p>';
+    }
+    return h + '</div>';
+  }
+
   function marketView() {
     var M = window.MarketAnalytics;
     var meta = (M && M.meta) ? M.meta() : {};
@@ -1384,11 +1490,17 @@
       '<span class="sp"></span><div class="asof">데이터 기준일 ' + esc(meta.asOf || '-') + '</div></div>';
     h += '<p class="basis"><b>데이터 기준</b> 매도인·매수인·Cap rate·임대료·NOC·렌트프리·대출금리는 공개 보도와 공개된 시장 자료에서 확인된 값을 그대로 표시합니다. 확인된 값이 없는 칸은 <b>미공개</b>이고 추정으로 채우지 않았습니다.</p>';
     h += '<div class="mk-root" id="mkHost"></div>';
+    h += '<div id="mkCapHost"></div>';
     view.innerHTML = h;
     var host = $('#mkHost');
     if (!M) { host.innerHTML = '<div class="empty">시장분석 모듈을 불러오지 못했습니다. 새로고침해 주세요.</div>'; return; }
     try { M.render(host, { head: false }); }
     catch (e) { host.innerHTML = '<div class="empty">시장분석 화면을 그리지 못했습니다.</div>'; }
+    var capHost = $('#mkCapHost');
+    if (capHost) {
+      try { capHost.innerHTML = logisticsCapHTML(); }
+      catch (e) { capHost.innerHTML = '<div class="empty">물류 캡레이트 참고자료를 그리지 못했습니다.</div>'; }
+    }
   }
 
   /* ── 물건 모집단: 필터 ── */
