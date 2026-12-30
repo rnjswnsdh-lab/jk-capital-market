@@ -586,7 +586,7 @@
   })();
 
   /* ── 표기 규칙 ── */
-  var SECS = ['오피스', '물류', '호텔', '데이터센터', '골프'];
+  var SECS = ['오피스', '물류', '호텔', '데이터센터', '골프', '리테일', '주거'];
   /* 권역은 고정 목록을 쓰지 않고, 화면을 그릴 때 그 용도의 물건에 실제로 있는 값만 계산합니다.
      오피스·호텔은 권역 구분(CBD·GBD·YBD·BBD·기타)을, 물류·데이터센터·골프는 데이터에 적힌 지역(경기·인천·부산…)을 씁니다.
      아래 ZONE_RANK 는 '목록'이 아니라 이미 있는 값의 표시 순서만 정하는 값입니다. */
@@ -639,7 +639,7 @@
   });
   function coordN() { return PROPS.filter(function (p) { return p.lat && p.lng; }).length; }
   function noCoordN() { return PROPS.length - coordN(); }
-  var SEC_CLASS = { '오피스': 'off', '물류': 'log', '호텔': 'hot', '데이터센터': 'dc', '골프': 'golf' };
+  var SEC_CLASS = { '오피스': 'off', '물류': 'log', '호텔': 'hot', '데이터센터': 'dc', '골프': 'golf', '리테일': 'rt', '주거': 'rt' };
   var STAGE_LABEL = { tf: '티저·마케팅', rfp: 'RFP·입찰', ex: '우협', spa: '매매계약', done: '종결' };
   var ADVMAP = {};
   ADVS.forEach(function (a) { ADVMAP[a.id] = a.name; });

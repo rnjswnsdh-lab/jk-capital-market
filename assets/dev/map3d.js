@@ -14,7 +14,7 @@
 (function () {
   'use strict';
   var S = { root: null, map: null, open: false, onPick: null, items: [], byId: {}, pts: [], card: null, core: null, picked: '' };
-  var COLORS = { '오피스': '#12a06b', '물류': '#2f6fed', '호텔': '#e5484d', '데이터센터': '#8b5cf6', '골프': '#eab308' };
+  var COLORS = { '오피스': '#12a06b', '물류': '#2f6fed', '호텔': '#e5484d', '데이터센터': '#8b5cf6', '골프': '#eab308', '리테일': '#d97706', '주거': '#0f766e' };
   /* 🏛️ 종전부동산 / 공공기관 레이어 상태 — 2D 지도(mapView)와 같은 localStorage 키(기본 꺼짐). */
   function govSavedOn() { try { return localStorage.getItem('jkcm:govlayer:v1') === '1'; } catch (e) { return false; } }
   function govSaveOn(on) { try { localStorage.setItem('jkcm:govlayer:v1', on ? '1' : '0'); } catch (e) { /* noop */ } }
@@ -231,7 +231,7 @@
         } });
         map.addLayer({ id: 'jk-assets-circle', type: 'circle', source: 'jk-assets', paint: {
           'circle-radius': ['interpolate', ['linear'], ['zoom'], 9, 6, 14, 9],
-          'circle-color': ['match', ['get', 'sec'], '오피스', COLORS['오피스'], '물류', COLORS['물류'], '호텔', COLORS['호텔'], '데이터센터', COLORS['데이터센터'], '골프', COLORS['골프'], '#0f4c81'],
+          'circle-color': ['match', ['get', 'sec'], '오피스', COLORS['오피스'], '물류', COLORS['물류'], '호텔', COLORS['호텔'], '데이터센터', COLORS['데이터센터'], '골프', COLORS['골프'], '리테일', COLORS['리테일'], '주거', COLORS['주거'], '#0f4c81'],
           'circle-stroke-width': 2, 'circle-stroke-color': '#ffffff'
         } });
         map.addLayer({ id: 'jk-assets-label', type: 'symbol', source: 'jk-assets', layout: {
