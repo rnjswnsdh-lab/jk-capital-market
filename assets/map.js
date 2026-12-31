@@ -18,7 +18,9 @@ window.JKMap = (function () {
     /* 2026-12-20 — 지도 클릭 위치 핀·정보팝업 · 로드뷰 도로 오버레이 */
     geocoder: null, point: null, pointPopup: null, pointData: null, rvOn: false,
     /* 2026-12-23 — 🏛️ 종전부동산 / 공공기관 레이어 (플로팅 상세 카드·하위 보유·개발 부동산 이동) */
-    govOn: false, govItems: [], govFocus: null, govPins: [], govCard: null, govSubPins: [], govSubCard: null, govCur: '', govJustClick: 0
+    govOn: false, govItems: [], govFocus: null, govPins: [], govCard: null, govSubPins: [], govSubCard: null, govCur: '', govJustClick: 0,
+    /* 2026-12-31 — 좌클릭=등록 자산만 · 우클릭=주소·로드뷰 (겹쳐 들어오는 클릭 이벤트를 가릴 시각) */
+    markJustClick: 0, polyJustClick: 0, ctxJust: 0, ctxLabel: '물건'
   };
   var RV = { open: false, rv: null, client: null, token: 0, timer: 0 };
   var imgCache = {};
@@ -120,8 +122,11 @@ window.JKMap = (function () {
     st.overlay.setMap(st.map);
   }
 
-  /* ────────────────────────── 🌐 지도 클릭 위치 안내 · 로드뷰 (2026-12-20) ──────────────────────────
-     · 지도 클릭 → 클릭 좌표의 지번·도로명·건물명(카카오 역지오코딩) + 파란 핀 + 정보 팝업([📷 로드뷰])
+  /* ────────────────────────── 🌐 지도 우클릭 위치 안내 · 로드뷰 (2026-12-20 → 2026-12-31 클릭 분리) ──────────────────────────
+     · 2026-12-31 지시로 지도 클릭을 나눴습니다: 좌클릭은 지도에 등록된 자산(마커·블록)만 상세를 열고,
+       빈 자리는 아무것도 열지 않습니다. 우클릭(contextmenu)하면 등록 여부와 상관없이 그 지점의 지번·도로명·건물명
+       (카카오 역지오코딩) + 파란 핀 + 정보 팝업([📷 로드뷰] · [카카오맵 열기])을 띄웁니다.
+       등록 자산 위에서 우클릭하면 같은 팝업 제목에 그 자산 이름이 나옵니다.
      · 로드뷰: 지도 내 [📷 로드뷰] 버튼(로드뷰 도로 ROADVIEW 오버레이 + 카카오 로드뷰 패널) · 팝업 [📷 로드뷰] ·
        물건 상세 카드 [📷 로드뷰] 모두 이 모듈(window.JKMap.openRoadview) 하나로 엽니다. */
   function pointImage() {
@@ -143,7 +148,7 @@ window.JKMap = (function () {
       '<div class="jpin-rows">' + rows.join('') + '</div>' +
       '<div class="jpin-acts">' +
       '<button type="button" class="jpin-btn rv" data-jpin-rv' + (p.loading ? ' disabled' : '') + '>📷 로드뷰</button>' +
-      '<a class="jpin-btn" href="https://map.kakao.com/link/map/' + encodeURIComponent(p.title || p.addr || '위치') + ',' + p.lat + ',' + p.lng + '" target="_blank" rel="noopener noreferrer">카카오맵 ↗</a>' +
+      '<a class="jpin-btn" title="카카오맵에서 열기" href="https://map.kakao.com/link/map/' + encodeURIComponent(p.title || p.addr || '위치') + ',' + p.lat + ',' + p.lng + '" target="_blank" rel="noopener noreferrer">카카오맵 열기 ↗</a>' +
       '</div></div>';
   }
   function clearPoint() {
@@ -182,7 +187,8 @@ window.JKMap = (function () {
         st.geocoder.coord2Address(p.lng, p.lat, function (result, status) {
           if (!st.pointData || Math.abs(st.pointData.lat - p.lat) > 1e-7 || Math.abs(st.pointData.lng - p.lng) > 1e-7) return;
           var f = (status === kakao.maps.services.Status.OK && result && result[0]) ? geoFields(result[0]) : { jibun: '', road: '', building: '' };
-          paintPoint({ lat: p.lat, lng: p.lng, title: f.building || f.jibun || '', addr: f.jibun, road: f.road, building: f.building, note: p.note, loading: false });
+          /* 제목이 주어진 경우(우클릭한 등록 자산 이름·검색한 장소 이름)는 주소로 덮지 않고 그대로 둡니다. */
+          paintPoint({ lat: p.lat, lng: p.lng, title: p.title || f.building || f.jibun || '', addr: f.jibun, road: f.road, building: f.building, note: p.note, loading: false });
         });
       } catch (e) { /* noop */ }
     } else {
@@ -249,6 +255,8 @@ window.JKMap = (function () {
     } catch (e0) { return false; }
     var el = rvEnsureModal();
     var view = document.getElementById('jrvView');
+    /* 3D 지도(전체 화면 z 9990)·분석 모달(9999) 위로 올라오게 합니다 (2026-12-31) */
+    try { el.style.zIndex = '10060'; } catch (eZ) { /* noop */ }
     document.getElementById('jrvSub').textContent = opts.name ? String(opts.name) : '';
     document.getElementById('jrvCoord').textContent = lat.toFixed(5) + ', ' + lng.toFixed(5);
     el.classList.remove('hide');
@@ -328,6 +336,7 @@ window.JKMap = (function () {
           zIndex: on ? 3 : 1
         });
         kakao.maps.event.addListener(poly, 'click', function () {
+          st.polyJustClick = Date.now();
           if (st.onSelect) st.onSelect(g.id);
         });
         st.polyOverlays.push(poly);
@@ -524,6 +533,7 @@ window.JKMap = (function () {
       });
       m.__items = arr;
       kakao.maps.event.addListener(m, 'click', function () {
+        st.markJustClick = Date.now();
         var t = arr.filter(function (x) { return x.id === st.sel; })[0] || a;
         if (st.onSelect) st.onSelect(t.id);
         else { st.sel = t.id; showOverlay(m, t, arr.length, arr.length > 1); }
@@ -571,6 +581,78 @@ window.JKMap = (function () {
     if (st.govOn) govDrawPins();
   }
 
+  /* ── 좌클릭 = 등록 자산만 · 우클릭 = 그 자리 주소·로드뷰 (2026-12-31 지시) ───────────────────────
+     · 좌클릭: 지도에 찍힌 등록 자산(마커·블록)만 상세를 엽니다. 등록 자산이 없는 자리는 아무것도 열지 않습니다.
+       (마커 직접 클릭은 각 마커의 click 리스너가 이미 처리하고, 여기서는 마커 옆을 살짝 벗어난 클릭만 찾아 줍니다.)
+     · 우클릭(contextmenu): 등록 여부와 상관없이 그 지점의 주소·지번 팝업(파란 핀) + [📷 로드뷰] · [카카오맵 열기].
+       등록 자산 위에서 우클릭하면 팝업 제목에 그 자산 이름이 나옵니다. */
+  var HIT_PX = 20;
+  function containerPointOf(latLng) {
+    try { return st.map.getProjection().containerPointFromCoords(latLng); } catch (e) { return null; }
+  }
+  function findAssetAtPoint(pt) {
+    if (!st.map || !pt || !st.items || !st.items.length) return null;
+    var best = null, bd = HIT_PX * HIT_PX;
+    st.items.forEach(function (it) {
+      var m = st.idx[it.id];
+      if (!m) return;
+      try { if (!m.getMap()) return; } catch (e) { return; }   /* 클러스터에 묶여 화면에 따로 없는 마커는 제외 */
+      var c = containerPointOf(new kakao.maps.LatLng(Number(it.lat), Number(it.lng)));
+      if (!c) return;
+      var dx = c.x - pt.x, dy = c.y - pt.y, d = dx * dx + dy * dy;
+      if (d <= bd) { bd = d; best = it; }
+    });
+    return best;
+  }
+  function openPointMenu(lat, lng, pt) {
+    if (!st.map || !isFinite(lat) || !isFinite(lng)) return;
+    var now = Date.now();
+    /* DOM contextmenu 와 카카오 rightclick 이 겹쳐 들어올 때 한 번만 엽니다. */
+    if (now - (st.ctxJust || 0) < 350) return;
+    st.ctxJust = now;
+    if (st.govCard || st.govSubCard) govCloseCard();
+    var hit = pt ? findAssetAtPoint(pt) : null;
+    if (hit) showPoint(lat, lng, { title: hit.name, note: '등록 ' + (st.ctxLabel || '물건') + ' — 지도를 좌클릭하면 ' + (st.ctxLabel || '물건') + ' 상세가 열립니다' });
+    else showPoint(lat, lng, {});
+  }
+  function onMapClick(e) {
+    /* 종전부동산 핀·카드를 누른 직후의 클릭이면 파란 위치 핀으로 덮지 않고, 카드가 열려 있으면 먼저 닫습니다. */
+    if (st.govOn && Date.now() - (st.govJustClick || 0) < 350) return;
+    if (st.govCard || st.govSubCard) { govCloseCard(); return; }
+    /* 마커·필지 클릭 리스너가 먼저 처리한 클릭이면 중복 처리하지 않습니다. */
+    if (Date.now() - (st.markJustClick || 0) < 300 || Date.now() - (st.polyJustClick || 0) < 300) return;
+    if (!e || !e.latLng) return;
+    var hit = null;
+    /* 클러스터가 켜진 축소 단계(레벨 6 이상)에서는 클러스터 클릭(확대)을 방해하지 않도록 찾지 않습니다. */
+    var lv = 99; try { lv = st.map.getLevel(); } catch (eL) { /* noop */ }
+    if (st.noCluster || lv < 6) hit = findAssetAtPoint(containerPointOf(e.latLng));
+    if (hit) {
+      if (st.onSelect) { st.onSelect(hit.id); return; }
+      st.sel = hit.id;
+      var mm = st.idx[hit.id];
+      showOverlay(mm, hit, (mm.__items || []).length, (mm.__items || []).length > 1);
+      return;
+    }
+    /* 등록 자산이 없는 자리 — 아무것도 열지 않습니다(열려 있던 우클릭 주소 팝업만 닫습니다). */
+    if (st.point || st.pointPopup) clearPoint();
+  }
+  function bindContextMenu(el) {
+    if (!el || el.__jkCtxBound) return;
+    el.__jkCtxBound = 1;
+    el.addEventListener('contextmenu', function (ev) {
+      /* 주소 팝업·카드·버튼·링크 위에서는 브라우저 기본 메뉴를 그대로 둡니다. */
+      var t = ev.target;
+      if (t && t.closest && t.closest('.jpin-card,.gmv-wrap,a,button,input')) return;
+      ev.preventDefault();
+      if (!st.map || st.el !== el) return;
+      var rect = el.getBoundingClientRect();
+      var pt = new kakao.maps.Point(ev.clientX - rect.left, ev.clientY - rect.top);
+      var ll = null;
+      try { ll = st.map.getProjection().coordsFromContainerPoint(pt); } catch (e0) { ll = null; }
+      if (ll) openPointMenu(Number(ll.getLat()), Number(ll.getLng()), pt);
+    });
+  }
+
   function make(el) {
     if (st.map && st.el === el && el.firstChild) return;
     if (st.map) { try { st.map = null; } catch (e) {} }
@@ -584,13 +666,13 @@ window.JKMap = (function () {
       level: st.view.level
     });
     try { st.geocoder = (window.kakao && kakao.maps.services && kakao.maps.services.Geocoder) ? new kakao.maps.services.Geocoder() : null; } catch (eG) { st.geocoder = null; }
-    /* 지도 클릭 위치 — 지번·도로명·건물명 핀·정보 팝업 (2026-12-20) */
-    kakao.maps.event.addListener(st.map, 'click', function (e) {
-      /* 종전부동산 핀·카드를 누른 직후의 클릭이면 파란 위치 핀으로 덮지 않고, 카드가 열려 있으면 먼저 닫습니다. */
-      if (st.govOn && Date.now() - (st.govJustClick || 0) < 350) return;
-      if (st.govCard || st.govSubCard) { govCloseCard(); return; }
-      if (e && e.latLng) showPoint(e.latLng.getLat(), e.latLng.getLng(), {});
+    /* 지도 좌클릭 = 등록 자산만 · 우클릭 = 주소·지번 팝업 (2026-12-31 지시) */
+    kakao.maps.event.addListener(st.map, 'click', onMapClick);
+    kakao.maps.event.addListener(st.map, 'rightclick', function (e) {
+      if (!e || !e.latLng) return;
+      openPointMenu(e.latLng.getLat(), e.latLng.getLng(), containerPointOf(e.latLng));
     });
+    bindContextMenu(el);
     /* 확대·축소 — 휠·핀치가 안 먹는 모바일 웹뷰에서도 쓸 수 있게 (+) / (-) 컨트롤을 붙입니다. */
     try { if (st.map.setZoomable) st.map.setZoomable(true); } catch (e) {}
     try {
@@ -728,6 +810,7 @@ window.JKMap = (function () {
       st.govOn = !!(opts.gov && opts.gov.on);
       st.govItems = (opts.gov && opts.gov.items) || [];
       st.govFocus = (opts.gov && opts.gov.focus) || null;
+      st.ctxLabel = opts.ctxLabel || '물건';
       if (opts.fit) st.fit = true;
       if (!KEY) { failBox(el, '지도 키가 설정되지 않았습니다.'); return; }
       loadSDK().then(function () {
@@ -780,6 +863,23 @@ window.JKMap = (function () {
     },
     showPoint: function (lat, lng, opts) { showPoint(lat, lng, opts || {}); },
     clearPoint: clearPoint,
+    /* 3D 지도(map3d.js)의 우클릭 주소 팝업이 쓰는 역지오코딩·SDK 준비 (2026-12-31) */
+    ensureSdk: function (cb) {
+      loadSDK().then(function () { try { if (cb) cb(null); } catch (e) { /* noop */ } }, function (e) { try { if (cb) cb(e || new Error('SDK_LOAD_FAIL')); } catch (e2) { /* noop */ } });
+    },
+    geocode: function (lat, lng, cb) {
+      var done = function (f) { try { if (cb) cb(f); } catch (e) { /* noop */ } };
+      var none = { jibun: '', road: '', building: '' };
+      loadSDK().then(function () {
+        try {
+          if (!st.geocoder) st.geocoder = new kakao.maps.services.Geocoder();
+          st.geocoder.coord2Address(Number(lng), Number(lat), function (result, status) {
+            var f = (status === kakao.maps.services.Status.OK && result && result[0]) ? geoFields(result[0]) : none;
+            done(f);
+          });
+        } catch (e) { done(none); }
+      }, function () { done(none); });
+    },
     openRoadview: openRoadview,
     openRoadviewAtPoint: function () { if (st.pointData) return openRoadview({ lat: st.pointData.lat, lng: st.pointData.lng, name: st.pointData.title || st.pointData.addr || '' }); return false; },
     closeRoadview: closeRoadview,

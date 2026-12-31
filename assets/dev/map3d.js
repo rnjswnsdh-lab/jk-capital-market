@@ -26,6 +26,73 @@
   function fmtN(v) { try { return Number(v).toLocaleString('ko-KR'); } catch (e) { return String(v); } }
   function secColor(sec) { return COLORS[sec] || '#0f4c81'; }
 
+  /* ── 우클릭 = 그 지점 주소·지번 + 카카오맵·로드뷰 (2026-12-31 지시) ───────────────────────
+     · 2D 지도(JKMap)와 같은 규칙: 좌클릭은 등록된 물건·블록만 열고, 우클릭(contextmenu)하면
+       등록 여부와 상관없이 그 지점의 주소·지번(카카오 역지오코딩)과 [📷 로드뷰]·[카카오맵 열기]를 띄웁니다.
+     · 3D 지도(물건 3D 전체 화면 · Project GD 3D)는 MapLibre 캔버스라 카카오 오버레이를 쓸 수 없어
+       같은 모양(.jpin-card)의 DOM 팝업을 지도 컨테이너(host) 안에 절대 위치로 띄웁니다. */
+  var CTX3D = { host: null, el: null, seq: 0 };
+  function ctx3dRowsHtml(f, lat, lng, loading) {
+    var rows = [];
+    if (f && f.jibun) rows.push('<div class="jpin-row"><span>지번</span><b>' + esc(f.jibun) + '</b></div>');
+    if (f && f.road) rows.push('<div class="jpin-row"><span>도로명</span><b>' + esc(f.road) + '</b></div>');
+    if (f && f.building) rows.push('<div class="jpin-row"><span>건물명</span><b>' + esc(f.building) + '</b></div>');
+    if (!rows.length) rows.push('<div class="jpin-row"><span>주소</span><b>' + esc(loading ? '주소를 확인하는 중…' : '주소를 확인할 수 없습니다') + '</b></div>');
+    rows.push('<div class="jpin-row"><span>좌표</span><b>' + Number(lat).toFixed(5) + ', ' + Number(lng).toFixed(5) + '</b></div>');
+    return rows.join('');
+  }
+  function hide3dCtx() {
+    if (CTX3D.el) CTX3D.el.style.display = 'none';
+    CTX3D.seq++; CTX3D.host = null; CTX3D.el = null;
+  }
+  function ctx3dNoteHtml(note) {
+    return note ? '<div class="jpin-row jpin-note"><span>안내</span><b>' + esc(note) + '</b></div>' : '';
+  }
+  function show3dCtx(host, point, lat, lng, title, note) {
+    if (!host || !isFinite(lat) || !isFinite(lng)) return;
+    if (CTX3D.el && CTX3D.host !== host) hide3dCtx();
+    var el = CTX3D.el;
+    if (!el || !el.parentNode) {
+      el = document.createElement('div');
+      el.className = 'jctx3d';
+      el.setAttribute('role', 'dialog');
+      el.setAttribute('aria-label', '지도 위치 정보');
+      host.appendChild(el);
+    }
+    var my = ++CTX3D.seq;
+    CTX3D.host = host; CTX3D.el = el;
+    var head = '<div class="jpin-head"><b>📍 ' + esc(title || '지도 위치') + '</b><button type="button" class="jpin-x" data-jctx3d-close aria-label="위치 정보 닫기">×</button></div>';
+    var acts = '<div class="jpin-acts"><button type="button" class="jpin-btn rv" data-jctx3d-rv>📷 로드뷰</button>' +
+      '<a class="jpin-btn" title="카카오맵에서 열기" href="https://map.kakao.com/link/map/' + encodeURIComponent(title || '위치') + ',' + Number(lat) + ',' + Number(lng) + '" target="_blank" rel="noopener noreferrer">카카오맵 열기 ↗</a></div>';
+    el.innerHTML = '<div class="jpin-card">' + head +
+      '<div class="jpin-rows">' + ctx3dRowsHtml(null, lat, lng, true) + ctx3dNoteHtml(note) + '</div>' + acts + '</div>';
+    el.style.display = 'block';
+    /* 클릭 지점 위로 띄우되 지도 컨테이너 밖으로 넘치지 않게 */
+    var hw = host.clientWidth || 320, hh = host.clientHeight || 320;
+    var px = (point && point.x != null) ? point.x : hw / 2, py = (point && point.y != null) ? point.y : hh / 2;
+    var pw = el.offsetWidth || 248, ph = el.offsetHeight || 150;
+    var left = Math.max(8, Math.min(px - pw / 2, hw - pw - 8));
+    var top = py - ph - 14;
+    if (top < 8) top = Math.min(py + 16, hh - ph - 8);
+    el.style.left = Math.round(left) + 'px';
+    el.style.top = Math.round(Math.max(8, top)) + 'px';
+    el.querySelector('[data-jctx3d-close]').addEventListener('click', function (ev) { if (ev) ev.stopPropagation(); hide3dCtx(); });
+    el.querySelector('[data-jctx3d-rv]').addEventListener('click', function (ev) {
+      if (ev) ev.stopPropagation();
+      if (!window.JKMap || !window.JKMap.openRoadview) return;
+      var p = { lat: lat, lng: lng, name: title || '' };
+      var go = function () { try { window.JKMap.openRoadview(p); } catch (eR) { /* noop */ } };
+      if (window.JKMap.ensureSdk) window.JKMap.ensureSdk(go); else go();
+    });
+    if (window.JKMap && window.JKMap.geocode) {
+      window.JKMap.geocode(lat, lng, function (f) {
+        if (my !== CTX3D.seq || CTX3D.el !== el) return;
+        var box = el.querySelector('.jpin-rows');
+        if (box) box.innerHTML = ctx3dRowsHtml(f, lat, lng, false) + ctx3dNoteHtml(note);
+      });
+    }
+  }
+
   /* ── 용도지역 → 서울특별시 도시계획조례 법정 상한 기준 개략 매스 (2026-12-23 지시) ──
      · 추정 지상 층수 = 법정 상한 용적률 ÷ 법정 건폐율, 매스 높이 = 그 층수 × 표준 층고 4.0m
      · 지구단위계획·일조권·사선제한·공개공지 완화는 반영하지 않은 개념값입니다.
@@ -73,8 +140,10 @@
     document.head.appendChild(sc);
   }
   function close() {
+    hide3dCtx();
     if (S.root && S.root.parentNode) S.root.parentNode.removeChild(S.root);
     if (S.map) { try { S.map.remove(); } catch (e) { /* noop */ } }
+    try { if (window.JKMap && window.JKMap.closeRoadview) window.JKMap.closeRoadview(); } catch (eR) { /* noop */ }
     S.root = null; S.map = null; S.open = false; S.card = null; S.byId = {}; S.pts = []; S.core = null; S.picked = '';
     document.body.style.overflow = '';
   }
@@ -157,7 +226,7 @@
     S.core = core;
     var coreNote = core.label ? '<span style="color:#cfe1f5">' + esc(core.label) + '</span> · ' : '';
     var bar = '<div style="display:flex;align-items:center;gap:10px;padding:8px 12px;background:#0e1c2c;border-bottom:1px solid #22344a;font-size:13px;flex-wrap:wrap">' +
-      '<b>🧊 3D 지도</b><span class="p3bar-info" style="color:#9fb0c4">물건 ' + pts.length + '건 · ' + coreNote + '핀을 누르면 물건 내용이 뜹니다 · 드래그=이동, 오른쪽 드래그=회전·기울기, 휠=확대</span>' +
+      '<b>🧊 3D 지도</b><span class="p3bar-info" style="color:#9fb0c4">물건 ' + pts.length + '건 · ' + coreNote + '핀을 클릭하면 물건 내용, 우클릭하면 그 지점 주소·지번·로드뷰 · 드래그=이동, 오른쪽 드래그=회전·기울기, 휠=확대</span>' +
       '<span style="flex:1"></span>' +
       '<button type="button" data-p3gov aria-pressed="false" style="border:1px solid #2b4159;background:#14263a;color:#fff;border-radius:8px;padding:5px 10px;cursor:pointer">🏛️ 종전부동산 / 공공기관</button>' +
       (core.label ? '<button type="button" data-p3all style="border:1px solid #2b4159;background:#14263a;color:#fff;border-radius:8px;padding:5px 10px;cursor:pointer">전체 보기</button>' : '') +
@@ -387,6 +456,7 @@
           return best;
         };
         map.on('click', function (e) {
+          hide3dCtx();
           if (govOn) {
             var gid = pickGov(e.point, govLay);
             if (gid) { showGovCard(String(gid)); return; }
@@ -396,6 +466,17 @@
           var id = pickAt(e.point);
           if (id) { hideGov3d(); showCard(id); } else hideGov3d();
         });
+        /* 우클릭 = 그 지점 주소·지번 + 카카오맵·로드뷰 (2026-12-31) */
+        map.on('contextmenu', function (e) {
+          if (!e || !e.lngLat) return;
+          var stg = root.querySelector('#p3stage');
+          var id = '';
+          try { id = pickAt(e.point); } catch (eP) { id = ''; }
+          var nm = (id && byId[id]) ? (byId[id].name || '') : '';
+          show3dCtx(stg, e.point, e.lngLat.lat, e.lngLat.lng, nm, nm ? '등록 물건 — 마커를 좌클릭하면 물건 상세가 열립니다' : '');
+        });
+        map.on('dragstart', hide3dCtx);
+        map.on('zoomstart', hide3dCtx);
         ['jk-assets-hit', 'jk-assets-circle', 'jk-assets-label'].forEach(function (id) {
           map.on('mouseenter', id, function () { map.getCanvas().style.cursor = 'pointer'; });
           map.on('mouseleave', id, function () { map.getCanvas().style.cursor = ''; });
@@ -572,6 +653,7 @@
 
   function destroyBlocks() {
     clearTimeout(B.timer);
+    hide3dCtx();
     if (B.ro) { try { B.ro.disconnect(); } catch (e) { /* noop */ } B.ro = null; }
     if (B.map) { try { B.map.remove(); } catch (e0) { /* noop */ } B.map = null; }
     B.host = null; B.note = null; B.items = []; B.sel = ''; B.onSelect = null; B.onClear = null; B.onDetail = null; B.card = null;
@@ -693,10 +775,25 @@
             return '';
           };
           var onClick = function (ev) {
+            hide3dCtx();
             var no = pickNo(ev);
             if (no && B.onSelect) B.onSelect(no);
           };
           map.on('click', onClick);
+          /* 우클릭 = 그 지점 주소·지번 + 카카오맵·로드뷰 (2026-12-31) — Project GD 3D */
+          map.on('contextmenu', function (ev) {
+            if (!ev || !ev.lngLat) return;
+            var no = '';
+            try { no = pickNo(ev); } catch (eP) { no = ''; }
+            var nm = '', note = '';
+            if (no) {
+              (B.items || []).forEach(function (b) { if (String(b.no) === String(no)) nm = b.no + ' ' + (b.name || ''); });
+              if (nm) note = 'Project GD 블록 — 좌클릭하면 블록 상세가 열립니다';
+            }
+            show3dCtx(host, ev.point, ev.lngLat.lat, ev.lngLat.lng, nm, note);
+          });
+          map.on('dragstart', hide3dCtx);
+          map.on('zoomstart', hide3dCtx);
           ['gn-blocks-3d', 'gn-blocks-dot', 'gn-blocks-name'].forEach(function (id) {
             map.on('mouseenter', id, function () { map.getCanvas().style.cursor = 'pointer'; });
             map.on('mouseleave', id, function () { map.getCanvas().style.cursor = ''; });

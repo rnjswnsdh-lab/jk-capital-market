@@ -967,7 +967,7 @@ table.gn18 td.num{white-space:nowrap}
 .jgeo-txt em{font-style:normal;font-size:10.5px;color:#6a8199;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .jgeo-arrow{color:#9db3c8;font-size:12px}
 .jgeo-foot{padding:5px 9px;font-size:9.5px;color:#8a9cb1;background:#fbfdff}
-/* 지도 클릭 위치 팝업 (CustomOverlay) */
+/* 지도 우클릭 주소·로드뷰 팝업 (CustomOverlay) — 2026-12-31 좌클릭=등록 자산, 우클릭=주소·로드뷰 */
 .jpin-card{width:248px;max-width:78vw;background:rgba(255,255,255,.98);border:1px solid #cbd9e8;border-radius:11px;box-shadow:0 10px 26px rgba(15,35,60,.22);padding:9px 10px 8px;font-size:11.5px;color:#2f4459;box-sizing:border-box}
 .jpin-head{display:flex;align-items:flex-start;justify-content:space-between;gap:6px;margin-bottom:4px}
 .jpin-head b{font-size:12.5px;color:#0f2a44;line-height:1.35;word-break:break-all}
@@ -977,11 +977,14 @@ table.gn18 td.num{white-space:nowrap}
 .jpin-row span{flex:0 0 34px;color:#8397ab;font-size:10px;padding-top:1px}
 .jpin-row b{font-weight:600;color:#25405a;word-break:break-all}
 .jpin-acts{display:flex;gap:6px;margin-top:7px}
-.jpin-btn{flex:1;display:inline-flex;align-items:center;justify-content:center;gap:3px;height:28px;border:1px solid #cfe0f5;border-radius:7px;background:#f5faff;color:#1d4ed8;font-size:11px;font-weight:700;cursor:pointer;text-decoration:none;font-family:inherit;box-sizing:border-box}
+.jpin-btn{flex:1;display:inline-flex;align-items:center;justify-content:center;gap:3px;height:28px;border:1px solid #cfe0f5;border-radius:7px;background:#f5faff;color:#1d4ed8;font-size:11px;font-weight:700;cursor:pointer;text-decoration:none;font-family:inherit;box-sizing:border-box;white-space:nowrap}
 .jpin-btn:hover{background:#e7f2ff}
 .jpin-btn.rv{background:#1d4ed8;border-color:#1d4ed8;color:#fff}
 .jpin-btn.rv:hover{background:#1a43bd}
 .jpin-btn[disabled]{opacity:.55;cursor:default}
+/* 3D 지도(물건 3D·Project GD 3D) 우클릭 주소 팝업 — 지도 컨테이너 안 절대 위치 */
+.jctx3d{position:absolute;z-index:40;display:none;max-width:78vw}
+.jctx3d .jpin-card{max-width:100%;box-shadow:0 12px 30px rgba(8,22,40,.34)}
 /* 📷 지도 내 로드뷰 버튼 */
 .map-rv-btn.on{background:#1d4ed8!important;border-color:#1a43bd!important;color:#fff!important}
 /* 📷 카카오 로드뷰 전체 화면 패널 */

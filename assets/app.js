@@ -6726,7 +6726,7 @@
     list.forEach(function (p) { grade[p.cg] = (grade[p.cg] || 0) + 1; });
 
     var h = '<div class="mapshell"><div class="phead"><div><h1>지도</h1>' +
-      '<p class="lead">물건을 지도에서 바로 봅니다. 왼쪽 목록이나 마커를 누르면 그 자리로 이동하고, 물건 상세·카카오맵으로 이어집니다.</p></div>' +
+      '<p class="lead">물건을 지도에서 바로 봅니다. 왼쪽 목록이나 마커를 클릭하면 그 자리에 등록된 물건 상세가 열리고, 지도를 우클릭하면 그 지점의 주소·지번과 카카오맵·로드뷰를 확인할 수 있습니다.</p></div>' +
       '<span class="sp"></span><div class="asof">기준 ' + esc(COMETA.asOf || META.asof || '-') + '<br>좌표 ' + nf.format(coordN()) + '건 · 미확보 ' + nf.format(noCoordN()) + '건</div></div>';
     h += '<div class="tools"><div class="chips">' +
       [{ v: 'ALL', label: '전체' }].concat(SECS.map(function (x) { return { v: x, label: x }; })).map(function (c) {
@@ -6756,10 +6756,10 @@
         return '<span><i style="background:' + ((window.JKMap && JKMap.colors[s]) || '#0f4c81') + '"></i>' + esc(s) + ' ' + nf.format(list.filter(function (p) { return p.sec === s; }).length) + '</span>';
       }).join('') + '<span class="gmv-lg"' + (GOVL.on ? '' : ' style="display:none"') + '><i></i>🏛️ 종전부동산 ' + nf.format(GM.filter(govHasCoord).length) + ' · 🏢 최근 인수·개발 ' + nf.format(GMRITEMS.filter(govHasCoord).length) + '</span>' +
       '</div><span class="kmap-cap"></span><span class="kbtns"><button class="btn sm kz" type="button" id="mapZoomOut" aria-label="지도 축소" title="지도 축소">−</button><button class="btn sm kz" type="button" id="mapZoomIn" aria-label="지도 확대" title="지도 확대">+</button><button class="btn sm" type="button" id="mapType">' +
-      ((window.JKMap && JKMap.type && JKMap.type() === 'HYBRID') ? '일반지도' : '위성지도') + '</button><button class="btn sm map-rv-btn" type="button" id="mapRoadview" aria-pressed="false" title="지도 클릭 위치 · 선택한 물건 · 지도 중심의 카카오 로드뷰를 열고 로드뷰 도로(파란 선)를 표시합니다">📷 로드뷰</button>' +
+      ((window.JKMap && JKMap.type && JKMap.type() === 'HYBRID') ? '일반지도' : '위성지도') + '</button><button class="btn sm map-rv-btn" type="button" id="mapRoadview" aria-pressed="false" title="우클릭한 위치 · 선택한 물건 · 지도 중심의 카카오 로드뷰를 열고 로드뷰 도로(파란 선)를 표시합니다">📷 로드뷰</button>' +
       '<button class="btn sm govlayer-btn' + (GOVL.on ? ' on' : '') + '" type="button" id="mapGov" aria-pressed="' + (GOVL.on ? 'true' : 'false') + '" title="지방이전 종전부동산 ' + GM.length + '건·하위 보유 부동산과 공제회·공공기관 최근 인수·개발 48건을 지도에 표시">🏛️ 종전부동산 / 공공기관</button>' +
       '<button class="btn sm" type="button" id="map3d" title="3D 지도(입체 건물·섹터 색 핀)로 봅니다">🧊 3D</button><button class="btn sm" type="button" id="mapFit">전체 보기</button></span></div>' +
-      '<p class="kv-note">마커는 자산 DB에 등록된 좌표에 찍습니다. 좌표 등급은 ' + Object.keys(grade).sort(function (a, b) { return grade[b] - grade[a]; }).map(function (k) { return esc(k) + ' ' + grade[k]; }).join(' · ') +
+      '<p class="kv-note">지도 좌클릭은 등록된 물건만 상세로 열고(없는 자리는 아무것도 열지 않음), 우클릭은 그 지점의 주소·지번·로드뷰 메뉴를 엽니다. 마커는 자산 DB에 등록된 좌표에 찍습니다. 좌표 등급은 ' + Object.keys(grade).sort(function (a, b) { return grade[b] - grade[a]; }).map(function (k) { return esc(k) + ' ' + grade[k]; }).join(' · ') +
       '입니다. 같은 자리에 여러 건이 있으면 숫자로 묶어 보여 줍니다. 좌표 미확보 ' + nf.format(missing.length) + '건은 목록 아래쪽에 회색으로 두었습니다.</p>' +
       '</div><div class="mapside" id="mapside"></div></div></div>';
     if (missing.length) {
@@ -6967,11 +6967,11 @@
       '<div class="kmapbar"><div class="lg"><span><i style="background:' + ((window.JKMap && JKMap.colors['토지']) || '#0e7490') + '"></i>Project GD</span><span>필지 경계 ' + nf.format(totalParcels) + '필지</span></div><span class="kmap-cap"></span>' +
       '<span class="kmap-cap"></span><span class="kbtns"><button class="btn sm kz" type="button" id="gnZoomOut" aria-label="지도 축소" title="지도 축소">−</button><button class="btn sm kz" type="button" id="gnZoomIn" aria-label="지도 확대" title="지도 확대">+</button>' +
       '<span class="gnmode" role="group" aria-label="지도 모드"><button type="button" class="btn sm' + (!is3d ? ' on' : '') + '" data-gnmode="2d" title="카카오 2D 지적도로 봅니다">2D</button><button type="button" class="btn sm' + (is3d ? ' on' : '') + '" data-gnmode="3d" title="입체 3D 지도로 봅니다">3D</button></span>' +
-      (is3d ? '' : '<button class="btn sm" type="button" id="gnType">' + ((window.JKMap && JKMap.type && JKMap.type() === 'HYBRID') ? '일반지도' : '위성지도') + '</button><button class="btn sm map-rv-btn" type="button" id="gnRoadview" aria-pressed="false" title="지도 클릭 위치 · 선택한 블록 · 지도 중심의 카카오 로드뷰를 열고 로드뷰 도로(파란 선)를 표시합니다">📷 로드뷰</button>') +
+      (is3d ? '' : '<button class="btn sm" type="button" id="gnType">' + ((window.JKMap && JKMap.type && JKMap.type() === 'HYBRID') ? '일반지도' : '위성지도') + '</button><button class="btn sm map-rv-btn" type="button" id="gnRoadview" aria-pressed="false" title="우클릭한 위치 · 선택한 블록 · 지도 중심의 카카오 로드뷰를 열고 로드뷰 도로(파란 선)를 표시합니다">📷 로드뷰</button>') +
       '<button class="btn sm" type="button" id="gnFit">전체 보기</button></span></div>' +
       (is3d
-        ? '<p class="kv-note">3D 지도입니다. 선으로 그린 지적도 필지 경계(브이월드 연속지적도 강남구, 2026-11 기준)를 그대로 돌출했습니다. 돌출 높이는 용도지역 법정 상한 용적률 기준 개략 매스(용적률 ÷ 건폐율 × 층고 4.0m — 지구단위계획·일조권·사선제한·공개공지 완화 미반영)로, 실제 건물 높이나 확정 계획이 아닙니다. 배경은 OpenFreeMap 벡터 타일입니다. 드래그=이동, 오른쪽 드래그=회전·기울기, 휠=확대. 필지 또는 번호를 누르면 3D 지도 위에 요약 카드가 뜨고 오른쪽/아래 상세 패널이 열립니다.</p>'
-        : '<p class="kv-note">마커는 통합 자산 DB에 등록된 블록 좌표이고, 선으로 그린 필지 경계는 브이월드 연속지적도(강남구, 2026-11 기준)입니다. 경계 또는 마커를 누르면 해당 블록이 선택됩니다.</p>') +
+        ? '<p class="kv-note">3D 지도입니다. 선으로 그린 지적도 필지 경계(브이월드 연속지적도 강남구, 2026-11 기준)를 그대로 돌출했습니다. 돌출 높이는 용도지역 법정 상한 용적률 기준 개략 매스(용적률 ÷ 건폐율 × 층고 4.0m — 지구단위계획·일조권·사선제한·공개공지 완화 미반영)로, 실제 건물 높이나 확정 계획이 아닙니다. 배경은 OpenFreeMap 벡터 타일입니다. 드래그=이동, 오른쪽 드래그=회전·기울기, 휠=확대. 필지 또는 번호를 누르면 3D 지도 위에 요약 카드가 뜨고 오른쪽/아래 상세 패널이 열립니다. 지도를 우클릭하면 그 지점의 주소·지번과 카카오맵·로드뷰를 확인할 수 있습니다.</p>'
+        : '<p class="kv-note">마커는 통합 자산 DB에 등록된 블록 좌표이고, 선으로 그린 필지 경계는 브이월드 연속지적도(강남구, 2026-11 기준)입니다. 경계 또는 마커를 누르면 해당 블록이 선택되고, 지도를 우클릭하면 그 지점의 주소·지번과 카카오맵·로드뷰를 확인할 수 있습니다.</p>') +
       '</div><div class="mapside" id="gnside"></div></div></div>';
     h += '<div class="block"><h2>블록 목록</h2><p class="hint">' + GNB.length + '개 블록 · ' + nf.format(totalParcels) + '필지 · 대지 ' + nf.format(totalPy) + '평. 지번·면적·용도지역·현황은 블록별 정리자료 기준이며, 가격·소유자 정보는 싣지 않았습니다.' +
       (gdAdvText() ? ' · ' + esc(gdAdvText()) : '') + '</p>' +
@@ -6993,6 +6993,7 @@
       cluster: false,
       capLabel: '개 블록',
       selLevel: 5,
+      ctxLabel: '블록',
       onSelect: function (id) { gn18Select(id); }
     };
     if (host && is3d && window.JKCM_BLOCKS3D) {
@@ -7453,7 +7454,7 @@
      화면이 다시 보일 때(탭 복귀·창 포커스) app.html 의 app.js?v= 값을 확인해 지금 버전(APP_VER)과 다르면
      같은 해시(#/…)를 유지한 채 캐시를 무시하고 새 문서를 불러옵니다.
      ⚠ app.html 의 app.js?v= 를 올릴 때 APP_VER 도 같이 올립니다. */
-  var APP_VER = '20261229c';
+  var APP_VER = '20261231a';
   var verBusy = false, verAt = 0;
   function checkAppVer() {
     if (verBusy) return;
