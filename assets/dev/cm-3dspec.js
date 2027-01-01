@@ -12,11 +12,23 @@
      assumed 에 적습니다(오피스 4.0m, 물류 10m(저온 12m) 등).
    · DEM(표고) 조회는 Open-Meteo Elevation(공개·CORS 허용)을 씁니다.
      실패하면 경사를 꾸미지 않고 평지(Δh=0)로 둡니다.
+
+   2027-01-01 추가 — 토지 형상 · 지형 경사 · 허용 용적률 반영:
+   · 필지: assets/parcels.js(JKCM_PARCELS · VWorld 연속지적도) 폴리곤을
+     대지 경계로 쓰고, 허용 건폐율 한도까지 **안쪽 오프셋(이격)** 한 건축면적
+     폴리곤(footPoly)을 만듭니다. far_data.js 의 pnu 가 있으면 그 필지만 씁니다.
+   · 용도지역·허용 건폐율·허용 용적률: assets/dev/far_data.js(NAI_FAR · 토지이음·
+     조례·지구단위 고시) → JKCM.logistics(물류 토지이음) → 용도지역 기준 추정 순.
+     각 값에 등급(farGrade)을 남깁니다: '고시 확인' / '조례 …' / '용도지역 기준 추정' / '미확인'.
+   · 허용 매스: 건축면적 = 대지 × 허용 건폐율, 층수 = ⌊허용 용적률 ÷ 허용 건폐율⌋
+     (고시 높이·층수 상한이 있으면 그 이하), 지상 연면적 = 건축면적 × 층수
+     ≤ 대지 × 허용 용적률. 대지·허용값이 없으면 현황(DB) 연면적·층수로 폴백합니다.
    ========================================================================= */
 (function () {
   'use strict';
   var PY = 3.305785;
   var DEM_KEY = 'jkcm:dem:v1:';
+  var M_PER_DEG_LAT = 110574, M_PER_DEG_LNG = 111320;
 
   function num(v) {
     if (v === null || v === undefined || v === '') return null;
@@ -134,6 +146,171 @@
   var SEC_FLOORS = { '오피스': 15, '물류': 1, '호텔': 10, '데이터센터': 4, '리테일': 4, '주거': 12, '골프': 1 };
   var SEC_LABEL = { '오피스': '오피스', '물류': '물류', '호텔': '호텔', '데이터센터': '데이터센터', '리테일': '리테일', '주거': '주거', '골프': '골프' };
 
+  /* ── 용도지역 기준 추정값(조례·고시를 확인하지 못했을 때만 — 화면에 '추정'으로 표기) ──
+     서울특별시 도시계획조례·국토계획법 시행령의 통상 상한입니다. 지자체 조례에 따라 다를 수 있습니다. */
+  var ZONE_EST = [
+    [/중심상업/, 60, 1000], [/일반상업/, 60, 800], [/근린상업/, 60, 600], [/유통상업/, 60, 1100],
+    [/준주거/, 60, 400], [/제3종일반주거/, 50, 250], [/제2종일반주거/, 60, 200], [/제1종일반주거/, 60, 100],
+    [/준공업/, 60, 400], [/일반공업/, 60, 350], [/전용공업/, 70, 300],
+    [/계획관리/, 40, 100], [/생산관리/, 40, 100], [/보전관리/, 20, 80],
+    [/자연녹지/, 20, 100], [/농림/, 20, 100], [/보전녹지/, 20, 50], [/생산녹지/, 20, 50]
+  ];
+  function zoneEst(zone) {
+    var z = String(zone || '');
+    for (var i = 0; i < ZONE_EST.length; i++) if (ZONE_EST[i][0].test(z)) return { bcr: ZONE_EST[i][1], far: ZONE_EST[i][2] };
+    return null;
+  }
+
+  /* ── 2D 기하 — 로컬 좌표(x = 동쪽 m, z = 남쪽 m) ───────────────────────── */
+  function lngLatToLocal(ring, lat0, lng0) {
+    var kx = M_PER_DEG_LNG * Math.cos(lat0 * Math.PI / 180), ky = M_PER_DEG_LAT, o = [];
+    for (var i = 0; i < ring.length; i++) o.push([(ring[i][0] - lng0) * kx, -(ring[i][1] - lat0) * ky]);
+    return o;
+  }
+  function localToLngLat(pts, lat0, lng0) {
+    var kx = M_PER_DEG_LNG * Math.cos(lat0 * Math.PI / 180), ky = M_PER_DEG_LAT, o = [];
+    for (var i = 0; i < pts.length; i++) o.push([lng0 + pts[i][0] / kx, lat0 - pts[i][1] / ky]);
+    return o;
+  }
+  function ringMean(ring) { var la = 0, ln = 0, n = ring.length || 1; for (var i = 0; i < ring.length; i++) { ln += ring[i][0]; la += ring[i][1]; } return [ln / n, la / n]; }
+  function ringArea(pts) {
+    var a = 0, n = pts.length;
+    for (var i = 0; i < n; i++) { var j = (i + 1) % n; a += pts[i][0] * pts[j][1] - pts[j][0] * pts[i][1]; }
+    return a / 2;
+  }
+  function ringCentroid(pts) {
+    var n = pts.length, a = 0, cx = 0, cz = 0;
+    for (var i = 0; i < n; i++) {
+      var j = (i + 1) % n, f = pts[i][0] * pts[j][1] - pts[j][0] * pts[i][1];
+      a += f; cx += (pts[i][0] + pts[j][0]) * f; cz += (pts[i][1] + pts[j][1]) * f;
+    }
+    if (Math.abs(a) < 1e-9) { var m = ringMean(pts); return [m[0], m[1]]; }
+    return [cx / (3 * a), cz / (3 * a)];
+  }
+  function pointInPoly(x, z, pts) {
+    var inside = false, n = pts.length, j = n - 1;
+    for (var i = 0; i < n; i++) {
+      var xi = pts[i][0], zi = pts[i][1], xj = pts[j][0], zj = pts[j][1];
+      if (((zi > z) !== (zj > z)) && (x < (xj - xi) * (z - zi) / ((zj - zi) || 1e-12) + xi)) inside = !inside;
+      j = i;
+    }
+    return inside;
+  }
+  function distToPoly(x, z, pts) {
+    var best = 1e18, n = pts.length;
+    for (var i = 0; i < n; i++) {
+      var a = pts[i], b = pts[(i + 1) % n];
+      var dx = b[0] - a[0], dz = b[1] - a[1], l2 = dx * dx + dz * dz;
+      var tt = l2 > 0 ? clamp(((x - a[0]) * dx + (z - a[1]) * dz) / l2, 0, 1) : 0;
+      var qx = a[0] + dx * tt, qz = a[1] + dz * tt;
+      var d = Math.sqrt((x - qx) * (x - qx) + (z - qz) * (z - qz));
+      if (d < best) best = d;
+    }
+    return best;
+  }
+  function scalePoly(pts, cx, cz, k) { var o = []; for (var i = 0; i < pts.length; i++) o.push([cx + (pts[i][0] - cx) * k, cz + (pts[i][1] - cz) * k]); return o; }
+  function cleanRing(pts) {
+    var o = pts.slice();
+    if (o.length > 1 && Math.abs(o[0][0] - o[o.length - 1][0]) < 1e-9 && Math.abs(o[0][1] - o[o.length - 1][1]) < 1e-9) o.pop();
+    if (ringArea(o) < 0) o.reverse();
+    return o;
+  }
+  /* 폴리곤 안쪽 오프셋(이격) — 각 변을 안쪽으로 d 만큼 평행이동한 뒤 이웃 변끼리 교점을 새 꼭짓점으로.
+     오목한 꼭짓점에서 자기교차·역전이 생기면 null(호출 쪽이 축소로 폴백). */
+  function insetPoly(pts, d) {
+    var n = pts.length; if (n < 3) return null;
+    var sgn = ringArea(pts) > 0 ? 1 : -1;
+    var lines = [], i;
+    for (i = 0; i < n; i++) {
+      var p0 = pts[i], p1 = pts[(i + 1) % n];
+      var dx = p1[0] - p0[0], dz = p1[1] - p0[1];
+      var len = Math.sqrt(dx * dx + dz * dz);
+      if (len < 1e-7) return null;
+      var nx = -dz / len * sgn, nz = dx / len * sgn;
+      lines.push({ px: p0[0] + nx * d, pz: p0[1] + nz * d, dx: dx / len, dz: dz / len });
+    }
+    var out = [];
+    for (i = 0; i < n; i++) {
+      var L0 = lines[(i + n - 1) % n], L1 = lines[i];
+      var det = L0.dx * L1.dz - L0.dz * L1.dx;
+      if (Math.abs(det) < 1e-9) { out.push([L1.px, L1.pz]); continue; }
+      var ex = L1.px - L0.px, ez = L1.pz - L0.pz;
+      var t = (ex * L1.dz - ez * L1.dx) / det;
+      out.push([L0.px + L0.dx * t, L0.pz + L0.dz * t]);
+    }
+    var a = ringArea(out) * sgn;
+    if (!(a > 0)) return null;
+    for (i = 0; i < out.length; i++) {
+      if (!pointInPoly(out[i][0], out[i][1], pts) && distToPoly(out[i][0], out[i][1], pts) > 0.05) return null;
+    }
+    return out;
+  }
+  /* 목표 면적 이하가 되는 가장 큰 안쪽 오프셋 폴리곤. 실패하면 중심 축소(scale) 로 폴백. */
+  function fitPolygonArea(pts, targetArea) {
+    var P = cleanRing(pts);
+    var A = Math.abs(ringArea(P));
+    if (!(A > 0) || !(targetArea > 0)) return null;
+    if (targetArea >= A * 0.999) return { ring: P, area: A, offset: 0, mode: 'full' };
+    var lo = 0, hi = Math.sqrt(A) * 0.55, best = null, bestD = 0;
+    for (var it = 0; it < 44; it++) {
+      var mid = (lo + hi) / 2;
+      var q = insetPoly(P, mid);
+      if (!q) { hi = mid; continue; }
+      var a = Math.abs(ringArea(q));
+      if (a > targetArea) lo = mid;
+      else { hi = mid; best = q; bestD = mid; }
+    }
+    if (best) {
+      var ab = Math.abs(ringArea(best));
+      if (ab > targetArea) { // 수치 오차로 넘치면 중심 축소로 맞춤
+        var c = ringCentroid(best);
+        best = scalePoly(best, c[0], c[1], Math.sqrt(targetArea / ab));
+        ab = Math.abs(ringArea(best));
+      }
+      return { ring: best, area: ab, offset: round(bestD, 2), mode: 'inset' };
+    }
+    var c2 = ringCentroid(P), sc = scalePoly(P, c2[0], c2[1], Math.sqrt(targetArea / A));
+    return { ring: sc, area: Math.abs(ringArea(sc)), offset: 0, mode: 'scale' };
+  }
+
+  /* ── 데이터 참조 — far_data.js(NAI_FAR) · parcels.js(JKCM_PARCELS) · logistics ── */
+  function farOf(id) {
+    try {
+      var F = (typeof window !== 'undefined') && (window.NAI_FAR || window.JKCM_FAR);
+      return (F && F.items && F.items[id]) || null;
+    } catch (e) { return null; }
+  }
+  function logisticsOf(id) {
+    try {
+      var L = (typeof window !== 'undefined') && window.JKCM && window.JKCM.logistics; if (!L) return null;
+      for (var i = 0; i < L.length; i++) if (L[i] && L[i].id === id) return L[i];
+    } catch (e) { /* noop */ }
+    return null;
+  }
+  /* 연속지적도 필지 — far_data 에 pnu 가 있으면 그 pnu 필지만 인정합니다(주소만 같고 다른 필지가 매칭된 행은 버림). */
+  function parcelOf(id) {
+    try {
+      var P = (typeof window !== 'undefined') && window.JKCM_PARCELS; if (!P || !P.rows || !P.parcels) return null;
+      var fa = farOf(id), pnu = fa && fa.pnu;
+      if (pnu) { if (!P.parcels[pnu]) return null; }
+      else { var r = P.rows[id]; pnu = r && r[0]; if (!pnu || !P.parcels[pnu]) return null; }
+      var pr = P.parcels[pnu]; if (!pr || !pr[3] || !pr[3].length) return null;
+      return { pnu: pnu, jibun: pr[0], addr: pr[1], areaM2: +pr[2] || 0, rings: pr[3], npar: pr[4] || 1 };
+    } catch (e) { return null; }
+  }
+  /* 고시 문구의 높이·층수 상한 — '높이 107m 이하(24층 이하)' · '높이 30~90m' 등 */
+  function heightCapOf(fa) {
+    var r = { maxFl: null, maxM: null };
+    if (!fa) return r;
+    var txt = [fa.gosiNote || '', fa.officeBasis || '', fa.gosiNo || ''].join(' ');
+    var rng = txt.match(/높이\s*([\d.]+)\s*[~∼]\s*([\d.]+)\s*m/);
+    if (rng) r.maxM = parseFloat(rng[2]);
+    else { var m = txt.match(/높이\s*([\d.]+)\s*m/); if (m) r.maxM = parseFloat(m[1]); }
+    var f = txt.match(/(\d{1,3})\s*층\s*이하/);
+    if (f) r.maxFl = parseInt(f[1], 10);
+    return r;
+  }
+
   /* ── JK 캐피탈마켓 물건(props) → 스펙 ─────────────────────────────────────
      opts: { lat, lng } (좌표는 props 에 붙어 있으면 그 값을 먼저 씁니다) */
   function fromAsset(raw, opts) {
@@ -150,6 +327,11 @@
       landM2: null, landPy: null, gfaM2: null, gfaPy: null, basementM2: null,
       footprintM2: null, floorsAbove: null, floorsBelow: 0, fh: null, clearH: null,
       bcr: null, far: null, zoneName: '',
+      farGrade: '', farSrc: '', farGosi: '', farOrd: null, farBase: null,
+      landSrc: '', landEst: false, dbGfaM2: null, dbGfaPy: null, dbFloorsAbove: null,
+      maxFootM2: null, allowGfaM2: null, appliedBcrPct: null, appliedFarPct: null,
+      applyMode: '', floorCapNote: '', shapeMode: 'rect-est', shapeNote: '필지 미확인·추정 형상',
+      sitePoly: null, footPoly: null, polyOrigin: null, polyOffset: null, terrainSpan: null,
       temp: '', coldRatio: 0,
       docks: null, dockPitch: 3.8, apronD: 32,
       rampNeeded: false, rampLen: null, rampType: '', rampWidth: 9, rampLevels: 0,
@@ -158,8 +340,8 @@
     };
     /* 용도지역 — 물류 물건은 logistics[].zone(토지이음 필지 확인값)에 있습니다. */
     if (isLogi && typeof window !== 'undefined' && window.JKCM && window.JKCM.logistics) {
-      var lg = window.JKCM.logistics;
-      for (var li = 0; li < lg.length; li++) { if (lg[li] && lg[li].id === x.id) { spec.zoneName = String(lg[li].zone || ''); break; } }
+      var lgList = window.JKCM.logistics;
+      for (var li = 0; li < lgList.length; li++) { if (lgList[li] && lgList[li].id === x.id) { spec.zoneName = String(lgList[li].zone || ''); break; } }
     }
 
     var sizeTxt = String(x.size || '');
@@ -186,9 +368,9 @@
       var t = String(segAfter(sizeTxt, lKeys[i]) || '');
       if (!t) continue;
       var lm = m2FromText(t); if (lm === null) { var lp = pyFromText(t); if (lp !== null) lm = lp * PY; }
-      if (lm !== null && lm > 0) { spec.landM2 = lm; gSrc = gSrc; spec.basis.push('대지 ' + fmtInt(spec.landM2 / PY) + '평 (' + fmtInt(spec.landM2) + '㎡) · 규모(DB) ' + lKeys[i]); }
+      if (lm !== null && lm > 0) { spec.landM2 = lm; }
     }
-    if (spec.landM2 === null && isGolf && num(x.area) > 0) { spec.landM2 = num(x.area) * PY; spec.basis.push('부지 ' + fmtInt(spec.landM2 / PY) + '평 (' + fmtInt(spec.landM2) + '㎡) · 면적(DB)'); }
+    if (spec.landM2 === null && isGolf && num(x.area) > 0) { spec.landM2 = num(x.area) * PY; }
     if (spec.landM2 !== null) spec.landPy = spec.landM2 / PY;
 
     /* 층수 — 규모 문구 → (없으면) 메모 문구 */
@@ -207,47 +389,178 @@
       if (hh !== null && hh >= 4 && hh <= 20) { spec.fh = hh; spec.clearH = round(Math.max(3, hh - 1.3), 1); }
     }
 
-    spec.grades.area = spec.gfaM2 ? '확인(DB 공개값)' : '미확인';
-    spec.grades.land = spec.landM2 ? '확인(DB 공개값)' : '미확인';
-    spec.grades.floors = spec.floorsAbove ? '확인(DB 표기)' : '미확인';
-    spec.grades.temp = spec.temp ? '확인(DB 표기)' : '미확인';
-    spec.grades.fh = spec.fh ? '확인(DB 표기)' : '가정';
+    /* ── 2027-01-01 — 용도지역 · 허용 건폐율/용적률 · 필지 ─────────────────────────
+       far_data.js(토지이음·조례·지구단위 고시) → logistics(물류 토지이음) → 용도지역 기준 추정 순.
+       각 값에 등급(farGrade)을 남겨 '고시 확인' / '용도지역 기준 추정' / '미확인'을 구분합니다. */
+    var fa = farOf(x.id), lg = logisticsOf(x.id), pr = parcelOf(x.id);
+    spec.farRaw = fa || null;
+    spec.parcel = pr ? { pnu: pr.pnu, jibun: pr.jibun, addr: pr.addr, areaM2: pr.areaM2, npar: pr.npar } : null;
+    var zoneName = (fa && fa.zone) || (lg && lg.zone) || spec.zoneName || '';
+    spec.zoneName = zoneName;
 
-    if (spec.gfaM2) spec.basis.push('연면적 ' + fmtInt(spec.gfaPy) + '평 (' + fmtInt(spec.gfaM2) + '㎡) · ' + gSrc);
-    if (spec.floorsAbove) spec.basis.push('지상 ' + spec.floorsAbove + '층' + (spec.floorsBelow ? ' / 지하 ' + spec.floorsBelow + '층' : '') + ' · 규모 표기');
-    if (spec.fh) spec.basis.push('층고 ' + fmt1(spec.fh) + 'm · 표기값');
-    if (spec.temp) spec.basis.push(spec.temp + ' · 표기값');
-
-    /* 풋프린트 추정 — 연면적 ÷ 지상 층수. 층수·대지가 없으면 가정을 남깁니다. */
-    if (spec.gfaM2) {
-      var fa = spec.floorsAbove;
-      if (!fa) {
-        if (spec.landM2) {
-          fa = clamp(Math.ceil(spec.gfaM2 / Math.max(1, spec.landM2 * 0.5) - 1e-6), 1, 40);
-          spec.assumed.push('층수 미기재 — 대지의 50% 건폐 가정으로 ' + fa + '층 역산');
-        } else {
-          fa = SEC_FLOORS[sec] || 1;
-          spec.assumed.push('층수 미기재 — ' + (SEC_LABEL[sec] || '건물') + ' 기본 ' + fa + '층 가정');
-        }
-        spec.floorsAbove = fa;
-        spec.grades.floors = '가정';
-      }
-      var fp = spec.gfaM2 / fa;
-      if (spec.landM2 && fp > spec.landM2 * 0.95) {
-        fp = spec.landM2 * 0.95;
-        spec.assumed.push('건축면적이 대지의 95%를 넘어 대지 기준으로 제한');
-      }
-      spec.footprintM2 = fp;
+    var bcrAllow = null, farAllow = null, farGrade = '미확인', farSrc = '', farGosi = '';
+    if (fa) {
+      if (num(fa.bcr) > 0) bcrAllow = num(fa.bcr);
+      var fAv = num(fa.allowed); if (!(fAv > 0)) fAv = num(fa.officeFar); if (!(fAv > 0)) fAv = num(fa.ordFar);
+      if (fAv > 0) farAllow = fAv;
+      farGosi = String(fa.gosiNo || '');
+      farGrade = String(fa.gosiStatus || '조례 기준');
+      farSrc = [fa.officeBasis || '', fa.gosiNote || ''].filter(Boolean).join(' · ');
+    } else if (lg) {
+      var fm = String(lg.farApplied || '').match(/([\d,.]+)\s*%/);
+      var ze = zoneEst(zoneName);
+      if (fm) { farAllow = parseFloat(fm[1].replace(/,/g, '')); farGrade = '토지이음 적용값'; }
+      else if (ze) { farAllow = ze.far; farGrade = '용도지역 기준 추정'; }
+      if (ze && bcrAllow === null) { bcrAllow = ze.bcr; if (farGrade === '미확인') farGrade = '용도지역 기준 추정'; }
+      farSrc = [lg.farLegal ? ('법정 ' + lg.farLegal) : '', lg.farApplied || '', lg.src || ''].filter(Boolean).join(' · ');
+      farGosi = String(lg.src || '');
+    } else if (zoneName) {
+      var ze2 = zoneEst(zoneName);
+      if (ze2) { bcrAllow = ze2.bcr; farAllow = ze2.far; farGrade = '용도지역 기준 추정'; farSrc = '용도지역 기준 추정 — 조례·고시 확인 필요'; }
     }
+    spec.bcr = bcrAllow; spec.far = farAllow; spec.farGrade = farGrade; spec.farSrc = farSrc; spec.farGosi = farGosi;
+    spec.farOrd = fa ? num(fa.ordFar) : null; spec.farBase = fa ? num(fa.allowedBase) : null;
 
-    /* 층고 기본값(스펙에 없으면 가정 — 패널·시뮬레이션 배지에 표시) */
+    /* ── 대지면적 — 건축물대장 대지 · DB 규모 표기 · 토지이음 필지 · 연속지적도 필지 중 가장 큰 값.
+       알려진 대지가 없으면 현황 연면적 ÷ 허용 용적률로 역산(추정)합니다. ── */
+    var dbGfaM2 = spec.gfaM2, dbGfaPy = spec.gfaPy, dbFloors = spec.floorsAbove;
+    var bldSite = (fa && fa.bld && num(fa.bld.siteM2) > 0) ? num(fa.bld.siteM2) : null;
+    var textLand = spec.landM2, logiLand = null, parcelA = pr ? +pr.areaM2 : 0;
+    if (lg) {
+      var lgs = String(lg.site || '') + ' ' + String(lg.parcel || '');
+      var lgm = m2FromText(lgs); if (lgm === null) { var lgpy = pyFromText(lgs); if (lgpy !== null) lgm = lgpy * PY; }
+      if (lgm > 0) logiLand = lgm;
+    }
+    var land = null, landSrc = '';
+    if (bldSite) { land = bldSite; landSrc = '건축물대장 대지면적'; }
+    if (textLand && (!land || textLand > land)) { land = textLand; landSrc = 'DB 규모 표기 대지면적'; }
+    if (logiLand && (!land || logiLand > land)) { land = logiLand; landSrc = '토지이음 필지면적'; }
+    if (parcelA && (!land || parcelA > land)) { land = parcelA; landSrc = 'VWorld 연속지적도 필지면적'; }
+    var landEst = false;
+    if (!land && dbGfaM2 > 0 && farAllow > 0) {
+      land = dbGfaM2 / (farAllow / 100); landSrc = '역산 추정 — 현황 연면적 ÷ 허용 용적률'; landEst = true;
+    } else if (!bldSite && !textLand && !logiLand && parcelA > 0 && dbGfaM2 > 0 && farAllow > 0 && dbGfaM2 > parcelA * farAllow / 100 * 1.5) {
+      land = dbGfaM2 / (farAllow / 100); landSrc = '역산 추정 — 현황 연면적 ÷ 허용 용적률(공개 필지 ' + fmtInt(parcelA) + '㎡는 대지 일부로 보임)'; landEst = true;
+    }
+    /* 허용 용적률 없이 현황 연면적이 대지의 15배(용적률 1,500%)를 넘으면 그 필지는 대지 일부로 봅니다. */
+    if (land && dbGfaM2 > 0 && !farAllow && dbGfaM2 / land > 15) {
+      landEst = true; landSrc = '미확인 — 공개 필지 ' + fmtInt(land) + '㎡는 현황 연면적 대비 대지 일부로 보임'; land = null;
+    }
+    if (land) { spec.landM2 = land; spec.landPy = land / PY; }
+    spec.landSrc = landSrc; spec.landEst = landEst;
+    spec.dbGfaM2 = dbGfaM2; spec.dbGfaPy = dbGfaPy; spec.dbFloorsAbove = dbFloors;
+
+    /* 층고 — 표기값 → 없으면 용도별 가정 (허용 용적률 층수 산출에도 씀) */
     if (!spec.fh) {
       var fhDef = isLogi ? (spec.temp === '저온' ? 12 : 10) : (SEC_FH[sec] || 4.0);
       spec.fh = fhDef;
-      spec.clearH = round(spec.fh - 1.3, 1);
       spec.assumed.push('층고 미기재 — ' + (SEC_LABEL[sec] || '건물') + (isLogi ? (spec.temp === '저온' ? ' 저온 12m' : ' 상온 10m') : ' ' + fmt1(fhDef) + 'm') + ' 가정');
     }
+    if (!spec.clearH) spec.clearH = round(spec.fh - 1.3, 1);
     if (isLogi && !spec.temp) { spec.temp = '상온'; spec.coldRatio = 0; spec.assumed.push('상·저온 구분 미기재 — 상온 가정'); }
+
+    /* ── 허용 건폐율·용적률 → 건축면적(풋프린트) · 층수 · 지상 연면적 ─────────────────
+       허용값이 있으면 '허용 최대 매스': 건축면적 = 대지 × 허용 건폐율, 층수 = ⌊허용 용적률 ÷ 허용 건폐율⌋
+       (고시 높이·층수 상한이 있으면 그 이하), 지상 연면적 = 건축면적 × 층수 ≤ 대지 × 허용 용적률. */
+    var fpM2 = 0, floorsOut = null, gfaOut = null, applyMode = 'db', capNote = '';
+    var maxFoot = (land > 0 && bcrAllow > 0) ? land * bcrAllow / 100 : null;
+    var allowGfa = (land > 0 && farAllow > 0) ? land * farAllow / 100 : null;
+    if (maxFoot && allowGfa) {
+      floorsOut = Math.max(1, Math.floor(allowGfa / maxFoot + 1e-9));
+      var cap = heightCapOf(fa);
+      if (cap.maxFl && cap.maxFl < floorsOut) { capNote = '고시 층수 상한 ' + cap.maxFl + '층'; floorsOut = Math.max(1, cap.maxFl); }
+      if (cap.maxM) {
+        var fm2 = Math.max(1, Math.floor(cap.maxM / spec.fh + 1e-9));
+        if (fm2 < floorsOut) { capNote = '고시 높이 상한 ' + fmt1(cap.maxM) + 'm → ' + fm2 + '층'; floorsOut = fm2; }
+      }
+      fpM2 = maxFoot; gfaOut = fpM2 * floorsOut; applyMode = 'allowed';
+    } else if (maxFoot) {
+      /* 허용 용적률 미확인 — 현황(DB) 연면적·층수를 허용 건폐율 한도 안에서 */
+      var dbFp = dbGfaM2 > 0 ? dbGfaM2 / Math.max(1, dbFloors || 1) : 0;
+      if (dbFp > 0 && dbFp <= maxFoot) fpM2 = dbFp;
+      else if (dbFp > maxFoot) { fpM2 = maxFoot; spec.assumed.push('건축면적이 허용 건폐율(' + fmt1(bcrAllow) + '%)을 넘어 대지×건폐율로 제한'); }
+      else fpM2 = maxFoot;
+      floorsOut = dbFloors || (dbGfaM2 > 0 ? clamp(Math.ceil(dbGfaM2 / Math.max(1, fpM2) - 1e-6), 1, 40) : 1);
+      if (!dbFloors && dbGfaM2 > 0) spec.assumed.push('층수 미기재 — 연면적 ÷ 건축면적 ' + floorsOut + '층 역산');
+      gfaOut = fpM2 * floorsOut; applyMode = 'db-bcr';
+    } else if (dbGfaM2 > 0) {
+      /* 대지·허용값 없음 — 기존 방식: 현황 연면적 ÷ 층수 */
+      var fa2 = dbFloors;
+      if (!fa2) {
+        if (land > 0 && dbGfaM2 <= land * 0.5 * 40) { fa2 = clamp(Math.ceil(dbGfaM2 / Math.max(1, land * 0.5) - 1e-6), 1, 40); spec.assumed.push('층수 미기재 — 대지의 50% 건폐 가정으로 ' + fa2 + '층 역산'); }
+        else { fa2 = SEC_FLOORS[sec] || 1; spec.assumed.push('층수 미기재 — ' + (SEC_LABEL[sec] || '건물') + ' 기본 ' + fa2 + '층 가정'); }
+      }
+      fpM2 = dbGfaM2 / fa2;
+      if (land > 0 && fpM2 > land * 0.95) { fpM2 = land * 0.95; spec.assumed.push('건축면적이 대지의 95%를 넘어 대지 기준으로 제한'); }
+      floorsOut = fa2; gfaOut = dbGfaM2; applyMode = 'db';
+    }
+
+    /* ── 토지 형상 — 연속지적도 필지 폴리곤을 대지 경계로 쓰고, 허용 건폐율 한도까지 안쪽 오프셋(이격) ── */
+    if (pr && parcelA > 0 && land > 0) {
+      var ratio = land / parcelA;
+      if (ratio <= 2.0) {          /* 2배 넘게 차이 나면 공개 필지가 대지 일부 → 추정 직사각형 */
+        var f0 = ringMean(pr.rings[0]);                    /* [lng, lat] */
+        var loc = lngLatToLocal(pr.rings[0], f0[1], f0[0]);
+        var cc = ringCentroid(loc);
+        for (var qi = 0; qi < loc.length; qi++) { loc[qi][0] -= cc[0]; loc[qi][1] -= cc[1]; }
+        var o0 = localToLngLat([[cc[0], cc[1]]], f0[1], f0[0])[0];
+        var sitePoly = cleanRing(loc), scaled = false;
+        if (ratio > 1.25) {          /* 다필지 대지 추정 — 필지 모양을 대지면적에 맞게 확대 */
+          sitePoly = scalePoly(sitePoly, 0, 0, Math.sqrt(land / parcelA)); scaled = true;
+          spec.shapeMode = 'parcel-scaled';
+        } else spec.shapeMode = 'parcel';
+        if (fpM2 > 0) {
+          var fit = fitPolygonArea(sitePoly, fpM2);
+          if (fit && fit.area > 0) {
+            var footPoly = fit.ring, footArea = fit.area;
+            if (footArea > fpM2) {   /* 수치 안전 — 허용 건폐 한도를 넘지 않게 */
+              var cfd = ringCentroid(footPoly);
+              footPoly = scalePoly(footPoly, cfd[0], cfd[1], Math.sqrt(fpM2 / footArea));
+              footArea = Math.abs(ringArea(footPoly));
+            }
+            spec.sitePoly = sitePoly; spec.footPoly = footPoly; spec.polyOrigin = [o0[1], o0[0]];
+            spec.polyOffset = fit.mode === 'inset' ? fit.offset : 0;
+            spec.shapeNote = (scaled ? '연속지적도 필지 1개 모양을 대지면적에 맞춰 확대(다필지 대지 추정) · ' : '연속지적도 필지 경계 · ') +
+              (fit.mode === 'inset' ? ('경계에서 약 ' + fmt1(fit.offset) + 'm 안쪽 오프셋') : (fit.mode === 'full' ? '필지 경계 그대로' : '필지 모양을 중심으로 축소'));
+            if (footArea > 0) { fpM2 = footArea; if (floorsOut) gfaOut = fpM2 * floorsOut; }
+          }
+        }
+        /* 지형 DEM 범위 — 필지 외접 사각형 대각선 × 1.2 */
+        var bxs = sitePoly.map(function (p) { return p[0]; }), bzs = sitePoly.map(function (p) { return p[1]; });
+        var wS = Math.max.apply(null, bxs) - Math.min.apply(null, bxs), dS = Math.max.apply(null, bzs) - Math.min.apply(null, bzs);
+        spec.terrainSpan = clamp(Math.round(Math.sqrt(wS * wS + dS * dS) * 1.2), 60, 900);
+      } else {
+        spec.shapeNote = '공개 필지 ' + fmtInt(parcelA) + '㎡는 대지 일부로 보임(다필지 대지) — 추정 직사각형';
+      }
+    } else if (!pr) {
+      spec.shapeNote = '필지 미확인·추정 형상';
+    }
+
+    spec.footprintM2 = fpM2 > 0 ? fpM2 : null;
+    if (floorsOut) spec.floorsAbove = floorsOut;
+    if (gfaOut) { spec.gfaM2 = gfaOut; spec.gfaPy = gfaOut / PY; }
+    spec.applyMode = applyMode; spec.maxFootM2 = maxFoot; spec.allowGfaM2 = allowGfa;
+    spec.floorCapNote = capNote;
+    spec.appliedBcrPct = (land > 0 && fpM2 > 0) ? fpM2 / land * 100 : null;
+    spec.appliedFarPct = (land > 0 && gfaOut > 0) ? gfaOut / land * 100 : null;
+
+    /* 등급 · 근거 */
+    spec.grades.area = dbGfaM2 ? '확인(DB 공개값)' : '미확인';
+    spec.grades.land = land ? (landEst ? '추정(역산)' : '확인(' + landSrc + ')') : '미확인';
+    spec.grades.bcr = bcrAllow ? (farGrade === '용도지역 기준 추정' ? '용도지역 기준 추정' : '확인(' + farGrade + ')') : '미확인';
+    spec.grades.far = farAllow ? (farGrade === '용도지역 기준 추정' ? '용도지역 기준 추정' : '확인(' + farGrade + ')') : '미확인';
+    spec.grades.floors = applyMode === 'allowed' ? '산출(허용 용적률 기준)' : (floorsOut ? (dbFloors ? '확인(DB 표기)' : '가정') : '미확인');
+    spec.grades.temp = spec.temp ? '확인(DB 표기)' : '미확인';
+    spec.grades.fh = spec.fh ? '확인(DB 표기)' : '가정';
+
+    if (dbGfaM2) spec.basis.push('현황 연면적(DB) ' + fmtInt(dbGfaPy) + '평 (' + fmtInt(dbGfaM2) + '㎡)' + (dbFloors ? ' · 지상 ' + dbFloors + '층 표기' : '') + ' · ' + gSrc);
+    if (land) spec.basis.push('대지 ' + fmtInt(land / PY) + '평 (' + fmtInt(land) + '㎡) · ' + landSrc);
+    if (zoneName) spec.basis.push('용도지역 ' + zoneName);
+    if (bcrAllow) spec.basis.push('허용 건폐율 ' + fmt1(bcrAllow) + '%' + (farGrade === '용도지역 기준 추정' ? ' (용도지역 기준 추정)' : ''));
+    if (farAllow) spec.basis.push('허용 용적률 ' + fmt1(farAllow) + '% · ' + farGrade + (farGosi ? ' (' + farGosi + ')' : ''));
+    if (spec.floorCapNote) spec.basis.push(spec.floorCapNote);
+    if (spec.fh) spec.basis.push('층고 ' + fmt1(spec.fh) + 'm' + (spec.fh && heightOf([sizeTxt, noteTxt].join(' ')) ? ' · 표기값' : ' · 가정'));
+    if (spec.temp) spec.basis.push(spec.temp + ' · 표기값');
 
     return spec;
   }
@@ -440,7 +753,8 @@
     next();
   }
   /* 대지 크기(㎡) 기준 표고 격자 한 변 — 대지 한 변의 약 1.4배(여유 포함), 60~900m */
-  function demSpan(landM2, footprintM2) {
+  function demSpan(landM2, footprintM2, diagM) {
+    if (diagM > 0) return clamp(Math.round(diagM * 1.2), 60, 900);
     var S = landM2 > 0 ? Math.sqrt(landM2) : (footprintM2 > 0 ? Math.sqrt(footprintM2) * 2.2 : 0);
     return clamp(Math.round(S * 1.4), 60, 900);
   }
@@ -458,6 +772,10 @@
     fmtInt: fmtInt, fmt1: fmt1, fmt2: fmt2,
     m2FromText: m2FromText, pyFromText: pyFromText, parseFloors: parseFloors, tempOf: tempOf,
     fromAsset: fromAsset,
+    farOf: farOf, parcelOf: parcelOf, logisticsOf: logisticsOf, zoneEst: zoneEst, heightCapOf: heightCapOf,
+    lngLatToLocal: lngLatToLocal, localToLngLat: localToLngLat,
+    ringArea: ringArea, ringCentroid: ringCentroid, ringMean: ringMean, pointInPoly: pointInPoly, distToPoly: distToPoly,
+    scalePoly: scalePoly, cleanRing: cleanRing, insetPoly: insetPoly, fitPolygonArea: fitPolygonArea,
     terrainConfig: terrConfig, fetchTerrainGrid: fetchTerrainGrid, demSpan: demSpan, syntheticGrid: syntheticGrid,
     providers: { terrarium: provTerrarium, 'open-meteo': provOpenMeteo, vworld: provVworld }
   };

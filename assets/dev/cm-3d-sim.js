@@ -543,6 +543,80 @@
     else if (idx.length > 3) { for (var q = 1; q < idx.length - 1; q++) out.push([idx[0], idx[q], idx[q + 1]]); }
     return out;
   }
+  /* ── 2027-01-01 — 필지 폴리곤(로컬 m) 도우미 — 건축면적 안쪽 오프셋·랙·도크·지형 패드에 씀 ── */
+  function pointInPoly(x, z, pts) {
+    var inside = false, n = pts.length, j = n - 1;
+    for (var i = 0; i < n; i++) {
+      var xi = pts[i][0], zi = pts[i][1], xj = pts[j][0], zj = pts[j][1];
+      if (((zi > z) !== (zj > z)) && (x < (xj - xi) * (z - zi) / ((zj - zi) || 1e-12) + xi)) inside = !inside;
+      j = i;
+    }
+    return inside;
+  }
+  function cleanPoly(pts) {
+    if (!pts || pts.length < 3) return null;
+    var o = [];
+    for (var i = 0; i < pts.length; i++) {
+      var p = pts[i]; if (!p || !isFinite(p[0]) || !isFinite(p[1])) return null; o.push([+p[0], +p[1]]);
+    }
+    if (o.length > 1 && Math.abs(o[0][0] - o[o.length - 1][0]) < 1e-9 && Math.abs(o[0][1] - o[o.length - 1][1]) < 1e-9) o.pop();
+    if (o.length < 3) return null;
+    if (polyArea(o) < 0) o.reverse();
+    return o;
+  }
+  /* z(또는 축) 위치에서 폴리곤의 좌우 범위 [min,max] — 랙·도크를 필지 안에 맞추는 데 씀 */
+  function polyXSpanAtZ(pts, z) {
+    var xs = [], n = pts.length;
+    for (var i = 0; i < n; i++) {
+      var a = pts[i], b = pts[(i + 1) % n];
+      if ((a[1] > z) !== (b[1] > z)) xs.push(a[0] + (b[0] - a[0]) * (z - a[1]) / (b[1] - a[1]));
+    }
+    if (xs.length < 2) return null;
+    return [Math.min.apply(null, xs), Math.max.apply(null, xs)];
+  }
+  function polyZSpanAtX(pts, x) {
+    var sw = [];
+    for (var i = 0; i < pts.length; i++) sw.push([pts[i][1], pts[i][0]]);
+    return polyXSpanAtZ(sw, x);
+  }
+  /* z 위치에서 직선이 폴리곤 안에 있는 x 구간들 — 오목한 필지에서 랙을 구간별로 앉히는 데 씁니다 */
+  function polyXIntervalsAtZ(pts, z) {
+    var xs = [], n = pts.length;
+    for (var i = 0; i < n; i++) {
+      var a = pts[i], b = pts[(i + 1) % n];
+      if ((a[1] > z) !== (b[1] > z)) xs.push(a[0] + (b[0] - a[0]) * (z - a[1]) / (b[1] - a[1]));
+    }
+    xs.sort(function (p, q) { return p - q; });
+    var out = [];
+    for (var k = 0; k + 1 < xs.length; k += 2) if (xs[k + 1] - xs[k] > 0.5) out.push([xs[k], xs[k + 1]]);
+    return out;
+  }
+  /* x 반경 [x0, x1] 으로 폴리곤 자르기 (Sutherland-Hodgman 반평면 클리핑) */
+  function clipPolyX(pts, xLo, xHi) {
+    function clip(poly, xb, keepGreater) {
+      var out = [];
+      for (var i = 0; i < poly.length; i++) {
+        var A = poly[i], B = poly[(i + 1) % poly.length];
+        var ain = keepGreater ? A[0] >= xb : A[0] <= xb, bin = keepGreater ? B[0] >= xb : B[0] <= xb;
+        if (ain) out.push(A);
+        if (ain !== bin) { var t = (xb - A[0]) / (B[0] - A[0]); out.push([xb, A[1] + (B[1] - A[1]) * t]); }
+      }
+      return out;
+    }
+    var p = pts;
+    if (xLo != null && isFinite(xLo)) p = clip(p, xLo, true);
+    if (p && p.length >= 3 && xHi != null && isFinite(xHi)) p = clip(p, xHi, false);
+    return p && p.length >= 3 ? p : null;
+  }
+  function polyCentroid(pts) {
+    var n = pts.length, a = 0, cx = 0, cz = 0;
+    for (var i = 0; i < n; i++) {
+      var j = (i + 1) % n, f = pts[i][0] * pts[j][1] - pts[j][0] * pts[i][1];
+      a += f; cx += (pts[i][0] + pts[j][0]) * f; cz += (pts[i][1] + pts[j][1]) * f;
+    }
+    if (Math.abs(a) < 1e-9) { var b = polyBBox(pts); return [b.cx, b.cz]; }
+    return [cx / (3 * a), cz / (3 * a)];
+  }
 
   function entPts(e) { /* 반환: [[x,z],...] (z = -도면 y) */
     if (e.type === 'LINE' || e.type === 'POLY' || e.type === 'FACE') {
@@ -1154,9 +1228,8 @@
      입력받아 부지마다 다른 매스를 만듭니다. 실제 도면 형상이 아닌 추정 매스이며,
      값이 없는 항목은 가정한 뒤 배지·정보 패널에 가정으로 적습니다. */
   /* 지형 격자 — DEM 표고(또는 수동 경사) 격자(p.hs, n×n, z행 우선)를 높이장으로.
-     pad(평탄화한 부지 패드) 안은 0, 밖은 격자 보간 높이. */
-  function terrHeightAt(p, x, z) {
-    if (x >= p.pad.x0 - 1e-6 && x <= p.pad.x1 + 1e-6 && z >= p.pad.z0 - 1e-6 && z <= p.pad.z1 + 1e-6) return 0;
+     패드(건축면적 폴리곤 p.padPoly 또는 사각형 p.pad) 안은 0(기준 GL), 밖은 격자 보간 높이. */
+  function terrGridAt(p, x, z) {
     var n = p.n, fx = (x - p.gx0) / p.gs, fz = (z - p.gz0) / p.gs;
     fx = clamp(fx, 0, n - 1); fz = clamp(fz, 0, n - 1);
     var i0 = Math.floor(fx), j0 = Math.floor(fz);
@@ -1165,10 +1238,17 @@
     var h00 = p.hs[j0 * n + i0], h10 = p.hs[j0 * n + i0 + 1], h01 = p.hs[(j0 + 1) * n + i0], h11 = p.hs[(j0 + 1) * n + i0 + 1];
     return (h00 * (1 - tx) + h10 * tx) * (1 - tz) + (h01 * (1 - tx) + h11 * tx) * tz;
   }
-  function inPad(p, x, z) { return x >= p.pad.x0 && x <= p.pad.x1 && z >= p.pad.z0 && z <= p.pad.z1; }
+  function inPad(p, x, z) {
+    if (p.padPoly) return pointInPoly(x, z, p.padPoly);
+    return x >= p.pad.x0 - 1e-6 && x <= p.pad.x1 + 1e-6 && z >= p.pad.z0 - 1e-6 && z <= p.pad.z1 + 1e-6;
+  }
+  function terrHeightAt(p, x, z) {
+    if (inPad(p, x, z)) return 0;
+    return terrGridAt(p, x, z);
+  }
   function terrColor(h, dhMax) {
     var t = clamp(Math.abs(h) / Math.max(0.5, dhMax || 1), 0, 1);
-    var A = 0x9aa87f, B = h > 0 ? 0xc08a5a : 0x5f8cbb;   /* 절토=갈색 · 성토=청회색 */
+    var A = 0x7d9a63, B = h > 0 ? 0xa86a3c : 0x3f6f9f;   /* 절토=갈색 · 성토=청회색 */
     var r = Math.round(((A >> 16) & 255) * (1 - t) + ((B >> 16) & 255) * t);
     var g = Math.round(((A >> 8) & 255) * (1 - t) + ((B >> 8) & 255) * t);
     var bl = Math.round((A & 255) * (1 - t) + (B & 255) * t);
@@ -1185,28 +1265,31 @@
         var ha = terrHeightAt(p, xa, za), hb = terrHeightAt(p, xb, za), hc = terrHeightAt(p, xb, zb), hd = terrHeightAt(p, xa, zb);
         var hAvg = (ha + hb + hc + hd) / 4;
         var cxm = (xa + xb) / 2, czm = (za + zb) / 2;
-        var col = inPad(p, cxm, czm) ? 0x9db38a : terrColor(hAvg, p.dhMax);
+        var col = inPad(p, cxm, czm) ? 0x7f9d6c : terrColor(hAvg, p.dhMax);
         gb.quad([xa, ha, za], [xb, hb, za], [xb, hc, zb], [xa, hd, zb], col);
       }
     }
-    /* 옹벽(패드 경계 단차) — 가장자리를 14등분해 단차 높이만큼 벽체 */
-    var wallSeg = function (xa, za, xb, zb) {
-      var h = terrHeightAt(p, (xa + xb) / 2 + ((xb - xa) === 0 ? (p.pad.x0 === xa ? -0.01 : 0.01) : 0), (za + zb) / 2 + ((zb - za) === 0 ? (p.pad.z0 === za ? -0.01 : 0.01) : 0));
-      if (Math.abs(h) < 0.2) return;
-      var y0 = Math.min(0, h), hh = Math.abs(h) + 0.02;
-      var len = Math.sqrt((xb - xa) * (xb - xa) + (zb - za) * (zb - za));
-      var cx = (xa + xb) / 2, cz = (za + zb) / 2;
-      var w = Math.abs(xb - xa) > Math.abs(zb - za) ? len : 0.5;
-      var d = Math.abs(xb - xa) > Math.abs(zb - za) ? 0.5 : len;
-      gb.box(cx, y0 + hh / 2, cz, w, hh, d, 0xa9adb2);
-    };
-    var NW = 14;
-    for (var k = 0; k < NW; k++) {
-      var t0 = k / NW, t1 = (k + 1) / NW;
-      wallSeg(p.pad.x0 + (p.pad.x1 - p.pad.x0) * t0, p.pad.z0, p.pad.x0 + (p.pad.x1 - p.pad.x0) * t1, p.pad.z0);
-      wallSeg(p.pad.x0 + (p.pad.x1 - p.pad.x0) * t0, p.pad.z1, p.pad.x0 + (p.pad.x1 - p.pad.x0) * t1, p.pad.z1);
-      wallSeg(p.pad.x0, p.pad.z0 + (p.pad.z1 - p.pad.z0) * t0, p.pad.x0, p.pad.z0 + (p.pad.z1 - p.pad.z0) * t1);
-      wallSeg(p.pad.x1, p.pad.z0 + (p.pad.z1 - p.pad.z0) * t0, p.pad.x1, p.pad.z0 + (p.pad.z1 - p.pad.z0) * t1);
+    /* 기초 옹벽 · 성토/절토 스커트 — 패드(건축면적 폴리곤) 둘레를 따라 지면과 기준 GL(0)의 단차를 벽으로 채웁니다.
+       지면이 GL 보다 낮으면 그 아래에서 GL 까지 기초 옹벽(회색), 높으면 GL 위 지면까지 절토 옹벽(갈색). */
+    var per = p.padPoly || [[p.pad.x0, p.pad.z0], [p.pad.x1, p.pad.z0], [p.pad.x1, p.pad.z1], [p.pad.x0, p.pad.z1]];
+    var nP = per.length;
+    for (var e = 0; e < nP; e++) {
+      var A = per[e], B = per[(e + 1) % nP];
+      var ex = B[0] - A[0], ez = B[1] - A[1], elen = Math.sqrt(ex * ex + ez * ez);
+      if (elen < 1e-4) continue;
+      var nseg = Math.max(1, Math.ceil(elen / 3.0));
+      var ox = ez / elen * 0.12, oz = -ex / elen * 0.12;
+      for (var si = 0; si < nseg; si++) {
+        var t0 = si / nseg, t1 = (si + 1) / nseg;
+        var xa2 = A[0] + ex * t0, xb2 = A[0] + ex * t1, za2 = A[1] + ez * t0, zb2 = A[1] + ez * t1;
+        var mx = (xa2 + xb2) / 2, mz = (za2 + zb2) / 2;
+        var hh0 = terrGridAt(p, mx, mz);
+        if (Math.abs(hh0) < 0.12) continue;
+        var yb = hh0 < 0 ? hh0 - 0.6 : 0;   /* 성토쪽은 기초를 0.6m 지중에 묻어 스커트로 보이게 */
+        var yt = hh0 > 0 ? hh0 : 0;
+        var wcol = hh0 < 0 ? 0x9aa0a6 : 0x8a7458;
+        gb.quad([xa2 + ox, yb, za2 + oz], [xb2 + ox, yb, zb2 + oz], [xb2 + ox, yt, zb2 + oz], [xa2 + ox, yt, za2 + oz], wcol);
+      }
     }
   }
   /* 등고선 — 격자 셀에 marching squares. 반환: [{a:[x,y,z], b:[x,y,z]}] */
@@ -1286,8 +1369,13 @@
     if (!gfaM2) gfaM2 = footprintM2 * floorsAbove;
 
     var siteAssumed = false;
+    /* 실제 필지 폴리곤(로컬 m · x동쪽 z남쪽) — 있으면 대지 경계와 건축면적(안쪽 오프셋)을 그 모양으로 씁니다 */
+    var footPoly = cleanPoly(sp.footPoly), sitePoly = cleanPoly(sp.sitePoly);
+    var fb = footPoly ? polyBBox(footPoly) : null, sb = sitePoly ? polyBBox(sitePoly) : null;
+    var siteBox = sb || fb;
     var S;
-    if (landM2 > 0) S = Math.sqrt(landM2);
+    if (siteBox) S = Math.max(siteBox.w, siteBox.d);
+    else if (landM2 > 0) S = Math.sqrt(landM2);
     else { S = Math.sqrt(footprintM2) * 2.2; siteAssumed = true; }
     S = clamp(S, 30, 1400);
     var B = Math.min(S * 0.94, Math.sqrt(footprintM2));
@@ -1296,7 +1384,8 @@
     var z0 = -S / 2 + margin + free * 0.28;
     var z1 = z0 + B;
     var x0 = -B / 2, x1 = B / 2;
-    var yardD = (S / 2 - margin) - z1;
+    if (fb) { x0 = fb.x0; x1 = fb.x1; z0 = fb.z0; z1 = fb.z1; }
+    var yardD = siteBox ? Math.max(0, siteBox.z1 - z1) : ((S / 2 - margin) - z1);
     var temp = sp.temp || '상온';
     var coldRatio = (sp.coldRatio != null && isFinite(+sp.coldRatio)) ? clamp(+sp.coldRatio, 0, 1) : (temp === '저온' ? 1 : (temp === '복합' ? 0.5 : 0));
     var clearHRaw = num(sp.clearH, 0) > 0 ? num(sp.clearH, 0) : Math.round((fh - 1.3) * 10) / 10;
@@ -1308,14 +1397,20 @@
 
     var P = [];
     var bx0 = x0, bx1 = x1, bz0 = z0, bz1 = z1;
-    var cx = 0, cz = (z0 + z1) / 2;
+    var cx = fb ? fb.cx : 0, cz = fb ? fb.cz : (z0 + z1) / 2;
     var topY = floorsAbove * fh;
 
     /* ── 대지 · 지반 ── */
-    var inner = { x0: -S / 2 + margin, z0: -S / 2 + margin, x1: S / 2 - margin, z1: S / 2 - margin };
+    var inner = siteBox ? { x0: siteBox.x0, z0: siteBox.z0, x1: siteBox.x1, z1: siteBox.z1 }
+      : { x0: -S / 2 + margin, z0: -S / 2 + margin, x1: S / 2 - margin, z1: S / 2 - margin };
     var terrOn = !!(opts.terrain && opts.terrain.hs && opts.terrain.hs.length === (+opts.terrain.n) * (+opts.terrain.n) && opts.terrain.n >= 2 && opts.terrain.dh >= 0.15);
-    if (!terrOn) pPlate(P, 'site', 'G', rectPts(inner.x0, inner.z0, inner.x1, inner.z1), 0.02, 'grass');
-    pLine(P, 'site', 'G', rectPts(-S / 2, -S / 2, S / 2, S / 2), true, 0.09, 0xd4a640, true);
+    if (sitePoly) {
+      if (!terrOn) pPlate(P, 'site', 'G', sitePoly, 0.02, 'grass');
+      pLine(P, 'site', 'G', sitePoly, true, 0.09, 0xd4a640, true);
+    } else {
+      if (!terrOn) pPlate(P, 'site', 'G', rectPts(inner.x0, inner.z0, inner.x1, inner.z1), 0.02, 'grass');
+      pLine(P, 'site', 'G', rectPts(-S / 2, -S / 2, S / 2, S / 2), true, 0.09, 0xd4a640, true);
+    }
     /* 도로(남측 경계) */
     var roadDepth = Math.min(8, Math.max(0, yardD * 0.28));
     if (roadDepth >= 4) pPlate(P, 'site', 'G', rectPts(inner.x0, inner.z1 - roadDepth, inner.x1, inner.z1), 0.028, 'road');
@@ -1337,15 +1432,24 @@
     }
 
     /* ── 외벽 · 지붕 ── */
+    var wallPts = footPoly || rectPts(bx0, bz0, bx1, bz1);
     for (var wi = 0; wi < floors.length; wi++) {
-      P.push({ t: 'wall', layer: 'shell', fl: floors[wi].id, pts: rectPts(bx0, bz0, bx1, bz1), closed: true, y0: floors[wi].y, h: fh, th: 0.45, cat: 'wall' });
+      P.push({ t: 'wall', layer: 'shell', fl: floors[wi].id, pts: wallPts, closed: true, y0: floors[wi].y, h: fh, th: 0.45, cat: 'wall' });
     }
-    pBox(P, 'shell', floors[floors.length - 1].id, bx0 - 0.4, bz0 - 0.4, bx1 + 0.4, bz1 + 0.4, topY, 0.5, 'roof', 0x8c97a4);
+    if (footPoly) pPlate(P, 'shell', floors[floors.length - 1].id, footPoly, topY + 0.5, 'roof');
+    else pBox(P, 'shell', floors[floors.length - 1].id, bx0 - 0.4, bz0 - 0.4, bx1 + 0.4, bz1 + 0.4, topY, 0.5, 'roof', 0x8c97a4);
     /* 층 경계선 — 다층 매스에서 층수를 눈으로 셀 수 있게 (2027-01-01) */
     if (floorsAbove >= 2) {
-      for (var bl = 1; bl < floorsAbove; bl++) pLine(P, 'shell', 'G', rectPts(bx0 - 0.36, bz0 - 0.36, bx1 + 0.36, bz1 + 0.36), true, bl * fh, 0x5f7085, false);
+      for (var bl = 1; bl < floorsAbove; bl++) {
+        var linePts = footPoly ? footPoly : rectPts(bx0 - 0.36, bz0 - 0.36, bx1 + 0.36, bz1 + 0.36);
+        pLine(P, 'shell', 'G', linePts, true, bl * fh, 0x5f7085, false);
+      }
     }
-    if (B >= 20) pBox(P, 'shell', floors[floors.length - 1].id, bx0 + B * 0.12, bz0 + B * 0.16, bx0 + B * 0.12 + Math.min(12, B * 0.18), bz0 + B * 0.16 + Math.min(8, B * 0.12), topY + 0.5, 2.0, 'roofUnit', 0xa8b3be);
+    if (B >= 20) {
+      var ruX0 = bx0 + B * 0.12, ruZ0 = bz0 + B * 0.16;
+      if (!footPoly || pointInPoly(ruX0 + Math.min(12, B * 0.18) / 2, ruZ0 + Math.min(8, B * 0.12) / 2, footPoly))
+        pBox(P, 'shell', floors[floors.length - 1].id, ruX0, ruZ0, ruX0 + Math.min(12, B * 0.18), ruZ0 + Math.min(8, B * 0.12), topY + 0.5, 2.0, 'roofUnit', 0xa8b3be);
+    }
 
     /* ── 층별 내부: 상온/저온 구획 · 랙 · 기둥 · 사무동 · 코어 ── */
     var inX0 = bx0 + 0.7, inX1 = bx1 - 0.7, inZ0 = bz0 + 0.7, inZ1 = bz1 - 0.7;
@@ -1360,41 +1464,68 @@
     for (var fj = 0; fj < floors.length; fj++) {
       var F2 = floors[fj], FID = F2.id, FY = F2.y;
       if (isLogi) {
-        if (coldLen > 0.5) pPlate(P, 'structure', FID, rectPts(inX0, inZ0, splitX, inZ1), FY + 0.04, 'dry');
-        if (coldLen > 0.5 && splitX < inX1 - 0.5) pPlate(P, 'structure', FID, rectPts(Math.max(inX0, splitX), inZ0, inX1, inZ1), FY + 0.04, 'cold');
-        if (coldRatio <= 0.001) pPlate(P, 'structure', FID, rectPts(inX0, inZ0, inX1, inZ1), FY + 0.04, 'dry');
-        if (coldRatio >= 0.999) pPlate(P, 'structure', FID, rectPts(inX0, inZ0, inX1, inZ1), FY + 0.04, 'cold');
-        if (coldLen > 0.5 && splitX > inX0 + 0.5 && splitX < inX1 - 0.5) P.push({ t: 'wall', layer: 'shell', fl: FID, pts: [[splitX, inZ0], [splitX, inZ1]], closed: false, y0: FY, h: fh - 0.6, th: 0.3, cat: 'partition' });
+        if (footPoly) {
+          /* 필지 모양 건축면적 — 상온/저온 구역을 x 반경으로 잘라 칠합니다 */
+          if (coldRatio <= 0.001) pPlate(P, 'structure', FID, footPoly, FY + 0.04, 'dry');
+          else if (coldRatio >= 0.999) pPlate(P, 'structure', FID, footPoly, FY + 0.04, 'cold');
+          else {
+            var dPoly = clipPolyX(footPoly, null, splitX), cPoly = clipPolyX(footPoly, splitX, null);
+            if (dPoly) pPlate(P, 'structure', FID, dPoly, FY + 0.04, 'dry');
+            if (cPoly) pPlate(P, 'structure', FID, cPoly, FY + 0.04, 'cold');
+          }
+        } else {
+          if (coldLen > 0.5) pPlate(P, 'structure', FID, rectPts(inX0, inZ0, splitX, inZ1), FY + 0.04, 'dry');
+          if (coldLen > 0.5 && splitX < inX1 - 0.5) pPlate(P, 'structure', FID, rectPts(Math.max(inX0, splitX), inZ0, inX1, inZ1), FY + 0.04, 'cold');
+          if (coldRatio <= 0.001) pPlate(P, 'structure', FID, rectPts(inX0, inZ0, inX1, inZ1), FY + 0.04, 'dry');
+          if (coldRatio >= 0.999) pPlate(P, 'structure', FID, rectPts(inX0, inZ0, inX1, inZ1), FY + 0.04, 'cold');
+        }
+        if (coldLen > 0.5 && splitX > inX0 + 0.5 && splitX < inX1 - 0.5) {
+          var pzSpan = footPoly ? polyZSpanAtX(footPoly, splitX) : null;
+          if (!footPoly || (pzSpan && pzSpan[1] - pzSpan[0] > 2))
+            P.push({ t: 'wall', layer: 'shell', fl: FID, pts: [[splitX, footPoly ? pzSpan[0] + 1 : inZ0], [splitX, footPoly ? pzSpan[1] - 1 : inZ1]], closed: false, y0: FY, h: fh - 0.6, th: 0.3, cat: 'partition' });
+        }
       } else {
         /* 오피스·호텔 등 — 한 층 바닥 판 (임차 구획·랙을 그리지 않습니다) */
-        pPlate(P, 'structure', FID, rectPts(inX0, inZ0, inX1, inZ1), FY + 0.04, 'dry');
+        pPlate(P, 'structure', FID, footPoly || rectPts(inX0, inZ0, inX1, inZ1), FY + 0.04, 'dry');
       }
       /* 랙 — 상온(주황) / 저온(파랑) · 물류만 */
       if (isLogi) {
         var rhDry = Math.min(0.8 * fh, 8.2), rhCold = Math.min(0.72 * fh, 6.8);
         for (var rk = 0; rk < racksZ.length; rk++) {
           var zc = racksZ[rk];
-          if (splitX - inX0 > 3) pBox(P, 'structure', FID, inX0 + 1.2, zc - 0.6, Math.max(inX0 + 1.6, splitX - 1.2), zc + 0.6, FY, rhDry, 'rackDry', 0xe08a2e);
-          if (inX1 - splitX > 3) pBox(P, 'structure', FID, Math.min(inX1 - 1.6, splitX + 1.2), zc - 0.6, inX1 - 1.2, zc + 0.6, FY, rhCold, 'rackCold', 0x2f8fd6);
+          var spans = footPoly ? polyXIntervalsAtZ(footPoly, zc) : [[inX0, inX1]];
+          for (var spi = 0; spi < spans.length; spi++) {
+            var ra = footPoly ? spans[spi][0] + 1.2 : inX0 + 1.2, rb = footPoly ? spans[spi][1] - 1.2 : inX1 - 1.2;
+            if (rb - ra < 2.4) continue;
+            var dryEnd = Math.min(rb, splitX - 1.2);
+            var coldStart = Math.max(ra, splitX + 1.2);
+            if (splitX - inX0 > 3 && dryEnd - ra > 2.4) pBox(P, 'structure', FID, ra, zc - 0.6, dryEnd, zc + 0.6, FY, rhDry, 'rackDry', 0xe08a2e);
+            if (inX1 - splitX > 3 && rb - coldStart > 2.4) pBox(P, 'structure', FID, coldStart, zc - 0.6, rb, zc + 0.6, FY, rhCold, 'rackCold', 0x2f8fd6);
+          }
         }
       }
       /* 기둥 */
       for (var cxi = 0; cxi < nx; cxi++) for (var czi = 0; czi < nz; czi++) {
         var px = inX0 + (nx <= 1 ? 0 : inW * cxi / (nx - 1));
         var pz = inZ0 + (nz <= 1 ? 0 : (inZ1 - inZ0) * czi / (nz - 1));
+        if (footPoly && !pointInPoly(px, pz, footPoly)) continue;
         pBox(P, 'structure', FID, px - 0.3, pz - 0.3, px + 0.3, pz + 0.3, FY, fh, 'column', 0xd3dae3);
       }
       /* 사무동(1층 남서 모서리) — 물류만 */
       if (isLogi && fj === 0 && B >= 24) {
         var ow = Math.min(14, B * 0.16), od = Math.min(9, B * 0.16);
-        pPlate(P, 'structure', FID, rectPts(inX0, inZ1 - od, inX0 + ow, inZ1), FY + 0.06, 'office');
-        pBox(P, 'structure', FID, inX0 + 0.3, inZ1 - od + 0.3, inX0 + ow - 0.3, inZ1 - 0.3, FY, Math.min(3.6, fh - 1), 'office', 0x86b6dc);
+        var ox0 = Math.max(inX0, bx0 + 1.0), oz1 = Math.min(inZ1, bz1 - 1.0);
+        if (!footPoly || pointInPoly(ox0 + ow / 2, oz1 - od / 2, footPoly)) {
+          pPlate(P, 'structure', FID, rectPts(ox0, oz1 - od, ox0 + ow, oz1), FY + 0.06, 'office');
+          pBox(P, 'structure', FID, ox0 + 0.3, oz1 - od + 0.3, ox0 + ow - 0.3, oz1 - 0.3, FY, Math.min(3.6, fh - 1), 'office', 0x86b6dc);
+        }
       }
     }
     /* 코어(엘리베이터 · 계단) — 전 층 관통 */
     if (B >= 18) {
       var cw = Math.min(8, B * 0.1), cd = Math.min(6, B * 0.08);
-      pBox(P, 'structure', '1F', -cw / 2, bz0 + 1.2, cw / 2, bz0 + 1.2 + cd, 0, topY, 'core', 0x8d99a8);
+      if (footPoly) pBox(P, 'structure', '1F', cx - cw / 2, cz - cd / 2, cx + cw / 2, cz + cd / 2, 0, topY, 'core', 0x8d99a8);
+      else pBox(P, 'structure', '1F', -cw / 2, bz0 + 1.2, cw / 2, bz0 + 1.2 + cd, 0, topY, 'core', 0x8d99a8);
     }
 
     /* ── 도크 · 캐노피 · 트럭 — 물류만 ── */
@@ -1406,7 +1537,18 @@
     nd = clamp(Math.round(nd), 0, 160);
     var pitchUse = Math.min(num(sp.dockPitch, 0) > 0 ? num(sp.dockPitch, 0) : 3.8, (B - 4) / Math.max(1, nd));
     var bayW = Math.max(1.8, pitchUse * 0.74);
-    var dockSpan0 = cx - (nd * pitchUse) / 2, dockSpan1 = cx + (nd * pitchUse) / 2;
+    var dockC0 = cx, dockC1 = cx;
+    if (footPoly) {
+      var dSpn = polyXSpanAtZ(footPoly, bz1 - Math.max(0.5, Math.min(2, (bz1 - bz0) * 0.05))) || polyXSpanAtZ(footPoly, (bz0 + bz1) / 2);
+      if (dSpn) {
+        dockC0 = dSpn[0] + 1.0; dockC1 = dSpn[1] - 1.0;
+        if (dockC1 - dockC0 > 2 && nd > 0) {
+          var ndFit = Math.max(0, Math.min(nd, Math.floor((dockC1 - dockC0) / pitchUse)));
+          if (ndFit < nd) nd = ndFit;
+        }
+      }
+    }
+    var dockSpan0 = (footPoly ? (dockC0 + dockC1) / 2 : cx) - (nd * pitchUse) / 2, dockSpan1 = dockSpan0 + nd * pitchUse;
     for (var di = 0; di < nd; di++) {
       var dcx = dockSpan0 + pitchUse * (di + 0.5);
       pBox(P, 'dock', '1F', dcx - bayW / 2, bz1, dcx + bayW / 2, bz1 + 2.4, 0, 1.2, 'dockBay', 0x4a5568);
@@ -1494,10 +1636,25 @@
     if (nd > 0) pLabel(P, '1F', cx, bz1 + 2.2, Math.min(5.6, fh * 0.55) + 1.6, '도크 ' + nd + '개' + (dockAssumed ? ' (가정)' : '') + ' · 접안장 ' + fmt1(apDUse) + 'm', 'dock');
     if (parkSlots > 0) pLabel(P, '1F', Math.min(inner.x1 - 4, bx1 + 4), inner.z0 + Math.max(3, B * 0.25), 1.6, '법정 주차 ' + fmt0(parkSlots) + '대', 'yard');
 
-    /* ── 지형(DEM 격자 · 수동 보정) — 실제 표고 비율의 지형 메시 + 등고선 ── */
-    var dhMax = 0, terrRec = null, terrMinY = 0;
+    /* ── 지형(DEM 격자 · 수동 보정) — 실제 경사·고저차의 지형 메시 + 기준 GL + 기초 옹벽/스커트 + 등고선 ── */
+    var dhMax = 0, terrRec = null, terrMinY = 0, glElev = null, glShift = 0;
     if (terrOn) {
       var tn = +opts.terrain.n, tspan = +opts.terrain.span || 240, ths = opts.terrain.hs.slice();
+      /* 기준 GL = 대지(필지 폴리곤 안, 없으면 대지 사각형)의 평균 표고 — 격자 평균과의 차이만큼 높이장을 옮깁니다 */
+      var glPts = [];
+      for (var gr = 0; gr < tn; gr++) for (var gc = 0; gc < tn; gc++) {
+        var gx = -tspan / 2 + tspan * gc / (tn - 1), gz = -tspan / 2 + tspan * gr / (tn - 1);
+        if (sitePoly ? pointInPoly(gx, gz, sitePoly) : (footPoly ? pointInPoly(gx, gz, footPoly) : (gx >= inner.x0 && gx <= inner.x1 && gz >= inner.z0 && gz <= inner.z1))) glPts.push(ths[gr * tn + gc]);
+      }
+      if (!glPts.length) {
+        var tgs0 = tspan / (tn - 1), fx0 = clamp((tspan / 2) / tgs0, 0, tn - 1.0001), fz0 = clamp((tspan / 2) / tgs0, 0, tn - 1.0001);
+        var ix0 = Math.floor(fx0), iz0 = Math.floor(fz0), ttx = fx0 - ix0, ttz = fz0 - iz0;
+        glPts.push((ths[iz0 * tn + ix0] * (1 - ttx) + ths[iz0 * tn + ix0 + 1] * ttx) * (1 - ttz) + (ths[(iz0 + 1) * tn + ix0] * (1 - ttx) + ths[(iz0 + 1) * tn + ix0 + 1] * ttx) * ttz);
+      }
+      var glSum = 0; for (var gi = 0; gi < glPts.length; gi++) glSum += glPts[gi];
+      glShift = Math.round((glSum / glPts.length) * 100) / 100;
+      if (Math.abs(glShift) > 0.01) { for (var hj = 0; hj < ths.length; hj++) ths[hj] = Math.round((ths[hj] - glShift) * 100) / 100; }
+      glElev = (opts.terrain.meanElev != null && isFinite(+opts.terrain.meanElev)) ? Math.round((+opts.terrain.meanElev + glShift) * 10) / 10 : null;
       var E = Math.max(S * 0.8, tspan * 0.62);
       var padR = {
         x0: Math.max(inner.x0, bx0 - (rampNeeded ? rampW + 4 : 8)), z0: Math.max(inner.z0, bz0 - 6),
@@ -1508,15 +1665,17 @@
       for (var hi = 0; hi < ths.length; hi++) { if (ths[hi] < hsMin) { hsMin = ths[hi]; imin = hi; } if (ths[hi] > hsMax) { hsMax = ths[hi]; imax = hi; } }
       terrMinY = Math.round(hsMin * 10) / 10;
       var tgx0 = -tspan / 2, tgz0 = -tspan / 2, tgs = tspan / (tn - 1);
-      P.push({ t: 'terrain', layer: 'terrain', fl: 'G', E: E, gx0: tgx0, gz0: tgz0, gs: tgs, n: tn, hs: ths, pad: padR, dhMax: Math.max(0.5, dhMax), contourStep: contourStepFor(dhMax) });
-      var isDem = opts.terrain.src === 'dem';
-      terrRec = { src: opts.terrain.src || 'manual', provider: opts.terrain.provider || '', providerLabel: opts.terrain.providerLabel || '', resolutionM: opts.terrain.resolutionM || 0, dh: dhMax, slopePct: +opts.terrain.slopePct || 0, minElev: opts.terrain.minElev, maxElev: opts.terrain.maxElev, contourStep: contourStepFor(dhMax) };
-      /* 절토/성토 라벨 — 격자에서 가장 높은 점·가장 낮은 점 */
+      var tprim = { t: 'terrain', layer: 'terrain', fl: 'G', E: E, gx0: tgx0, gz0: tgz0, gs: tgs, n: tn, hs: ths, pad: padR, dhMax: Math.max(0.5, dhMax), contourStep: contourStepFor(dhMax) };
+      if (footPoly) tprim.padPoly = footPoly;
+      P.push(tprim);
+      terrRec = { src: opts.terrain.src || 'manual', provider: opts.terrain.provider || '', providerLabel: opts.terrain.providerLabel || '', resolutionM: opts.terrain.resolutionM || 0, dh: dhMax, slopePct: +opts.terrain.slopePct || 0, minElev: opts.terrain.minElev, maxElev: opts.terrain.maxElev, contourStep: contourStepFor(dhMax), glElev: glElev, glShift: glShift, hsMin: Math.round(hsMin * 10) / 10, hsMax: Math.round(hsMax * 10) / 10 };
+      /* 절토/성토 라벨 — 기준 GL 대비 가장 높은 점·가장 낮은 점 */
       var maxC = imax % tn, maxR = Math.floor(imax / tn), minC = imin % tn, minR = Math.floor(imin / tn);
       var lxp = tgx0 + maxC * tgs, lzp = tgz0 + maxR * tgs;
       var lxn = tgx0 + minC * tgs, lzn = tgz0 + minR * tgs;
-      if (hsMax > 0.3 && !inPad({ pad: padR }, lxp, lzp)) pLabel(P, '1F', lxp * 0.92, lzp * 0.92, Math.abs(hsMax) + 3.5, '절토(자연지반 높음) +' + fmt1(Math.abs(hsMax)) + 'm', 'yard');
-      if (hsMin < -0.3 && !inPad({ pad: padR }, lxn, lzn)) pLabel(P, '1F', lxn * 0.92, lzn * 0.92, 3.5, '성토(채움) −' + fmt1(Math.abs(hsMin)) + 'm', 'yard');
+      if (hsMax > 0.3) pLabel(P, '1F', lxp * 0.92, lzp * 0.92, Math.abs(hsMax) + 3.5, '절토(자연지반 높음) +' + fmt1(Math.abs(hsMax)) + 'm', 'yard');
+      if (hsMin < -0.3) pLabel(P, '1F', lxn * 0.92, lzn * 0.92, 3.5, '성토(채움) −' + fmt1(Math.abs(hsMin)) + 'm', 'yard');
+      pLabel(P, '1F', cx, cz, topY + 4.5, '기준 GL' + (glElev != null ? ' 해발 ' + fmt1(glElev) + 'm' : ' = 대지 평균') + ' · 고저차 ' + fmt1(dhMax) + 'm · 경사 ' + fmt1(+opts.terrain.slopePct || 0) + '%', 'zone');
     }
 
     /* 원본 도면(plan) 레이어 — 1F 프리미티브에서 합성한 도면선 */
@@ -1532,12 +1691,13 @@
     var zt0 = String(sp.zoneName || '').trim();
     var zoneTxt = zt0 ? (/지역|지구|구역|용지|관리/.test(zt0) ? zt0 : zt0 + '지역') : '용도지역 미확인';
     var b5 = [];
-    if (origin !== 'mass' && gfaM2 > 0) b5.push('연면적 ' + fmt0(gfaM2 / 3.305785) + '평');
+    if (origin !== 'mass' && gfaM2 > 0) b5.push('연면적 ' + fmt0(gfaM2 / 3.305785) + '평' + (sp.applyMode === 'allowed' ? '(허용 용적률 기준)' : ''));
     if (landM2 > 0) b5.push('대지 ' + fmt0(landM2 / 3.305785) + '평');
     if (zt0) b5.push(zoneTxt);
-    if (bcr != null && bcr > 0) b5.push('건폐율 ' + fmt1(bcr) + '%');
+    if (bcr != null && bcr > 0) b5.push('허용 건폐율 ' + fmt1(bcr) + '%');
     if (far != null && far > 0) b5.push((mode === 'input' ? '허용 용적률 ' : '적용 용적률 ') + fmt1(far) + '%');
     b5.push('지상 ' + floorsAbove + '층' + (floorsBelow ? ' / 지하 ' + floorsBelow + '층' : ''));
+    if (footPoly) b5.push('필지 형상' + (sp.polyOffset ? ' · 경계 ' + fmt1(sp.polyOffset) + 'm 안쪽' : ''));
     badges.push(b5.join(' · '));
     /* 지형 */
     var terrBadge = '';
@@ -1545,7 +1705,7 @@
       var srcLab = opts.terrain.providerLabel || '공개 DEM';
       var resLab = opts.terrain.resolutionM ? (' · ' + fmt1(opts.terrain.resolutionM) + 'm 격자') : '';
       if (opts.terrain.dh > 0.15) {
-        terrBadge = '지형: 추정(' + srcLab + resLab + ' 해발 ' + fmt1(opts.terrain.minElev) + '~' + fmt1(opts.terrain.maxElev) + 'm · 고저차 ' + fmt1(opts.terrain.dh) + 'm · 평균 경사 ' + fmt1(opts.terrain.slopePct) + '% · 실측 측량 아님)';
+        terrBadge = '지형: 추정(' + srcLab + resLab + ' 해발 ' + fmt1(opts.terrain.minElev) + '~' + fmt1(opts.terrain.maxElev) + 'm · 고저차 ' + fmt1(opts.terrain.dh) + 'm · 평균 경사 ' + fmt1(opts.terrain.slopePct) + '% · 기준 GL' + (glElev != null ? ' 해발 ' + fmt1(glElev) + 'm' : ' = 대지 평균') + ' · 실측 측량 아님)';
       } else {
         terrBadge = '지형: 확인(' + srcLab + resLab + ' 평지 · 해발 ' + fmt1(opts.terrain.meanElev) + 'm · 고저차 ' + fmt1(opts.terrain.dh) + 'm · 실측 측량 아님)';
       }
@@ -1581,11 +1741,19 @@
 
     var infoRows = [];
     function IR(k, v) { if (v) infoRows.push([k, v]); }
-    IR('대지면적', landM2 > 0 ? fmt0(landM2 / 3.305785) + '평 (' + fmt0(landM2) + '㎡)' : (siteAssumed ? '미확인 — 건축면적의 2.2배 정방형 가정' : '미확인'));
-    IR('용도지역', sp.zoneName ? sp.zoneName : '미확인');
-    IR('건폐율', bcr != null && bcr > 0 ? fmt1(bcr) + '% (' + fmt0(footprintM2) + '㎡ · 건축면적 ' + fmt0(footprintM2 / 3.305785) + '평)' : '미확인');
-    IR('용적률', far != null && far > 0 ? fmt1(far) + '% (' + (mode === 'input' ? '입력·적용값' : '비교 프리셋') + ')' : '미확인');
-    IR('지상 연면적', fmt0(gfaM2 / 3.305785) + '평 (' + fmt0(gfaM2) + '㎡) · ' + floorsAbove + '층');
+    IR('대지면적', landM2 > 0 ? fmt0(landM2 / 3.305785) + '평 (' + fmt0(landM2) + '㎡)' + (sp.landSrc ? ' · ' + sp.landSrc : '') : (siteAssumed ? '미확인 — 건축면적의 2.2배 정방형 가정' : '미확인'));
+    IR('용도지역', sp.zoneName ? sp.zoneName + (sp.farGrade && sp.farGrade !== '미확인' ? ' · ' + sp.farGrade : ' · 미확인') : '미확인');
+    if (sp.applyMode === 'allowed') {
+      IR('허용 건폐율', fmt1(bcr) + '% (' + (sp.farGrade === '용도지역 기준 추정' ? '용도지역 기준 추정' : '조례·고시 기준') + ') → 적용 건축면적 ' + fmt0(footprintM2) + '㎡ = 대지의 ' + fmt1(landM2 > 0 ? footprintM2 / landM2 * 100 : 0) + '%');
+      IR('허용 용적률', fmt1(far) + '% · ' + sp.farGrade + (sp.farGosi ? ' (' + sp.farGosi + ')' : '') + ' → 적용 지상연면적 ' + fmt0(gfaM2 / 3.305785) + '평 = 용적률 ' + fmt1(landM2 > 0 ? gfaM2 / landM2 * 100 : 0) + '%');
+    } else {
+      IR('허용 건폐율', bcr != null && bcr > 0 ? fmt1(bcr) + '% (' + fmt0(footprintM2) + '㎡ · 건축면적 ' + fmt0(footprintM2 / 3.305785) + '평)' : '미확인');
+      IR('허용 용적률', far != null && far > 0 ? fmt1(far) + '% (' + (mode === 'input' ? '입력·적용값' : '비교 프리셋') + ')' : (sp.farGrade === '미확인' ? '미확인 — 현황(DB) 연면적·층수 기준' : '미확인'));
+    }
+    IR('지상 연면적', fmt0(gfaM2 / 3.305785) + '평 (' + fmt0(gfaM2) + '㎡) · 지상 ' + floorsAbove + '층' + (sp.applyMode === 'allowed' && landM2 > 0 ? ' · 용적률 ' + fmt1(gfaM2 / landM2 * 100) + '% (허용 ' + fmt1(far) + '% 이하)' : ''));
+    IR('적용 건축면적', fmt0(footprintM2) + '㎡ (' + fmt0(footprintM2 / 3.305785) + '평)' + (landM2 > 0 ? ' · 대지의 ' + fmt1(footprintM2 / landM2 * 100) + '%' + (bcr != null && bcr > 0 ? ' (허용 건폐율 ' + fmt1(bcr) + '% 이하)' : '') : '') + ' · 높이 약 ' + fmt1(totalH) + 'm');
+    IR('토지 형상', (sp.shapeNote || '필지 미확인·추정 형상') + (sp.polyOffset ? ' · 이격 ' + fmt1(sp.polyOffset) + 'm' : '') + (footPoly ? ' · 폴리곤 ' + footPoly.length + '점' : ''));
+    if (sp.dbGfaM2) IR('현황(DB)', fmt0(sp.dbGfaPy) + '평 (' + fmt0(sp.dbGfaM2) + '㎡)' + (sp.dbFloorsAbove ? ' · 지상 ' + sp.dbFloorsAbove + '층' : '') + (sp.far && landM2 > 0 && sp.dbGfaM2 > landM2 * sp.far / 100 * 1.03 ? ' — 허용 용적률 초과(기존 건물)' : ''));
     if (floorsBelow > 0) IR('지하 층수', floorsBelow + '층 · 지하 연면적 ' + fmt0(basementM2 / 3.305785) + '평 (' + fmt0(basementM2) + '㎡)');
     if (isLogi) {
       IR('층고·유효고', '층고 ' + fmt1(fh) + 'm · 유효고 ' + fmt1(clearH) + 'm' + (Math.abs(clearH - clearHRaw) > 0.15 ? ' (스펙 유효고 ' + fmt1(clearHRaw) + 'm)' : '') + ' — 유효고 = 층고 − 1.3m 가정');
@@ -1598,7 +1766,7 @@
     }
     IR('법정 주차', fmt0(parkSlots) + '대' + (parkAssumed ? ' (가정 — 400㎡당 1대)' : '') + ' · 3D 도식 ' + parkRects + '면');
     IR('지형', terrRec
-      ? ((terrRec.src === 'dem' ? ('DEM(' + (terrRec.providerLabel || terrRec.provider || '공개 DEM') + (terrRec.resolutionM ? ' ' + fmt1(terrRec.resolutionM) + 'm' : '') + ')') : '수동 보정') + ' · 해발 ' + (isFinite(terrRec.minElev) ? fmt1(terrRec.minElev) + '~' + fmt1(terrRec.maxElev) + 'm' : '—') + ' · 고저차 ' + fmt1(terrRec.dh) + 'm · 평균 경사 ' + fmt1(terrRec.slopePct) + '% · 등고선 ' + fmt1(terrRec.contourStep) + 'm 간격(가정) · 실측 측량 아님')
+      ? ((terrRec.src === 'dem' ? ('DEM(' + (terrRec.providerLabel || terrRec.provider || '공개 DEM') + (terrRec.resolutionM ? ' ' + fmt1(terrRec.resolutionM) + 'm' : '') + ')') : '수동 보정') + ' · 해발 ' + (isFinite(terrRec.minElev) ? fmt1(terrRec.minElev) + '~' + fmt1(terrRec.maxElev) + 'm' : '—') + ' · 고저차 ' + fmt1(terrRec.dh) + 'm · 평균 경사 ' + fmt1(terrRec.slopePct) + '% · 기준 GL ' + (terrRec.glElev != null ? '해발 ' + fmt1(terrRec.glElev) + 'm' : '대지 평균') + ' · 성토 최대 ' + fmt1(Math.max(0, -terrRec.hsMin)) + 'm · 절토 최대 ' + fmt1(Math.max(0, terrRec.hsMax)) + 'm · 기초 옹벽/스커트 표시 · 등고선 ' + fmt1(terrRec.contourStep) + 'm 간격(가정) · 실측 측량 아님')
       : ((opts.terrain && opts.terrain.src === 'dem') ? ('DEM(' + (opts.terrain.providerLabel || '공개 DEM') + ') 평지 · 해발 ' + fmt1(opts.terrain.meanElev) + 'm · 고저차 ' + fmt1(opts.terrain.dh) + 'm') : ((opts.terrain && opts.terrain.state === 'loading') ? '공개 DEM 조회 중' : '평지(Δh=0) — 미확인 가정')));
     if (sp.assumed && sp.assumed.length) IR('가정', sp.assumed.join(' / '));
     if (sp.basis && sp.basis.length) IR('근거', sp.basis.join(' / '));
@@ -1613,8 +1781,8 @@
     return {
       id: 'spec', name: name, sourceType: 'spec', truth: truthWord, truthCls: 'truth-est',
       note: note, unitNote: '스펙 기반 추정 · 미터(m) 기준',
-      scaleNote: '대지 ' + fmt1(S) + 'm 정방형 · 건축면적 ' + fmt1(B) + 'm 정방형(추정)',
-      extent: { x0: -S / 2, z0: -S / 2, x1: S / 2, z1: S / 2, w: S, d: S },
+      scaleNote: footPoly ? ('필지 폴리곤 ' + footPoly.length + '점 · 대지 ' + fmt1(siteBox ? siteBox.w : S) + '×' + fmt1(siteBox ? siteBox.d : S) + 'm · 건축면적 ' + fmt1(Math.sqrt(footprintM2)) + 'm 정방형 상당(추정)') : ('대지 ' + fmt1(S) + 'm 정방형 · 건축면적 ' + fmt1(B) + 'm 정방형(추정)'),
+      extent: siteBox ? { x0: siteBox.x0, z0: siteBox.z0, x1: siteBox.x1, z1: siteBox.z1, w: siteBox.w, d: siteBox.d } : { x0: -S / 2, z0: -S / 2, x1: S / 2, z1: S / 2, w: S, d: S },
       floors: floors, prims: P,
       stats: { footprint: footprintM2, gfa: gfaM2 + basementM2, totalH: totalH, entities: P.length, lines: segs.length },
       badges: badges, infoRows: infoRows, groundMin: terrMinY, spec: sp, mode: mode
@@ -2073,7 +2241,9 @@
           target.box(p.x, p.y0 + p.h / 2, p.z, p.w, p.h, p.d, c2);
         } else if (p.t === 'plate') {
           var mat = p.mat;
-          if (GROUND_TEX[mat]) {
+          if (mat === 'roof') {
+            addPlateToGB(gb('shell', null, 'metal'), p.pts, p.y, 0x8c97a4, 0);
+          } else if (GROUND_TEX[mat]) {
             addPlateToGB(gb('site', null, 'ground:' + mat), p.pts, p.y, GROUND_COL[mat] || 0xffffff, 8);
           } else if (mat === 'slab') {
             addPlateToGB(gb('floor', p.fl, 'solid'), p.pts, p.y, ZONE_COL.slab, 0);
@@ -2474,6 +2644,17 @@
         vp.target[1] + vp.dist * Math.sin(elR),
         vp.target[2] + vp.dist * Math.cos(elR) * Math.cos(azR)
       );
+      /* 경사지 — 카메라가 지형에 파묻하지 않게 지표 위로 올림 */
+      try {
+        if (model && model.prims && state.view !== 'indoor') {
+          var tpC = null;
+          for (var tpi = 0; tpi < model.prims.length; tpi++) if (model.prims[tpi].t === 'terrain') { tpC = model.prims[tpi]; break; }
+          if (tpC) {
+            var thC = terrGridAt(tpC, camera.position.x, camera.position.z);
+            if (camera.position.y < thC + 3) camera.position.y = thC + 3;
+          }
+        }
+      } catch (eCam) { /* noop */ }
       camera.near = Math.max(0.3, vp.dist * 0.004);
       camera.far = Math.max(4000, vp.dist * 12);
       camera.updateProjectionMatrix();
@@ -2634,7 +2815,7 @@
     function build(model2) {
       model = model2; faces = []; lines = []; labels = [];
       var m = model, P = m.prims, i, j;
-      var ZC = { dry: 0xe8c07a, cold: 0x4aa3e8, office: 0xb59ae6, site: 0x9aa4ae, slab: 0xb9c1ca };
+      var ZC = { dry: 0xe8c07a, cold: 0x4aa3e8, office: 0xb59ae6, site: 0x9aa4ae, slab: 0xb9c1ca, roof: 0x8c97a4 };
       var GC = { asphalt: 0x9a9ea3, road: 0x8a8f95, paver: 0xd0cec7, parkSlot: 0xc4c6c6, grass: 0xa8bf95 };
       for (i = 0; i < P.length; i++) {
         var p = P[i];
@@ -2687,7 +2868,7 @@
           for (var ti2 = 0; ti2 < tNG; ti2++) for (var tj2 = 0; tj2 < tNG; tj2++) {
             var ta = txs[ti2], tb = txs[ti2 + 1], tc = tzs[tj2], td = tzs[tj2 + 1];
             var tha = terrHeightAt(p, ta, tc), thb = terrHeightAt(p, tb, tc), thc = terrHeightAt(p, tb, td), thd = terrHeightAt(p, ta, td);
-            var tcol = inPad(p, (ta + tb) / 2, (tc + td) / 2) ? 0x9db38a : terrColor((tha + thb + thc + thd) / 4, p.dhMax);
+            var tcol = inPad(p, (ta + tb) / 2, (tc + td) / 2) ? 0x7f9d6c : terrColor((tha + thb + thc + thd) / 4, p.dhMax);
             faces.push({ pts: [[ta, tha, tc], [tb, thb, tc], [tb, thc, td], [ta, thd, td]], col: hexRGB(tcol), y0: Math.min(tha, thb, thc, thd), layer: 'terrain', fl: 'G', kind: 'terrain', alpha: 1 });
           }
           var tcs = terrContours(p);
@@ -3232,6 +3413,7 @@
 
     /* ---------- 스펙 기반 모델 (2027-01-01) ---------- */
     function specSpan() {
+      if (curSpec && curSpec.terrainSpan > 0) return curSpec.terrainSpan;
       if (global.JKCM_3DSPEC && JKCM_3DSPEC.demSpan) return JKCM_3DSPEC.demSpan(num(curSpec && curSpec.landM2, 0), num(curSpec && curSpec.footprintM2, 0));
       return 240;
     }
@@ -3288,15 +3470,18 @@
       if (state.view === 'indoor' && !(num(curSpec.floorsAbove, 1) >= 1)) state.view = 'aerial';
       /* DEM 표고 격자 조회 — 좌표가 있을 때만. 실패하면 평지 유지 + 배지에 미확인
          2027-01-01 — 도심 물건(오피스·호텔·데이터센터·리테일·주거)은 표면 모델(Terrarium)이 주변 건물
-         높이를 표고로 읽으므로 지형 DEM(Open-Meteo Copernicus GLO-90)을 먼저 씁니다. 물류는 기존 순서. */
-      if (curSpec.lat && curSpec.lng && global.JKCM_3DSPEC && JKCM_3DSPEC.fetchTerrainGrid) {
+         높이를 표고로 읽으므로 지형 DEM(Open-Meteo Copernicus GLO-90)을 먼저 씁니다. 물류는 기존 순서.
+         필지 폴리곤이 있으면 폴리곤 중심(polyOrigin)을 격자 중심으로 씀 — 로컬 좌표(0,0)=폴리곤 중심과 맞춥니다. */
+      var tLat = (curSpec.polyOrigin && isFinite(+curSpec.polyOrigin[0]) && Math.abs(+curSpec.polyOrigin[0]) > 0.01) ? +curSpec.polyOrigin[0] : curSpec.lat;
+      var tLng = (curSpec.polyOrigin && isFinite(+curSpec.polyOrigin[1]) && Math.abs(+curSpec.polyOrigin[1]) > 0.01) ? +curSpec.polyOrigin[1] : curSpec.lng;
+      if (tLat && tLng && global.JKCM_3DSPEC && JKCM_3DSPEC.fetchTerrainGrid) {
         var span0 = specSpan();
-        var myKey = String(curSpec.key || '') + '|' + curSpec.lat + ',' + curSpec.lng + '|' + span0;
+        var myKey = String(curSpec.key || '') + '|' + tLat + ',' + tLng + '|' + span0;
         demKey = myKey;
         specState.demState = 'loading';
         specState.grid = null;
         rebuildSpec();
-        JKCM_3DSPEC.fetchTerrainGrid(curSpec.lat, curSpec.lng, span0, 7, function (d) {
+        JKCM_3DSPEC.fetchTerrainGrid(tLat, tLng, span0, 7, function (d) {
           if (destroyed || demKey !== myKey) return;
           if (d && d.ok) {
             specState.demState = 'ok'; specState.grid = d; specState.demData = d;
