@@ -1075,6 +1075,19 @@
     return /^A/.test(t) ? 'b-run' : /^B/.test(t) ? 'b-hold' : /^C/.test(t) ? 'b-ex' : 'b-priv';
   }
   function assetX(id) { return XA[id] || {}; }
+
+  /* 🧊 3D로 보기 (2027-01-01) — 물건 상세의 버튼·지도 3D 와 같은 JKCM_3D.open 에 opts.focus(물건 id)를 넘깁니다.
+     그러면 3D 지도는 그 물건 하나만 찍고, 스펙 기반 추정 매스와 3D 정보 패널(실내외 3D 시뮬레이션 버튼)을 엽니다. */
+  function openAsset3D(id) {
+    if (!window.JKCM_3D) { window.alert('3D 지도 모듈을 불러오지 못했습니다 — 새로 고침해 주세요.'); return; }
+    var p = PROPS.filter(function (x) { return x.id === id; })[0];
+    if (!p) return;
+    if (!(p.lat && p.lng)) { window.alert('좌표 미확인 — 3D로 열지 않습니다. 「📍 위치 확인」으로 주소를 확인해 주세요.'); return; }
+    var a = assetX(p.id) || {}; var o = {};
+    for (var k in p) o[k] = p[k];
+    if (a.price) o.priceTxt = a.price;
+    window.JKCM_3D.open([o], function (id2) { location.hash = '#/asset/' + id2; }, { focus: id });
+  }
   function capOf(p) { return (XA[p.id] || {}).cap || p.cap || null; }
   function capTxt(p) { var c = capOf(p); return c ? (c.txt || '') : ''; }
   /* 연간 기록·다음 액션 — 날짜가 붙은 마케팅·회의 기록 */
@@ -6135,6 +6148,7 @@
     h += '</div></div>';
 
     h += '<div class="dacts"><button class="btn sm" type="button" data-kind="asset" data-id="' + esc(p.id) + '" data-mapto="' + esc(p.id) + '">지도에서 보기</button>' +
+      (p.lat && p.lng ? '<button class="btn sm" type="button" data-3dopen="' + esc(p.id) + '" title="이 물건 한 건만 3D 지도에 찍고 스펙 기반 추정 매스·실내외 3D를 봅니다">🧊 3D로 보기</button>' : '') +
       '<button class="btn sm locchk-trigger" type="button" data-locchk="' + esc(p.id) + '" aria-expanded="false" title="주소·좌표를 외부 지도(카카오맵·네이버지도)에서 교차 확인">📍 위치 확인</button>' +
       (ownKeys(p.owner).length ? '<button class="btn sm" type="button" data-kind="owner" data-id="' + esc(ownKeys(p.owner)[0]) + '">운용사 카드 열기</button>' : '') +
       '<button class="btn sm" type="button" data-doc="' + esc(p.id) + '">📄 자료 만들기 (티저·IM)</button>' +
@@ -7518,6 +7532,9 @@
       if (cl2) { e.preventDefault(); e.stopPropagation(); var pp = String(cl2.getAttribute('data-close2')).split('|'); closeDetail(pp[0], pp[1]); return; }
       var mg = e.target.closest('[data-mapgo]');
       if (mg) { e.preventDefault(); e.stopPropagation(); location.hash = '#/map/' + mg.getAttribute('data-mapgo'); return; }
+      /* 🧊 3D로 보기 — 물건 상세에서 그 물건 한 건만 3D 지도로 (2027-01-01, NBL 최신 3D 통일) */
+      var d3o = e.target.closest('[data-3dopen]');
+      if (d3o) { e.preventDefault(); e.stopPropagation(); openAsset3D(d3o.getAttribute('data-3dopen')); return; }
       /* 📍 위치 확인 — 외부 지도·주소·좌표 교차 확인 팝오버 (2026-12-25) */
       var lcb = e.target.closest('[data-locchk]');
       if (lcb) { e.preventDefault(); e.stopPropagation(); openLocChk(lcb, lcb.getAttribute('data-locchk')); return; }
