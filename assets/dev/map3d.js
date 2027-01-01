@@ -282,11 +282,16 @@
   /* 기준 GL = 대지(필지) 평균 표고 — DEM 격자(중심=물건 좌표)의 상대 높이 hs 평균을 필지 폴리곤 안에서 계산 */
   function siteGlShift(d, ctx) {
     try {
-      if (!d || !d.ok || !(d.n >= 2) || !ctx || !ctx.spec || !ctx.spec.sitePoly || !ctx.spec.polyOrigin) return 0;
-      var lat = ctx.lat, lng = ctx.lng, lat0 = +ctx.spec.polyOrigin[0], lng0 = +ctx.spec.polyOrigin[1];
-      var kx = 111320 * Math.cos(lat * Math.PI / 180), ky = 110574;
-      var dx = (lng0 - lng) * kx, dz = -(lat0 - lat) * ky;
-      var pts = ctx.spec.sitePoly.map(function (p) { return [p[0] + dx, p[1] + dz]; });
+      if (!d || !d.ok || !(d.n >= 2) || !ctx || !ctx.spec) return 0;
+      var lat = ctx.lat, lng = ctx.lng, kx = 111320 * Math.cos(lat * Math.PI / 180), ky = 110574, pts = null;
+      if (ctx.spec.sitePoly && ctx.spec.polyOrigin) {
+        var lat0 = +ctx.spec.polyOrigin[0], lng0 = +ctx.spec.polyOrigin[1];
+        var dx = (lng0 - lng) * kx, dz = -(lat0 - lat) * ky;
+        pts = ctx.spec.sitePoly.map(function (p) { return [p[0] + dx, p[1] + dz]; });
+      } else if (ctx.spec.landM2 > 0) {
+        var half = Math.sqrt(+ctx.spec.landM2) / 2;
+        pts = [[-half, -half], [half, -half], [half, half], [-half, half]];
+      } else return 0;
       var n = d.n, sum = 0, cnt = 0;
       for (var r = 0; r < n; r++) for (var c = 0; c < n; c++) {
         if (JKCM_3DSPEC.pointInPoly(d.xs[c], d.zs[r], pts)) { sum += d.hs[r * n + c]; cnt++; }
