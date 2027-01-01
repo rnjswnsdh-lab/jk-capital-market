@@ -5,10 +5,15 @@ name: 📡 국토부 실거래 CM 사본 갱신
 # data/rtms_deals_YYYY.json 을 그대로 받아 assets/market/rtms_deals_YYYY.json 사본과 맞춘다.
 #   06:05 KST = 21:05 UTC (전날) — RTMS 수집·매칭(05:00 KST 시작, 약 20~40분)이 끝난 뒤, 픽클 06:15 스케줄보다 앞
 #   07:15 KST = 22:15 UTC (전날) — 06:05 회차에 RTMS 가 아직 안 끝났을 때를 위한 백업(같은 사본이면 커밋 없음)
+#   08:35 KST = 23:35 UTC (전날) · 11:35 KST = 02:35 UTC — 상대 rtms-deals-daily 가 GitHub Actions 지연·재시도로
+#      늦게 끝나는 날(2027-01-01은 11:06 KST 에 끝나 06:05 회차가 404)을 위한 늦은 회차. 같은 사본이면 커밋 없음.
+#   원본 해 파일이 아직 없으면(404) 실패가 아니라 ready=0 으로 끝나고 이 늦은 회차가 받아 간다.
 on:
   schedule:
     - cron: '5 21 * * *'
     - cron: '15 22 * * *'
+    - cron: '35 23 * * *'
+    - cron: '35 2 * * *'
   workflow_dispatch:
 
 permissions:
@@ -34,7 +39,7 @@ jobs:
         with:
           python-version: '3.12'
 
-      - name: CM 사본 갱신
+      - name: CM 사본 갱신 (URL·HTTP 상태 로그 · 404 재시도 · 원본 미게시면 ready=0)
         id: sync
         env:
           COMMIT_MSG_FILE: ${{ runner.temp }}/commit_msg.txt
@@ -57,7 +62,12 @@ jobs:
           git push origin HEAD:main
           echo "pushed: $(git rev-parse --short HEAD)"
 
+      - name: 원본 미게시 — 다음 회차로 넘김
+        if: steps.sync.outputs.ready != '1'
+        run: echo "원본 rtms_deals 해 파일이 아직 없다 — 커밋하지 않고 끝낸다(뒤 회차가 받는다)."
+
       - name: 라이브 확인 (HTTP 200 · 오늘 asOf)
+        if: steps.sync.outputs.ready == '1'
         run: |
           set -euo pipefail
           DATE=$(TZ=Asia/Seoul date +%F); YEAR=${DATE%%-*}
