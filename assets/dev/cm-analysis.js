@@ -165,7 +165,7 @@
       var offStyle = !!(rrA && rrA.faceWon != null && rrA.effGfaWon != null);
       return { v: (mk0.effRentWon != null ? mk0.effRentWon : mk0.rentWon),
         basis: mk0.rentBasisShort || '실효(Effective) · 임대면적 기준',
-        src: mk0.rentSrc || '케펠자산운용 INNO88 렌트롤 260527', grade: '확정(렌트롤)', asOf: mk0.asOf || '',
+        src: mk0.rentSrc || '케펠자산운용 INNO88 렌트롤 260527', grade: mk0.rentGrade || '확정(렌트롤)', asOf: mk0.asOf || '',
         actual: true, rr: offStyle ? rrA : null };
     }
     if (bk && bk.rent) return { v: bk.rent, mgmt: bk.mgmt, noc: bk.noc, deposit: bk.deposit, vac: bk.vacancy, src: bk.source || 'BSKit', basis: '명목(호가)', grade: '확정(BSKit 매칭)', asOf: bk.asOf || '2026-11-30', name: bk.name };
@@ -200,6 +200,7 @@
     var sec = sectorKey(p);
     if (sec === 'office') {
       var rk = regionKey(p);
+      if (rk === '수도권') return null;
       var L = latestRef(series('office', 'rent'), rk) || latestRef(series('office', 'rent'), '서울 전체');
       if (!L) return null;
       var region = latestRef(series('office', 'rent'), rk) ? rk : '서울 전체';
@@ -475,13 +476,17 @@
 
   /* ─────────────── 4. 시장값 — 이 화면 시장분석 원본에서만 ─────────────── */
   function dash() { return window.JKCM_MKT_DASH || window.OAAB_MKT_DASH || { sectors: {} }; }
+  /* 2027-01-01 — 화면 시장 지표와 수익성·역산 계산(cm-score.js mkRegionOf)이 같은 권역을 쓰게 통일.
+     등록 권역·주소·존 라벨에서 정하고, 서울인데 어디에도 안 걸리면 Others(기타), 서울 외는 수도권. */
   function regionKey(p) {
-    var s = String((p && p.region) || '') + ' ' + String((p && p.where) || '') + ' ' + String((p && p.zone) || '');
+    var pr = String((p && p.region) || '');
+    var s = pr + ' ' + String((p && p.where) || '') + ' ' + String((p && p.zone) || '');
+    if (/수도권/.test(pr)) return '수도권';
     if (/강남|서초|GBD/.test(s)) return 'GBD';
     if (/여의도|영등포|YBD/.test(s)) return 'YBD';
     if (/중구|종로|CBD/.test(s)) return 'CBD';
     if (/판교|분당|성남|BBD/.test(s)) return 'BBD';
-    return '서울 전체';
+    return 'Others';
   }
   function series(sec, key) {
     var s = ((dash().sectors || {})[sec] || {});
@@ -507,9 +512,20 @@
     var sec = sectorKey(p), rows = [];
     if (sec === 'office') {
       var rk = regionKey(p);
+      /* 서울 권역 외(수도권) — 서울 권역 평균 기준이 없어 시장 지표를 표시하지 않습니다(수익성·역산 산정 제외). */
+      if (rk === '수도권') return rows;
       [['vac', '공실률', rk], ['rent', '평당 임대료', rk], ['cap', 'Cap rate', rk]].forEach(function (x) {
         var L = latest(series('office', x[0]), x[2]);
-        if (L) rows.push({ k: x[1], v: x[0] === 'rent' ? nf(L.v * 1000) + '원/평·월' : n2(L.v) + '%', raw: L.v, at: L.at, asOf: L.asOf, src: L.src, grade: L.grade, region: x[2] });
+        var regLab = x[2];
+        if (x[0] === 'cap' && window.JKCM_SCORE && window.JKCM_SCORE.officeCap) {
+          /* BBD Cap 은 시계열 값(2024 1Q 3.5%)이 멈춰 있어 카드·계산 모두 젠스타 서울 4.2% 대용치를 씁니다. */
+          var ci = window.JKCM_SCORE.officeCap(rk);
+          if (ci && ci.cap != null) {
+            L = { v: ci.cap, at: ci.at || (L && L.at) || '', asOf: ci.asOf || (L && L.asOf) || '', src: ci.src, grade: '확정(원본)' };
+            if (rk === 'BBD') regLab = 'BBD 대용치';
+          }
+        }
+        if (L) rows.push({ k: x[1], v: x[0] === 'rent' ? nf(L.v * 1000) + '원/평·월' : n2(L.v) + '%', raw: L.v, at: L.at, asOf: L.asOf, src: L.src, grade: L.grade, region: regLab });
       });
     } else if (sec === 'logistics') {
       [['vac', '공실률', '상온'], ['rent', '평당 임대료', '상온'], ['cap', 'Cap rate', '수도권']].forEach(function (x) {
@@ -786,7 +802,7 @@
           '<tr><th>실효(Effective Rent)</th><td class="num"><b>' + nf(R.rentWon) + '</b></td><td>임대면적 기준 · 월 ' + nf(R.monthlyEff) + '원(연 72.4억)</td></tr>' +
           '<tr><th>실효 — 연면적 기준</th><td class="num">' + nf(R.effGfaWon) + '</td><td>연면적 12,029.72평 기준 · 원문 50,137.96</td></tr>' +
           '<tr><th>실효 — 전용면적(NOC) 기준 환산</th><td class="num">' + nf(89120) + '</td><td>Effective 월 603,145,664원 ÷ 전용적 6,767.64평(전용률 56.26%) 환산 · 관리비 별도</td></tr>' +
-          '<tr><th>시장가 가정(실적 미확인)</th><td class="num">129,000</td><td>잣대 v2 · RSquare 2026 Q3 CBD 대형 — 실효(임대면적 기준) 대비 −20.2%</td></tr>' +
+          '<tr><th>시장가 가정(2026-05-27 스냅숏 당시 기준)</th><td class="num">129,000</td><td>당시 잣대 v2 · RSquare 2026 Q3 CBD 대형 — 실효(임대면적 기준) 대비 −20.2% · 현행 계산 기준은 화면 시장 지표의 권역 평균(통합 리서치)입니다</td></tr>' +
           '</tbody></table>' +
           '<p class="ananote">임대면적 5,857.27평 / 연면적 12,029.72평 = 48.7% · 주요 임차인(2026-05-27 스냅숏): 한화토탈에너지스 42.0% · 뉴발란스코리아 18.0% · 안락(L2) 8.2% · 헌법재판소 7.4% · KL파트너스 6.7% · WALE 5.30년(면적)/5.39년(수입). 현행 공실은 4층 1개 층(임대 1,305평, 빌딩로그인 2026-12-01)만 — 5월 스냅숏 공실 51.3%는 현재 상태가 아닙니다.</p></div>';
       }
@@ -796,7 +812,7 @@
         h += '<div class="anafacts" id="anaProposal-' + esc(p.id) + '"><h5>제안서·IM 원문 E.NOC vs 렌트롤 실적 — 원문 기재 E.NOC 3종</h5>' +
           ((window.JKCM_EXIT && window.JKCM_EXIT.proposalBodyHTML) ? window.JKCM_EXIT.proposalBodyHTML(p.id) : '') + '</div>';
       }
-      h += '<p class="ananote">' + (ir.basis === '명목(호가)' ? 'BSKit 임대료는 호가 기준 <b>명목</b>(렌트프리 미반영)입니다. 실질 임대료는 렌트롤·임대차계약 원문이 있어야 확인됩니다 — 추정하지 않습니다.' : (ir.rr ? '렌트롤 원문의 Effective Rent(2026-05-27 스냅숏)입니다.' : (ir.actual ? '렌트롤 원문(' + esc(ir.src + (ir.asOf ? ' · ' + ir.asOf : '')) + ')의 실적값입니다 — ' + esc(ir.basis) + '. 시장가 가정이 아닙니다.' : '직접 입력값입니다 — 기준(실질/명목)을 함께 적은 대로 표기합니다.'))) + '</p>';
+      h += '<p class="ananote">' + (ir.basis === '명목(호가)' ? 'BSKit 임대료는 호가 기준 <b>명목</b>(렌트프리 미반영)입니다. 실질 임대료는 렌트롤·임대차계약 원문이 있어야 확인됩니다 — 추정하지 않습니다.' : (ir.rr ? '렌트롤 원문의 Effective Rent(2026-05-27 스냅숏)입니다.' : (ir.actual ? '실적 자료(' + esc(ir.src + (ir.asOf ? ' · ' + ir.asOf : '')) + ')의 실적값입니다 — ' + esc(ir.basis) + '. 시장가 가정이 아닙니다.' : '직접 입력값입니다 — 기준(실질/명목)을 함께 적은 대로 표기합니다.'))) + '</p>';
       if (ra && ra.kind !== 'hotel') {
         var sSrc = String(ra.src || '').split('·')[0].trim();
         h += '<p class="ananote">참고 — <b>' + esc(ra.label) + '</b> ' + esc(ra.text) + ' <span class="mut">(' + esc([ra.at || ra.asOf || '', ra.grade, sSrc].filter(Boolean).join(' · ')) + ')</span> — 개별값이 우선이며 평균은 참고값입니다.</p>';
@@ -819,15 +835,15 @@
   function marketHTML(p, a) {
     var rows = marketRows(p), CR = compsRanked(p, 6), comps = CR.rows;
     var h = indivRentHTML(p);
-    h += '<div class="anacard"><h4>시장 지표 <span>권역 평균(참고) — 이 물건의 임대료가 아닙니다</span></h4>';
+    h += '<div class="anacard"><h4>시장 지표 <span>권역 평균 — 수익성·역산 계산에 쓰는 입력과 같은 값입니다(렌트롤 실적이 있으면 실적값 사용)</span></h4>';
     if (rows.length) {
       h += '<table class="anat"><thead><tr><th>지표</th><th class="num">값</th><th>권역·기준</th><th>시점</th><th>등급</th></tr></thead><tbody>' +
         rows.map(function (r) {
           return '<tr><th>' + esc(r.k) + '</th><td class="num">' + esc(r.v) + '</td><td>' + esc(r.region || r.at) + '</td><td>' + esc(r.asOf || r.at) + '</td><td>' + gbadge(r.grade) + '</td></tr>';
         }).join('') + '</tbody></table>';
-      h += '<p class="ananote">출처 ' + esc(rows[0].src || '시장분석 원본') + ' · 기준 ' + esc(rows[0].asOf || '') + '</p>';
+      h += '<p class="ananote">출처 ' + esc(rows[0].src || '시장분석 원본') + ' · 기준 ' + esc(rows[0].asOf || '') + ' · 이 값(권역 평균)을 수익성·역산 계산의 임대료·공실·Exit Cap 입력으로 그대로 씁니다 — 렌트롤 실적이 있는 물건만 실적값을 씁니다.</p>';
     } else {
-      h += '<p class="ananote">이 섹터는 시계열(임대료·공실률·Cap) 원본이 없습니다 — 추정으로 채우지 않았습니다. 아래 거래사례로 봅니다.</p>';
+      h += '<p class="ananote">' + (sectorKey(p) === 'office' && regionKey(p) === '수도권' ? '서울 권역 외(수도권) — 서울 권역 평균 기준이 없어 시장 지표를 표시하지 않고, 수익성·역산 산정에서 제외합니다.' : '이 섹터는 시계열(임대료·공실률·Cap) 원본이 없습니다 — 추정으로 채우지 않았습니다. 아래 거래사례로 봅니다.') + '</p>';
     }
     h += '</div>';
     h += '<div class="anacard"><h4>최근 거래사례 <span>' + esc((USE_LABEL[sectorKey(p)] || '')) + ' · 권역 기준 ' + esc(CR.zoneLabel) + '</span></h4>';

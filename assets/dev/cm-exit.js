@@ -2652,7 +2652,7 @@
     }
     var A = window.JKCM_ANALYSIS;
     if (A && A.regionKey) {
-      try { var k = A.regionKey(p); if (k && k !== '서울 전체') return k; } catch (e2) { /* noop */ }
+      try { var k = A.regionKey(p); if (k && k !== '서울 전체') return (k === 'Others' ? '기타' : k); } catch (e2) { /* noop */ }
     }
     var rg = String(p.region || '').trim();
     if (rg && rg !== '서울 전체') return rg;
@@ -2836,8 +2836,8 @@
       (adm ? ('<details class="exassume"><summary>가정 · 산식 자세히 (공통 상수 · Value-Add 전략 가정 · 호텔 컨버전 ADR 모델)</summary>' +
       '<div class="exassumeb">' +
       '<p class="ananote"><b>Core/Core+</b> — 사내 요구수익률 프로필(VA_PROFILE · 코어 앤 코어플러스): 레버드 IRR ' + n1(prof.coreIrr) + '% · 평균 CoC ' + n1(prof.coreCoc) + '%. ' +
-      '입력: 시장 임대료·공실·Exit Cap은 잣대 v2와 같음(오피스 RSquare 2026 Q3 권역×규모 명목임대료·공실 · BBD Cap 대용치 4.2% / 물류 CM DA1 2026 2Q · 3Q Cap), ' +
-      '렌트롤 실적이 확인된 물건(INNO88 off-061 · 김포 고촌 KMTC log-049)은 시장 평균 대신 그 렌트롤의 임대료(명목 또는 Effective)·공실·렌트프리·인상률과 P/L 항목(기타수입·OPEX·CapEx·보증금)을 그대로 씁니다(2026-12-25 — 김포 고촌 KMTC: 명목 47,000원/평·월 · RF 연 2개월 · 인상 1.58%/년 · 임대율 100% · 보증금 35.97억 → 1년차 NOI 18.8억). ' +
+      '입력: 시장 임대료·공실·Exit Cap은 화면 시장 지표(권역 평균 · 통합 리서치 시장 집계 · 임대료·공실 2026 2Q / Cap 2026 3Q · BBD Cap 은 젠스타 서울 4.2% 대용치 / 물류 CM DA1 2026 2Q · 3Q Cap)와 같은 값입니다(잣대 v3 · 2027-01-01 통일), ' +
+      '렌트롤 실적이 확인된 물건(INNO88 off-061 · 김포 고촌 KMTC log-049 · 종로플레이스 off-008 · HJ중공업 서울사옥 off-rst-040)은 시장 평균 대신 그 실적값의 임대료·공실·렌트프리·인상률과 P/L 항목(기타수입·OPEX·CapEx·보증금)을 그대로 씁니다(종로플레이스 2026-10-31 계약 체결 렌트롤: Effective 76,864원/평·월 · 임대율 100% · 관리비 70.5억·추가관리비·주차 6.0억 · OPEX 38.68억 / HJ 서울사옥: 공시 재무 연환산 연 128억 = 110,929원/평·월 · 공실 0% · OPEX 24.4억 · 김포 고촌 KMTC: 명목 47,000원/평·월 · RF 연 2개월 · 인상 1.58%/년 · 보증금 35.97억 → 1년차 NOI 18.8억). ' +
       '임대면적 = props.area(연면적) × 100%(계약면적≈연면적 — 종로플레이스 13,835평 확인, 70% 환산은 참고 토글), 임대면적 100% · 관리비 별도 수령 가정(순 OPEX 오피스 5%·물류 10% — 실측 보정, 잣대 v2 가정 상수 참조), 임대료 상승 2%/년, 보유 5년, 매각 부대비용 0.5%, 취득 부대비용 6.4%(오피스)/4.6%(물류), ' +
       'LTV·금리·보유기간 = LTV ' + n1(exitAdj().ltv) + '% · 금리 ' + n1(exitAdj().rate) + '% · 보유 ' + exitAdj().hold + '년' + (exadjCount() ? ' (✏️ 가정 수정 보정 ' + exadjCount() + '개 적용)' : ' 일괄 가정') + '(Core/Core+ 역산 매각가 산출에는 전 물건 일괄 가정 — 자본구조 기록 승계 안 함. 표의 매도인 에쿼티 IRR 은 자본구조 기록(A·B 등급)이 있는 물건은 그 대출금·금리를 우선 쓰고, 기록이 없을 때만 이 가정값을 씁니다). Exit Cap = 권역·섹터 기준 Cap(오피스 BBD 4.2% 등 · 물류 2026 3Q)에 ' + (exitAdj().capOffice != null ? '오피스 기준 ' + n1(exitAdj().capOffice) + '% · ' : '') + (exitAdj().capLog != null ? '물류 기준 ' + n1(exitAdj().capLog) + '% · ' : '') + '전체 보정 ' + (exitAdj().capAdj > 0 ? '+' : '') + n1(exitAdj().capAdj) + '%p 적용. IRR 기준(레버드 IRR ' + n1(prof.coreIrr) + '%)과 CoC 기준(평균 CoC ' + n1(prof.coreCoc) + '%)을 각각 역산해 <b>작은 값(보수적)</b>을 씁니다.</p>' +
       '<p class="ananote"><b>매도인 에쿼티 IRR (2026-12-25 · 레버드)</b> — ((적용 매각가 − 대출금) ÷ (매입원본 − 대출금))^(1/보유연수) − 1 · 초기 에쿼티 = 매입원본 − 대출금 · 운영수익(NOI)·이자 정산은 제외한 <b>매각차익 기준</b>입니다. ' +
