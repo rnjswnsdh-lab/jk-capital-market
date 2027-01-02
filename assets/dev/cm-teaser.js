@@ -2434,13 +2434,6 @@
   try { var u0 = JSON.parse(localStorage.getItem(UKEY) || '{}'); if (u0) { UI.q = u0.q || ''; UI.sec = u0.sec || 'ALL'; UI.limit = u0.limit || 60; } } catch (e) { /* noop */ }
   function saveUI() { try { localStorage.setItem(UKEY, JSON.stringify(UI)); } catch (e) { /* noop */ } }
 
-  var REAL = [
-    ['nai_tm_osan_kcar_20261123', '오산 케이카 직영센터 — Teaser Memorandum', '7p · 891KB · 2026.11.23 · NAI Korea TM 실물'],
-    ['nai_teaser_icheon_deokpyeong_20261120', '이천 덕평 물류센터 — 블라인드 Teaser', '7p · 282KB · 2026.11.20 · NAI Korea Teaser 실물'],
-    ['nai_teaser_icheon_hobeop_20261120', '이천 호법 물류센터 — 블라인드 Teaser', '7p · 3.9MB · 2026.11.20 · NAI Korea Teaser 실물'],
-    ['nai_teaser_siheung_1248-4_20261117', '시흥 정왕동 1248-4 — Teaser', '4p · 935KB · 2026.11.17 · NAI Korea Teaser 실물'],
-    ['nai_teaser_siheung_1256_20261117', '시흥 정왕동 1256 — Teaser', '4p · 1.0MB · 2026.11.17 · NAI Korea Teaser 실물']
-  ];
   function secChip(v, label, n) {
     return '<button type="button" class="tm-chip' + (UI.sec === v ? ' on' : '') + '" data-tmsec="' + esc(v) + '">' + esc(label) + ' <i>' + nf(n) + '</i></button>';
   }
@@ -2450,9 +2443,7 @@
       '<div class="tm-scards"><div class="tm-scard"><span class="k">SAMPLE · NAI Korea v3</span><b>테헤란 스퀘어 타워 (가상 샘플)</b>' +
       '<p>GBD 핵심 입지 · 지하 5층~지상 18층 · 연면적 21,487.60㎡(6,500.00평) · 임대율 94.2% · WALE 3.8년 · NOI 5,312.4백만원</p>' +
       '<div class="tm-sacts"><a class="pri" href="#/tm/' + SAMPLE_ID + '?d=tm">TM 열기 →</a><a href="#/tm/' + SAMPLE_ID + '?d=im">IM 열기</a><a href="#/tm/' + SAMPLE_ID + '?d=flyer">Leasing Flyer</a></div></div></div>' +
-      '<div class="tm-real"><h3>실물 NAI Korea TM·Teaser (원본 양식 참고)</h3><ul>' + REAL.map(function (r) {
-        return '<li><img src="assets/tm/samples/' + r[0] + '_p1.jpg" alt="" loading="lazy"><div><a href="assets/tm/samples/' + r[0] + '.pdf" target="_blank" rel="noopener">' + esc(r[1]) + '</a><span class="sub">' + esc(r[2]) + '</span></div></li>';
-      }).join('') + '</ul></div></div>';
+      '</div>';
     return h;
   }
   function renderList(v) {
