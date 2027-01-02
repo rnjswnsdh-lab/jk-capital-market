@@ -1391,10 +1391,9 @@
      · 데이터: assets/cm-logistics-cap.js (window.JKCM_LOGISTICS_CAP)
      · 시장분석 탭 안, 섹터 거래사례 아래에 붙습니다 — 새 탭·메뉴를 만들지 않습니다.
      · 팀 열람 모드(isTeam)에서도 그대로 보입니다(관리자 전용 필터 없음).
-     · 공개 리서치(Savills)와 IM 내부 참고는 배지로 구분하고 출처·기준시점을 각각 적습니다. */
+     · 공개 리서치(Savills) 출처·기준시점을 적습니다. */
   function capKindBadge(kind) {
-    var im = String(kind || '') === 'IM 내부 참고';
-    return '<span class="badge ' + (im ? 'b-priv' : 'b-team') + '">' + esc(kind || '') + '</span>';
+    return '<span class="badge b-team">' + esc(kind || '') + '</span>';
   }
   function capPctText(v, d) {
     return (v == null || v === '' || !isFinite(Number(v))) ? '—' : Number(v).toFixed(d == null ? 2 : d) + '%';
@@ -1402,9 +1401,9 @@
   function logisticsCapHTML() {
     var C = window.JKCM_LOGISTICS_CAP;
     if (!C) return '';
-    var deals = C.cap_deals || [], rs = C.regional_stats || [], sc = C.subject_caps || [];
+    var deals = C.cap_deals || [], rs = C.regional_stats || [];
     var h = '<div class="dsec" id="mkCapRef" style="margin-top:26px">' +
-      '<h3>물류센터 캡레이트 참고자료 <span class="sub2">공개 리서치 거래사례 ' + deals.length + '건 · 권역/유형 통계 · IM 본건 Cap(내부 참고) — 출처·구분 배지 분리</span></h3>' +
+      '<h3>물류센터 캡레이트 참고자료 <span class="sub2">공개 리서치 거래사례 ' + deals.length + '건 · 권역/유형 통계 — 공개 리서치 출처 표기</span></h3>' +
       '<p class="basis">' + esc((C.meta && C.meta.note) || '') + '</p>';
 
     /* 1) 권역 평균 — 표본 3건 이상만 */
@@ -1433,8 +1432,7 @@
 
     /* 2) 권역별·전국 시장 통계 (문서 원문 값) */
     if (rs.length) {
-      var rsMain = rs.filter(function (r) { return r.zone !== '물류센터 (시계열 전망)'; });
-      var rsFore = rs.filter(function (r) { return r.zone === '물류센터 (시계열 전망)'; });
+      var rsMain = rs;
       h += '<h4 style="margin:16px 0 6px;font-size:14px">권역별·전국 시장 통계 <span class="sub2">문서 원문 값 그대로 · 중앙권은 원문에 수치 없음</span></h4>' +
         '<div style="overflow-x:auto"><table class="fin"><thead><tr><th>구분</th><th class="num">Cap</th><th>평당 매매가</th><th>E.Rent</th><th class="num">거래금액</th><th>기준시점</th><th>출처</th></tr></thead><tbody>';
       rsMain.forEach(function (r) {
@@ -1446,28 +1444,6 @@
           '<td>' + esc(r.asof || '') + '</td><td style="font-size:12px;color:var(--faint)">' + esc(r.src || '') + '</td></tr>';
       });
       h += '</tbody></table></div>';
-      if (rsFore.length) {
-        h += '<p class="basis" style="margin-top:6px">참고(전망, C&amp;W Research · 2024.12 드림물류센터 IM p43): ' +
-          rsFore.map(function (r) { return esc(r.cap_label || '') + ' ' + (r.cap_pct != null ? Number(r.cap_pct) + '%' : '—'); }).join(' · ') +
-          ' — 2024년 작성 전망치로 현재 실측(수도권 5.3%, 2026.1Q)과 어긋납니다(참고용).</p>';
-      }
-    }
-
-    /* 3) IM 본건 Cap — IM 내부 참고 / 공개 리서치 구분 배지 · 출처·기준시점 분리 */
-    if (sc.length) {
-      h += '<h4 style="margin:16px 0 6px;font-size:14px">IM 본건 Cap <span class="sub2">내부 참고 — 공개 리서치와 구분 배지로 나눠 표시</span></h4>';
-      sc.forEach(function (s) {
-        var isIm = String(s.kind || '') === 'IM 내부 참고';
-        h += '<div style="border:1px solid var(--line2);border-radius:4px;padding:11px 13px;margin:9px 0' + (isIm ? ';border-left:3px solid #8c4b3f' : '') + '">' +
-          '<div style="margin-bottom:6px"><b>' + esc(s.asset || '') + '</b> ' + capKindBadge(s.kind) +
-          ' <span class="sub2">' + esc(s.doc || '') + ' · 기준 ' + esc(s.asof || '') + '</span></div>' +
-          '<div style="overflow-x:auto"><table class="fin"><thead><tr><th>항목</th><th class="num">Cap</th></tr></thead><tbody>' +
-          (s.items || []).map(function (it) {
-            return '<tr><td>' + esc(it.label || '') + '</td><td class="num"><b>' + capPctText(it.cap_pct) + '</b></td></tr>';
-          }).join('') + '</tbody></table></div>' +
-          '<p class="basis" style="margin:8px 0 0">출처: ' + esc(s.src || '') + ' · 기준 ' + esc(s.asof || '') + (isIm ? ' · <b>IM 내부 참고(대외 공유 금지)</b>' : '') + '</p>' +
-          (s.note ? '<p class="basis" style="margin:4px 0 0">' + esc(s.note) + '</p>' : '') + '</div>';
-      });
     }
 
     /* 4) 개별 거래사례 20건 (Savills 공개 리서치 표) */
