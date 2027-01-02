@@ -6,9 +6,9 @@
   --text: var(--ink);
   --text-2: var(--ink2);
   --panel-2: #faf8f4;
-  --navy: #2f4b46;          /* 이 화면의 짙은 톤(원본의 --navy 자리) */
-  --navy-2: #3a5a54;
-  --navy-3: #54736d;
+  --navy: #111418;          /* 이 화면의 짙은 톤(원본의 --navy 자리) — 2027-01-02 블랙/차콜 톤 */
+  --navy-2: #1f242c;
+  --navy-3: #3a414c;
   --danger: #b3262c;
   --gold-2: #b98a1e;
   --line-2: var(--line2);

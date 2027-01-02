@@ -2,7 +2,7 @@
 :root{
   --ink:#1b1d20; --ink2:#3c4147; --muted:#777d85; --faint:#9aa0a7;
   --line:#dcd8d1; --line2:#ebe7e0; --bg:#f4f2ee; --paper:#fff;
-  --accent:#9c4a2a; --accent2:#7a3b22; --pine:#2f4b46; --sand:#e9e2d6;
+  --accent:#111418; --accent2:#1f242c; --pine:#111418; --sand:#e9e2d6;
   --hdr:56px;
 }
 *{box-sizing:border-box}
@@ -42,7 +42,7 @@ main{max-width:none;margin:0 auto;padding:22px 18px 60px}
 
 .ticker{margin:14px 0 4px;display:grid;grid-template-columns:repeat(6,1fr);gap:1px;background:var(--line);border:1px solid var(--line);border-radius:4px;overflow:hidden}
 .tk{background:var(--paper);padding:13px 15px 12px;transition:background .45s ease}
-.tk.hot{background:#fbf7f2}
+.tk.hot{background:#f1f0ed}
 .tk .s{display:flex;align-items:center;gap:6px;font-size:11.5px;font-weight:700;color:var(--muted);letter-spacing:.02em}
 .tk .s i{width:5px;height:5px;border-radius:50%;background:var(--line);display:inline-block}
 .tk.hot .s i{background:var(--accent)}
@@ -150,7 +150,7 @@ table td .zsub{display:block;font-weight:400;color:var(--muted);font-size:11.5px
 .tag.log{background:#e3eae4;color:#31574a}
 .tag.hot{background:#efe6ef;color:#7b3168}
 .tag.dc{background:#e5e8ee;color:#33415c}
-.tag.ex{background:#f4e3dd;color:#9c4a2a}
+.tag.ex{background:#e8e7e3;color:#1f242c}
 .tag.golf{background:#e8eee3;color:#41552f}
 .muted{color:var(--muted)}
 .empty{padding:34px 10px;color:var(--faint);font-size:13px}
@@ -260,7 +260,7 @@ table td .zsub{display:block;font-weight:400;color:var(--muted);font-size:11.5px
 .grp h3{font-size:13px;font-weight:700;letter-spacing:.2px;margin:0 0 8px;color:var(--ink)}
 .steps{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
 .step{font-size:11.5px;padding:4px 9px;border:1px solid var(--line);color:var(--faint);border-radius:20px}
-.step.on{border-color:var(--accent);color:var(--accent);font-weight:700;background:#fdf7f2}
+.step.on{border-color:var(--accent);color:var(--accent);font-weight:700;background:#f1f0ed}
 table.fin td,table.fin th{white-space:nowrap}
 table.plan td{vertical-align:top}
 table.plan .ld{font-variant-numeric:tabular-nums;color:var(--faint);font-size:11px;margin-right:3px}
@@ -362,11 +362,11 @@ details.ag .logform{grid-template-columns:1fr 1fr auto}
 .subtabs a.on{background:var(--ink);color:#fff;border-color:var(--ink)}
 .subtabs a .n{color:var(--faint);margin-left:5px;font-size:11.5px}
 .subtabs a.on .n{color:#b9bfc6}
-tr.sel{background:#fbf7f2}
+tr.sel{background:#f1f0ed}
 .mapgrid{display:grid;grid-template-columns:360px 1fr;gap:14px;align-items:start}
 .maplist{display:flex;flex-direction:column;gap:1px;max-height:72vh;overflow:auto;border:1px solid var(--line);background:var(--paper)}
 .maprow{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;padding:9px 12px;border-bottom:1px solid var(--line2);font-size:13px}
-.maprow.on{background:#fbf7f2}
+.maprow.on{background:#f1f0ed}
 .maprow .nm{font-weight:700}
 .maprow .mt{color:var(--faint);font-size:11.5px}
 .mapbox iframe{width:100%;height:62vh;border:1px solid var(--line);background:var(--paper)}
@@ -420,10 +420,10 @@ tr.sel{background:#fbf7f2}
 .maprow .cg{margin-top:2px;font-size:10.5px;color:var(--faint);border:1px solid var(--line2);border-radius:20px;padding:0 6px}
 .maprow .cg.no{color:#b45309;border-color:#f1d5b5}
 .maprow.no{opacity:.7}
-.maphead .cgh{font-size:11px;color:var(--accent);background:#f7ece6;border-radius:20px;padding:1px 7px}
+.maphead .cgh{font-size:11px;color:var(--accent);background:#e9e8e5;border-radius:20px;padding:1px 7px}
 .mapc{width:56px}
 .mapbtn{border:1px solid var(--line);background:var(--paper);border-radius:7px;font-size:11px;padding:3px 7px;color:var(--accent);font-weight:700}
-.mapbtn:hover{background:#f7ece6}
+.mapbtn:hover{background:#e9e8e5}
 /* ── 회의 탭 날짜 묶음 ─────────────────────── */
 .days{display:flex;flex-direction:column;gap:12px}
 .days .day{border:1px solid var(--line2);background:var(--paper);border-radius:10px;padding:8px 10px}
@@ -510,7 +510,7 @@ tr.sel{background:#fbf7f2}
 .read-body blockquote { margin: 0 0 12px; padding: 8px 12px; border-left: 3px solid var(--line); color: var(--ink2); }
 .read-body .art-note { font-size: 11.8px; color: var(--muted); }
 .rd-tags { margin-top: 12px; display: flex; gap: 6px; flex-wrap: wrap; }
-.rd-tag { font-size: 11px; color: var(--accent); background: #f6efe6; border-radius: 14px; padding: 2px 9px; }
+.rd-tag { font-size: 11px; color: var(--accent); background: #ebeae7; border-radius: 14px; padding: 2px 9px; }
 .read-tools { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line); display: flex; gap: 8px; }
 /* ── 이식: 원본 사이트 홈 "섹터별 3Q 지표" 타일 — home.js sectorStripHTML()·mktApply() / style.css .mkt-* ── */
 /* ── 홈 — 섹터별 3Q 지표 스트립 (새로 고침 포인트) ───────────────── */
@@ -1330,7 +1330,7 @@ main.mapwide .mapbox>.kv-note{flex:0 0 auto;margin:4px 0 0;font-size:12px}
 .jchk.on{font-weight:700;color:var(--ink)}
 .jchk.jc-pass.on{color:#6f6a63}
 /* 2026-12-24 — NAI가 자문·진행(했)던 물건 표기 (물건명 줄 앞 작은 배지) */
-.snai{display:inline-block;font-size:10px;font-weight:700;letter-spacing:.05em;line-height:1.5;padding:0 4px;margin:0 4px 1px 0;border-radius:2px;color:#7a3b22;background:#fbeee6;border:1px solid #ecd2c0;vertical-align:1px;white-space:nowrap}
+.snai{display:inline-block;font-size:10px;font-weight:700;letter-spacing:.05em;line-height:1.5;padding:0 4px;margin:0 4px 1px 0;border-radius:2px;color:#1f242c;background:#ebeae6;border:1px solid #d9d6d0;vertical-align:1px;white-space:nowrap}
 
 /* ── 2027 사업계획: 수익·손익 2행 · 협업 · 덱 대조 · Opportunity (2026-12-24) ── */
 .pnlwrap{max-height:none}
@@ -1608,14 +1608,14 @@ table.asdist tbody td::after{content:"NAI KOREA";position:absolute;left:50%;top:
 .locchk-go:hover{background:var(--accent2);border-color:var(--accent2)}
 .locchk-links{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
 .locchk-a{display:inline-block;text-decoration:none;border:1px solid var(--accent);color:var(--accent);background:#fff;border-radius:5px;font-size:11.5px;font-weight:700;padding:4px 8px;white-space:nowrap}
-.locchk-a:hover{background:#f7ece6}
+.locchk-a:hover{background:#e9e8e5}
 .locchk-sub{flex-basis:100%;font-size:11px}
 .locchk-sub a{color:var(--muted);text-decoration:underline}
 .locchk-note{margin:7px 0 0;font-size:10.5px;color:var(--faint);line-height:1.45}
 .locchk-btn{display:inline-block;margin-left:6px;border:1px solid var(--line);background:#fff;border-radius:20px;font-size:10.5px;font-weight:700;color:var(--accent);padding:0 7px;line-height:1.6;vertical-align:1px;cursor:pointer;white-space:nowrap}
-.locchk-btn:hover,.locchk-btn.on{background:#f7ece6;border-color:var(--accent)}
+.locchk-btn:hover,.locchk-btn.on{background:#e9e8e5;border-color:var(--accent)}
 .asd-locchk{display:inline-block;margin-top:2px;border:1px solid var(--line2);background:#fff;border-radius:20px;font-size:10px;font-weight:700;color:var(--accent);padding:0 6px;line-height:1.6;cursor:pointer;white-space:nowrap}
-.asd-locchk:hover{background:#f7ece6;border-color:var(--accent)}
+.asd-locchk:hover{background:#e9e8e5;border-color:var(--accent)}
 .kmap-nocoord{display:flex;flex-direction:column;gap:3px;align-items:flex-start;padding:8px 10px;margin-bottom:8px;border:1px solid #f1d5b5;border-left:4px solid #b45309;background:#fdf6ec;font-size:12px;color:var(--ink2);line-height:1.5;border-radius:4px;flex:0 0 auto}
 .kmap-nocoord .knc-t{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .kmap-nocoord .knc-t b{font-size:12.5px;color:#7c3f0a}
