@@ -47,8 +47,6 @@
   function pick() { for (var i = 0; i < arguments.length; i++) { var t = m(arguments[i]); if (t !== MISS) return t; } return ''; }
 
   /* ── 담당자 (팀 고정 순서 1~5) ─────────────────────────────────────────── */
-  /* ※ 황지영 매니저 휴대번호 확인 필요: 010-4812-4676(기본 표기) vs 010-7316-0452(미확정 메모).
-     UI·문서에는 010-4812-4676으로 깔끔하게 표기하고, 이 주석만 남긴다. */
   var CONTACTS = [
     { id: 'jin',   name: '서진 전무',     role: 'Managing Director / Senior Executive', phone: 'M. 010-9939-1756', mail: 'E. jin@naikorea.com',   chip: '서진 전무',     chipW: 40 },
     { id: 'kwon',  name: '권준오 상무',   role: 'Managing Director',                      phone: 'M. 010-7731-4316', mail: 'E. jk@naikorea.com',    chip: '권준오 상무',   chipW: 48 },
@@ -2278,8 +2276,7 @@
   }
   function contactChecks(st) {
     return CONTACTS.map(function (c) {
-      var extra = (c.id === 'lisa') ? ' title="황지영 매니저 휴대번호 확인 메모: 010-7316-0452 가능성 — 기본 표기 010-4812-4676"' : '';
-      return '<label class="v3-chk"' + extra + '><input type="checkbox" data-v3-ct="' + c.id + '"' + (st.contacts[c.id] !== false ? ' checked' : '') + '><span>' + esc(c.name) + '</span></label>';
+      return '<label class="v3-chk"><input type="checkbox" data-v3-ct="' + c.id + '"' + (st.contacts[c.id] !== false ? ' checked' : '') + '><span>' + esc(c.name) + '</span></label>';
     }).join('');
   }
   function fmtChecks(st) {
