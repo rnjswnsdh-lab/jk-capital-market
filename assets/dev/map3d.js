@@ -26,7 +26,7 @@
   function govSaveOn(on) { try { localStorage.setItem('jkcm:govlayer:v1', on ? '1' : '0'); } catch (e) { /* noop */ } }
   var LIB_URL = 'vendor/maplibre-gl.js';
   var CSS_URL = 'vendor/maplibre-gl.css';
-  var STYLE_URL = 'pilot3d/style.json';
+  var STYLE_URL = 'pilot3d/style.json?v=20270102a';
 
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]; }); }
   function fmtN(v) { try { return Number(v).toLocaleString('ko-KR'); } catch (e) { return String(v); } }
