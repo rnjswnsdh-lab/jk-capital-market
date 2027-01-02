@@ -15,7 +15,7 @@
   :root{color-scheme:dark;--gold:#e4c589;--gold-hi:#f7e3b5;--ivory:#f3ecdc}
   *{box-sizing:border-box}
   html,body{margin:0;height:100%;overflow-x:clip}
-  body{background:radial-gradient(120% 90% at 50% 0%,#262b32 0%,#13161a 55%,#08090b 100%);
+  body{background:radial-gradient(120% 90% at 50% 0%,#1b2b3f 0%,#0d1725 55%,#070d15 100%);
     font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",sans-serif;
     display:flex;align-items:center;justify-content:center;padding:30px 16px;min-height:100vh}
 
@@ -33,7 +33,7 @@
   .wm-jk + .wm-jk{margin-left:-.03em}
   .wm-ko{font-family:'Nanum Brush Script','Nanum Myeongjo','AppleMyungjo','Batang',serif;
     font-size:1.44em;color:var(--ivory);letter-spacing:.012em;margin-left:.12em;
-    text-shadow:0 2px 24px rgba(0,0,0,.6),0 0 18px rgba(255,255,255,.08)}
+    text-shadow:0 2px 24px rgba(0,0,0,.6),0 0 18px rgba(210,225,245,.10)}
   .wm-ko .ch{display:inline-block}
   .swash-wrap{position:relative;width:min(90%,600px);margin:2px auto 0}
   .gate-swash{display:block;width:100%;height:auto;overflow:visible}
@@ -44,35 +44,34 @@
   .gate-spark{position:absolute;right:2.5%;top:4%;width:15px;height:15px;fill:var(--gold-hi);
     filter:drop-shadow(0 0 7px rgba(247,227,181,.85));transform-origin:50% 50%}
   .gate-eyebrow{margin:14px 0 0;font-size:11px;font-weight:700;letter-spacing:.4em;text-indent:.4em;
-    color:#b3a680;text-transform:uppercase;white-space:nowrap}
+    color:#8fb0d6;text-transform:uppercase;white-space:nowrap}
   @media (max-width:480px){.gate-eyebrow{font-size:9.4px;letter-spacing:.28em;text-indent:.28em}}
   /* 웹폰트 로딩 실패(오프라인 등) — 대체 글꼴이 넓어도 안 넘치게 크기 보정 */
   html.font-fallback .gate-wordmark{font-size:clamp(28px,8vw,60px)}
   html.font-fallback .wm-jk{font-size:1.1em}
   html.font-fallback .wm-ko{font-size:1.16em;letter-spacing:-.01em}
-  .gate-sub{margin:11px 0 0;font-size:12.5px;line-height:1.7;color:#a7aeb7}
+  .gate-sub{margin:11px 0 0;font-size:12.5px;line-height:1.7;color:#9fb0c4}
   .gate-card{position:relative;z-index:1;width:100%;max-width:400px;border-radius:18px;padding:22px 24px 20px;
-    background:linear-gradient(180deg,rgba(30,34,40,.94),rgba(20,23,27,.95));
-    border:1px solid rgba(255,255,255,.12);
+    background:linear-gradient(180deg,rgba(20,33,50,.94),rgba(13,24,38,.95));
+    border:1px solid rgba(126,166,214,.22);
     box-shadow:0 28px 70px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.05)}
-  .gate-tabs{display:flex;gap:6px;background:#0c0e11;border-radius:10px;padding:4px;margin-bottom:16px}
+  .gate-tabs{display:flex;gap:6px;background:#0c1725;border-radius:10px;padding:4px;margin-bottom:16px}
   .gate-tab{flex:1;border:0;background:transparent;border-radius:8px;padding:9px 6px;font-size:13px;
-    font-weight:700;color:#8f96a0;cursor:pointer;font-family:inherit}
-  .gate-tab.is-on{background:#2a3038;color:#fff}
-  .gate-panel label{display:block;font-size:12px;font-weight:700;color:#a8afb8;margin:0 0 6px}
-  .gate-panel input{width:100%;height:46px;border:1px solid #313841;border-radius:10px;padding:0 13px;
-    font-size:15px;color:#f3f4f6;background:#0c0e11;font-family:inherit}
-  .gate-panel input::placeholder{color:#5f6772}
-  .gate-panel input:focus{outline:none;border-color:#b99a52;box-shadow:0 0 0 3px rgba(228,197,137,.18)}
-  .gate-btn{width:100%;height:46px;margin-top:10px;border:0;border-radius:10px;background:#e4c589;color:#1b1408;
+    font-weight:700;color:#8fa3b8;cursor:pointer;font-family:inherit}
+  .gate-tab.is-on{background:#1d3247;color:#fff}
+  .gate-panel label{display:block;font-size:12px;font-weight:700;color:#a9bbcd;margin:0 0 6px}
+  .gate-panel input{width:100%;height:46px;border:1px solid #2b4159;border-radius:10px;padding:0 13px;
+    font-size:15px;color:#f4f7fb;background:#0b1420;font-family:inherit}
+  .gate-panel input::placeholder{color:#5c7189}
+  .gate-panel input:focus{outline:none;border-color:#3f7fd1;box-shadow:0 0 0 3px rgba(63,127,209,.22)}
+  .gate-btn{width:100%;height:46px;margin-top:10px;border:0;border-radius:10px;background:#2f6fed;color:#fff;
     font-size:14px;font-weight:800;cursor:pointer;font-family:inherit}
-  .gate-btn:hover{background:#f0d39a}
   .gate-btn:disabled{opacity:.55;cursor:default}
-  .gate-row{margin-top:14px;padding-top:14px;border-top:1px solid #24292f}
-  .gate-hint{margin:10px 0 0;font-size:11.5px;line-height:1.6;color:#7f8691}
+  .gate-row{margin-top:14px;padding-top:14px;border-top:1px solid #22344a}
+  .gate-hint{margin:10px 0 0;font-size:11.5px;line-height:1.6;color:#7d92a8}
   .gate-msg{margin:12px 0 0;font-size:12.5px;line-height:1.5;color:#ff8a80;min-height:0}
   .gate-msg.ok{color:#5fd0a6}
-  .gate-note{margin:18px 0 0;padding-top:14px;border-top:1px solid #1e2227;font-size:11px;line-height:1.65;color:#70777f}
+  .gate-note{margin:18px 0 0;padding-top:14px;border-top:1px solid #1d2c3e;font-size:11px;line-height:1.65;color:#6d8199}
   .hide{display:none!important}
 
   /* ── 영상 타이틀 인트로 — 1.4초 안에 획이 그려지고 빛이 스친 뒤 안정 · 정적 최종 상태가 기본값 ── */

@@ -6021,16 +6021,16 @@
       if (gfaM2 > 0) {
         var pct = regM2 / gfaM2 * 100, fill = Math.max(0, Math.min(100, pct));
         h += '<div style="margin:4px 0 8px">' +
-          '<div style="font-size:11.5px;color:#c2cad4;margin-bottom:3px"><b style="color:#edf0f4">연면적 대비 약 ' + pct.toFixed(1) + '%</b> — 등록 합계 ' + km(regM2) + '㎡ (' + km(regM2 / 3.305785) + '평) / 연면적 ' + km(gfaM2) + '㎡ (' + km(gfaM2 / 3.305785) + '평)</div>' +
-          '<div style="display:flex;height:11px;border-radius:6px;background:#2a313b;overflow:hidden"><div style="display:flex;height:100%;width:' + fill.toFixed(1) + '%">' +
+          '<div style="font-size:11.5px;color:#334155;margin-bottom:3px"><b style="color:#0f172a">연면적 대비 약 ' + pct.toFixed(1) + '%</b> — 등록 합계 ' + km(regM2) + '㎡ (' + km(regM2 / 3.305785) + '평) / 연면적 ' + km(gfaM2) + '㎡ (' + km(gfaM2 / 3.305785) + '평)</div>' +
+          '<div style="display:flex;height:11px;border-radius:6px;background:#e2e8f0;overflow:hidden"><div style="display:flex;height:100%;width:' + fill.toFixed(1) + '%">' +
           segs.map(function (sg, i) { return '<div title="' + esc(sg[0] + ' ' + km(sg[1]) + '㎡') + '" style="width:' + (sg[1] / regM2 * 100).toFixed(1) + '%;background:' + PAL[Math.min(i, PAL.length - 1)] + '"></div>'; }).join('') +
           '</div></div>' +
-          '<div style="font-size:10.5px;color:#949eab;margin-top:4px;line-height:1.6">' +
+          '<div style="font-size:10.5px;color:#64748b;margin-top:4px;line-height:1.6">' +
           segs.map(function (sg, i) { return '<span style="display:inline-block;margin-right:9px"><i style="display:inline-block;width:8px;height:8px;border-radius:2px;background:' + PAL[Math.min(i, PAL.length - 1)] + ';margin-right:3px"></i>' + esc(sg[0]) + ' ' + km(sg[1]) + '㎡ (' + (sg[1] / regM2 * 100).toFixed(1) + '%)</span>'; }).join('') +
           '</div>' +
-          '<div style="font-size:10.5px;color:#838d9a;margin-top:3px">' + (pct > 100 ? '복수 인허가 중복 등록 가능 · 실제 임대율과 다를 수 있음' : '등록 면적 기준 · 실제 임대율과 다를 수 있음') + '</div></div>';
+          '<div style="font-size:10.5px;color:#94a3b8;margin-top:3px">' + (pct > 100 ? '복수 인허가 중복 등록 가능 · 실제 임대율과 다를 수 있음' : '등록 면적 기준 · 실제 임대율과 다를 수 있음') + '</div></div>';
       } else {
-        h += '<div style="margin:4px 0 8px;font-size:11.5px;color:#a9b2be"><b style="color:#edf0f4">등록 합계 ' + km(regM2) + '㎡ (' + km(regM2 / 3.305785) + '평)</b> · 연면적 미확인</div>';
+        h += '<div style="margin:4px 0 8px;font-size:11.5px;color:#475569"><b style="color:#0f172a">등록 합계 ' + km(regM2) + '㎡ (' + km(regM2 / 3.305785) + '평)</b> · 연면적 미확인</div>';
       }
     }
 
@@ -6053,9 +6053,9 @@
       } else {
         nameH = '<b>' + esc(t.name) + '</b>';
       }
-      h += '<li style="padding:5px 0;border-bottom:1px dashed #262c36;font-size:12.5px;line-height:1.45">' +
-        nameH + (t.rel === '소유·자가운영' ? ' <em style="font-style:normal;font-size:10.5px;color:#6ee7b5;border:1px solid #2c5a43;border-radius:3px;padding:0 3px">소유·자가운영</em>' : '') +
-        '<div style="color:#a9b2be;font-size:11.5px">' + esc((area.join(' · ') || '면적 미기재') + (t.law ? ' · ' + t.law : '') + (t.reg ? ' · 등록 ' + t.reg : '')) + '</div></li>';
+      h += '<li style="padding:5px 0;border-bottom:1px dashed #e2e8f0;font-size:12.5px;line-height:1.45">' +
+        nameH + (t.rel === '소유·자가운영' ? ' <em style="font-style:normal;font-size:10.5px;color:#0b7a50;border:1px solid #a7d7c5;border-radius:3px;padding:0 3px">소유·자가운영</em>' : '') +
+        '<div style="color:#475569;font-size:11.5px">' + esc((area.join(' · ') || '면적 미기재') + (t.law ? ' · ' + t.law : '') + (t.reg ? ' · 등록 ' + t.reg : '')) + '</div></li>';
     });
     h += '</ul></div>';
     return h;
@@ -7361,7 +7361,7 @@
       if (view) view.innerHTML = '<div class="phead"><div><h1>화면을 그리지 못했습니다</h1>' +
         '<p class="lead">이 화면에서 오류가 나 그리기를 멈췄습니다. 아래 내용을 그대로 담당자에게 보내 주세요. 다른 탭은 그대로 쓸 수 있습니다.</p></div></div>' +
         '<div class="dsec"><p class="kv-val"><b>' + esc(msg) + '</b></p>' +
-        (stk ? '<pre style="white-space:pre-wrap;font-size:12px;color:#a9b2be;overflow:auto">' + esc(stk) + '</pre>' : '') +
+        (stk ? '<pre style="white-space:pre-wrap;font-size:12px;color:#666;overflow:auto">' + esc(stk) + '</pre>' : '') +
         '<p class="kv-note">주소 ' + esc(String(location.hash || '#/')) + '</p>' +
         '<button class="btn sm" type="button" onclick="location.reload()">새로 고침</button></div>';
       document.title = '오류 · JK 캐피탈마켓';
@@ -7468,7 +7468,7 @@
      화면이 다시 보일 때(탭 복귀·창 포커스) app.html 의 app.js?v= 값을 확인해 지금 버전(APP_VER)과 다르면
      같은 해시(#/…)를 유지한 채 캐시를 무시하고 새 문서를 불러옵니다.
      ⚠ app.html 의 app.js?v= 를 올릴 때 APP_VER 도 같이 올립니다. */
-  var APP_VER = '20270102b';
+  var APP_VER = '20261231a';
   var verBusy = false, verAt = 0;
   function checkAppVer() {
     if (verBusy) return;

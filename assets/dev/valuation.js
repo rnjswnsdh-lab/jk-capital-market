@@ -823,7 +823,7 @@
     }
     var hint = '';
     if (f.k === 'price_eok' && S.inp.price_at) {
-      hint = '<div class="vf-hint" style="font-size:11px;line-height:1.35;color:#949eab;margin-top:2px">' +
+      hint = '<div class="vf-hint" style="font-size:11px;line-height:1.35;color:#6b7280;margin-top:2px">' +
         esc(S.inp.price_at + ' 매입' + (S.inp.price_note ? ' · ' + S.inp.price_note : '')) + '</div>';
     }
     return '<div class="vf' + (f.w === 2 ? ' wide' : '') + '">' + label + inp + hint + '</div>';

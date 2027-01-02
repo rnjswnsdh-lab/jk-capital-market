@@ -5,24 +5,25 @@
 :root{
   --text: var(--ink);
   --text-2: var(--ink2);
-  --panel-2: #1b2028;
-  --navy: #edf0f4;          /* 다크 톤: 강조 수치 잉크(밝은 글자) · 활성 채움은 --accent(골드) 사용 */
-  --navy-2: #c3cad4;
-  --navy-3: #d8b56c;
-  --danger: #f4786e;
-  --gold-2: #d8b56c;
+  --panel-2: #faf8f4;
+  --navy: #2f4b46;          /* 이 화면의 짙은 톤(원본의 --navy 자리) */
+  --navy-2: #3a5a54;
+  --navy-3: #54736d;
+  --danger: #b3262c;
+  --gold-2: #b98a1e;
   --line-2: var(--line2);
   --radius: 4px;
   --shadow-sm: 0 1px 2px rgba(27,29,32,.06);
   --shadow-md: 0 6px 18px rgba(27,29,32,.10);
   --tabs-h: 0px;
-  --header-h: 56px;}
+  --header-h: 56px;
+}
 
 /* ── 물건 상세 안의 분석 탭 ───────────────────────────── */
 .ana{margin:14px 0 0;border-top:1px solid var(--line2);padding-top:12px}
 .anabar{display:flex;gap:4px;flex-wrap:wrap;margin:0 0 12px}
-.anabar button{border:1px solid var(--line);background:var(--paper);border-radius:2px;padding:6px 12px;font-size:13px;font-weight:700;color:#c2cad4}
-.anabar button.on{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
+.anabar button{border:1px solid var(--line);background:var(--paper);border-radius:2px;padding:6px 12px;font-size:13px;font-weight:700;color:#4d545c}
+.anabar button.on{background:var(--ink);color:#fff;border-color:var(--ink)}
 .anabody{display:grid;grid-template-columns:1fr 1fr;gap:10px 18px;align-items:start}
 .anabody>.anacard:only-child,.anabody>.anacard:nth-child(1):nth-last-child(2){grid-column:auto}
 .anabody .anacard:nth-last-child(1):nth-child(odd){grid-column:1/-1}
@@ -40,9 +41,9 @@ table.anat td.num{text-align:right;font-weight:600;white-space:nowrap}
 table.anat td.srcq,table.anat .srcq{color:var(--muted);font-size:11.5px;line-height:1.45}
 
 .ananote{margin:8px 0 0;font-size:11.5px;color:var(--muted);line-height:1.55}
-.anawarn{margin:8px 0 0;font-size:12px;color:#e7a76e;background:#43341b;border:1px solid #343c48;border-radius:3px;padding:7px 9px;line-height:1.55}
+.anawarn{margin:8px 0 0;font-size:12px;color:#8a4a12;background:#fdf6ea;border:1px solid #f0e0c4;border-radius:3px;padding:7px 9px;line-height:1.55}
 /* 2026-12-28 — 일반 모드(팀원·미리보기) 밸류에이션 상세 열람·로컬 미리보기 안내 */
-.anapv-note{margin:6px 0 10px;font-size:12px;color:#dfe4ea;background:#1b2f43;border:1px solid #395674;border-radius:3px;padding:7px 9px;line-height:1.55}
+.anapv-note{margin:6px 0 10px;font-size:12px;color:#1f4568;background:#eef5fc;border:1px solid #c9dcf0;border-radius:3px;padding:7px 9px;line-height:1.55}
 .anabody>.anapv-note{grid-column:1/-1;margin:0}
 .anabody>.anapv-note+.anacard{grid-column:1/-1}
 .anafacts{margin:9px 0 0}
@@ -51,7 +52,7 @@ table.anat td.srcq,table.anat .srcq{color:var(--muted);font-size:11.5px;line-hei
 .anafacts li{font-size:12px;color:var(--ink2);line-height:1.55;margin:2px 0}
 
 .anakpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
-.anakpis>div{border:1px solid var(--line2);border-radius:3px;padding:7px 9px;background:#181c22}
+.anakpis>div{border:1px solid var(--line2);border-radius:3px;padding:7px 9px;background:#fcfbf8}
 .anakpis span{display:block;font-size:10.8px;color:var(--muted)}
 .anakpis b{display:block;font-size:16px;color:var(--ink);margin-top:2px;font-variant-numeric:tabular-nums}
 .anakpis i{display:block;font-style:normal;font-size:11px;color:var(--muted);margin-top:1px}
@@ -62,18 +63,18 @@ table.anat td.srcq,table.anat .srcq{color:var(--muted);font-size:11.5px;line-hei
 /* 값 직접 넣기 — 시트에 없는 값만 */
 .anactl{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin:2px 0 6px}
 .anactl label{display:flex;flex-direction:column;gap:3px;font-size:11px;color:var(--muted);font-weight:600}
-.anactl input,.anactl select{border:1px solid var(--line);border-radius:2px;padding:5px 7px;font:inherit;font-size:12.5px;font-weight:400;color:var(--ink);background:#14181e}
+.anactl input,.anactl select{border:1px solid var(--line);border-radius:2px;padding:5px 7px;font:inherit;font-size:12.5px;font-weight:400;color:var(--ink);background:#fff}
 .anactl input[type=number]{width:96px}
 .anactl select{min-width:230px;max-width:100%}
 .anactl .apply{height:29px;padding:0 14px}
 
 /* 근거 등급 배지 — 확정 / 실측 / 산출 / 추정 / 미입력 */
 .g{display:inline-block;border-radius:2px;padding:1px 6px;font-size:10.5px;font-weight:700;white-space:nowrap;border:1px solid transparent}
-.g-conf{background:#1f252d;color:#83d3a8;border-color:#343c48}
-.g-meas{background:#212c3d;color:#dfe4ea;border-color:#40536d}
-.g-calc{background:#1f252d;color:#9e89cd;border-color:#53416c}
-.g-est{background:#43341b;color:#e7ba6e;border-color:#766138}
-.g-none{background:#1f252d;color:#a9b2be;border-color:#343c48}
+.g-conf{background:#e9f2ec;color:#22603f;border-color:#c6ded1}
+.g-meas{background:#e8eef7;color:#26456e;border-color:#c8d6e9}
+.g-calc{background:#f1edf7;color:#4b3a72;border-color:#dcd2ea}
+.g-est{background:#fdf3e3;color:#7a5312;border-color:#efdfc0}
+.g-none{background:#f2f1ee;color:#6d7379;border-color:#e2ded6}
 
 .mut{color:var(--faint)}
 
@@ -121,10 +122,10 @@ table.anat td.srcq,table.anat .srcq{color:var(--muted);font-size:11.5px;line-hei
 .cmdoc-t td.src{color:var(--muted);font-size:11px}
 .cmdoc-acts{display:flex;gap:8px;margin:18px 0 6px;flex-wrap:wrap}
 .g{display:inline-block;padding:1px 6px;border-radius:2px;font-size:10.5px;font-weight:700;border:1px solid}
-.g-conf{color:#7bdaae;border-color:#46505d;background:#1b2028}
-.g-calc{color:#dfe4ea;border-color:#41586c;background:#1b2028}
-.g-est{color:#e7b76e;border-color:#705e3e;background:#1b2028}
-.g-none{color:#dc837a;border-color:#6e463f;background:#43221b}
+.g-conf{color:#1f6f4a;border-color:#bcd9c9;background:#f1f8f3}
+.g-calc{color:#1f4f7a;border-color:#c2d5e6;background:#f2f7fb}
+.g-est{color:#8a5a12;border-color:#e6d6b8;background:#fbf6ec}
+.g-none{color:#b03a2e;border-color:#e6c3bd;background:#fdf3f1}
 .cmdoc code{background:var(--panel-2,#f1f3f4);padding:1px 5px;border-radius:2px;font-size:11px}
 
 /* ── 개략설계 탭 — 개략설계 화면을 탭 안에 그대로 (2026-12-15) ──
@@ -179,10 +180,10 @@ table.anat td.srcq,table.anat .srcq{color:var(--muted);font-size:11.5px;line-hei
 /* 스크롤 컨테이너(scorewrap) 안에서 thead th 를 상단에 틀고정 — 2026-12-23 지시.
    overflow-x:auto 만으로는 window 스크롤에 sticky 가 붙지 않으므로 max-height 를 주어
    scorewrap 자체가 세로 스크롤 컨테이너가 되게 합니다(상위 10위·전체 펼치기 표 공통). */
-.scorewrap{overflow:auto;max-height:70vh;border:1px solid var(--line2);border-radius:3px;background:#14181e;-webkit-overflow-scrolling:touch}
+.scorewrap{overflow:auto;max-height:70vh;border:1px solid var(--line2);border-radius:3px;background:#fff;-webkit-overflow-scrolling:touch}
 table.scoret{font-size:11.8px;border-collapse:separate;border-spacing:0}
 table.scoret th,table.scoret td{vertical-align:top}
-table.scoret thead th{white-space:nowrap;position:sticky;top:0;z-index:3;background:#1b2028;box-shadow:inset 0 -1px 0 var(--line),0 1px 3px rgba(27,29,32,.08)}
+table.scoret thead th{white-space:nowrap;position:sticky;top:0;z-index:3;background:#fbfaf7;box-shadow:inset 0 -1px 0 var(--line),0 1px 3px rgba(27,29,32,.08)}
 table.scoret td.num{text-align:right;white-space:nowrap}
 .scoreowner{white-space:nowrap;font-size:11.5px;color:var(--ink2)}
 .scoreregion{white-space:nowrap;font-size:11.5px}
@@ -190,41 +191,41 @@ table.scoret td.num{text-align:right;white-space:nowrap}
 .scoreregion .scoremut{white-space:nowrap}
 table.scoret td.scoreent{min-width:210px}
 .scorebasis{font-size:10px;line-height:1.35}
-.dbrtag{display:inline-block;margin-top:2px;font-size:9.5px;font-weight:700;color:#9a89cd;background:#1f252d;border:1px solid #53416c;border-radius:2px;padding:1px 4px;cursor:help;white-space:normal;text-align:right}
+.dbrtag{display:inline-block;margin-top:2px;font-size:9.5px;font-weight:700;color:#5a4a8a;background:#f1edf7;border:1px solid #dcd2ea;border-radius:2px;padding:1px 4px;cursor:help;white-space:normal;text-align:right}
 .dbrtag em{font-style:normal;font-weight:400;opacity:.85}
 .genstarref,.srcxref{margin-top:10px}
 .genstarref>summary,.srcxref>summary{cursor:pointer;font-size:12px;font-weight:700;color:var(--ink2);padding:5px 0}
 .genstart td,.xsrt td{font-size:11px}
 .xrefh{margin:12px 0 4px;font-size:12px;font-weight:700;color:var(--ink)}
-.gmgd{display:inline-block;margin-top:2px;font-size:9.5px;font-weight:700;color:#83d3a8;background:#1f252d;border:1px solid #343c48;border-radius:2px;padding:1px 4px;white-space:normal;text-align:right}
-.simnote{color:#e7a76e;font-weight:600}
+.gmgd{display:inline-block;margin-top:2px;font-size:9.5px;font-weight:700;color:#22603f;background:#e9f2ec;border:1px solid #c6ded1;border-radius:2px;padding:1px 4px;white-space:normal;text-align:right}
+.simnote{color:#8a4a12;font-weight:600}
 .sectabs{display:flex;gap:4px;flex-wrap:wrap;margin:6px 0 8px}
-.sectab{border:1px solid var(--line);background:#14181e;border-radius:2px;padding:5px 12px;font-size:12px;font-weight:700;color:#c2cad4;cursor:pointer;line-height:1.2}
+.sectab{border:1px solid var(--line);background:#fff;border-radius:2px;padding:5px 12px;font-size:12px;font-weight:700;color:#4d545c;cursor:pointer;line-height:1.2}
 .sectab .n{font-weight:400;font-size:10.5px;opacity:.7;margin-left:2px}
-.sectab.on{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
+.sectab.on{background:var(--ink);color:#fff;border-color:var(--ink)}
 .simarea-row{margin-top:5px}
 .simarea-note{font-size:10.5px;color:var(--muted)}
-.scorerow.simon{background:#1b2028}
+.scorerow.simon{background:#f7f9f4}
 .scoreprice{min-width:132px}
 .simadj{display:block;margin-top:2px}
-.simadj-badge{display:inline-block;font-size:10px;font-weight:700;color:#e7ba6e;background:#43341b;border:1px solid #766138;border-radius:2px;padding:1px 5px}
+.simadj-badge{display:inline-block;font-size:10px;font-weight:700;color:#7a5312;background:#fdf3e3;border:1px solid #efdfc0;border-radius:2px;padding:1px 5px}
 .simadj-line{display:inline;white-space:normal}
 .simrow{display:flex;align-items:center;justify-content:flex-end;gap:2px;margin-top:3px;white-space:nowrap}
 .simstep{height:22px;min-width:20px;padding:0 5px;border:1px solid var(--line);background:var(--paper);border-radius:2px;font-size:12px;font-weight:700;line-height:1;color:var(--ink);cursor:pointer}
-.simstep:hover{background:#212731}
+.simstep:hover{background:#faf8f4}
 .simnum{width:58px;height:22px;border:1px solid var(--line);border-radius:2px;padding:0 4px;font:inherit;font-size:11.5px;font-weight:600;text-align:right;font-variant-numeric:tabular-nums}
 .simunit{font-size:10.5px;color:var(--muted)}
-.simrowreset{height:22px;padding:0 6px;border:1px solid var(--line);background:#14181e;border-radius:2px;font-size:10.5px;font-weight:700;color:var(--ink2);cursor:pointer}
-.scoresim{border:1px solid #343c48;background:#1b2028;border-radius:3px;padding:7px 9px;margin:6px 0 8px;font-size:11.5px}
+.simrowreset{height:22px;padding:0 6px;border:1px solid var(--line);background:#fff;border-radius:2px;font-size:10.5px;font-weight:700;color:var(--ink2);cursor:pointer}
+.scoresim{border:1px solid #d8e0d4;background:#f5f8f3;border-radius:3px;padding:7px 9px;margin:6px 0 8px;font-size:11.5px}
 .scoresim-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .simtitle{font-weight:700;color:var(--ink);font-size:11.5px}
 .simqbtns{display:inline-flex;gap:3px}
-.simq{height:24px;padding:0 7px;border:1px solid var(--line);border-radius:2px;background:#14181e;font-size:11px;font-weight:700;color:var(--ink2);cursor:pointer;white-space:nowrap}
-.simq.on{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.simq{height:24px;padding:0 7px;border:1px solid var(--line);border-radius:2px;background:#fff;font-size:11px;font-weight:700;color:var(--ink2);cursor:pointer;white-space:nowrap}
+.simq.on{background:var(--ink);border-color:var(--ink);color:#fff}
 .simrange{width:130px;accent-color:var(--ink)}
 .simout{font-weight:700;font-size:11.5px;min-width:40px;display:inline-block}
 .simresort{display:inline-flex;align-items:center;gap:4px;font-size:11px;color:var(--ink2);cursor:pointer}
-.simresetall{height:24px;padding:0 9px;border:1px solid var(--line);border-radius:2px;background:#14181e;font-size:11px;font-weight:700;color:var(--ink2);cursor:pointer}
+.simresetall{height:24px;padding:0 9px;border:1px solid var(--line);border-radius:2px;background:#fff;font-size:11px;font-weight:700;color:var(--ink2);cursor:pointer}
 .simresetall:disabled{opacity:.4;cursor:default}
 .scoresim-note{margin-top:4px;font-size:10.5px;color:var(--muted);line-height:1.45}
 .simprof{color:var(--muted)}
@@ -232,13 +233,13 @@ table.scoret td b{display:block}
 .scoremut{display:block;color:var(--muted);font-size:10.6px;line-height:1.35;white-space:normal}
 .scorename b,.scorename .lnk{font-weight:700}
 .scoreverdict{min-width:150px;color:var(--ink2);line-height:1.4}
-.scoregood{color:#83d3a8;font-weight:700}
-.scorebad{color:#e27479;font-weight:700}
-.scorecard{margin:10px 0 0;border:1px solid var(--line2);border-radius:3px;padding:10px 12px;background:#181c22}
+.scoregood{color:#22603f;font-weight:700}
+.scorebad{color:#b3262c;font-weight:700}
+.scorecard{margin:10px 0 0;border:1px solid var(--line2);border-radius:3px;padding:10px 12px;background:#fcfbf8}
 .scorecard h3{margin:0 0 8px;font-size:13px}
 .scorecard h3 .sub2{font-weight:400;color:var(--muted);font-size:11.5px;margin-left:6px}
 .scorekpis{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px}
-.scorekpis>div{border:1px solid var(--line2);border-radius:3px;padding:6px 8px;background:#14181e}
+.scorekpis>div{border:1px solid var(--line2);border-radius:3px;padding:6px 8px;background:#fff}
 .scorekpis span{display:block;font-size:10.5px;color:var(--muted)}
 .scorekpis b{display:block;font-size:15px;color:var(--ink);margin-top:2px;font-variant-numeric:tabular-nums}
 .scorekpis i{display:block;font-style:normal;font-size:10.5px;color:var(--muted);margin-top:1px}
@@ -256,10 +257,10 @@ table.scoret td b{display:block}
    Core/Core+ CoC·IRR 역산 매각가 + Value-Add(증축·호텔·DC 컨버전) IRR 역산 매각가,
    매도인 매입원본(부대비용 포함) 대비 IRR 순위 141건 · 자문사 선정·거래 완료 회색톤 */
 .exsum{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:6px 0 8px}
-.exsumc{border:1px solid var(--line2);border-radius:3px;padding:6px 9px;background:#181c22}
+.exsumc{border:1px solid var(--line2);border-radius:3px;padding:6px 9px;background:#fcfbf8}
 .exsumc b{display:block;font-size:16px;color:var(--ink);font-variant-numeric:tabular-nums}
 .exsumc span{display:block;font-size:10.5px;color:var(--muted);line-height:1.35}
-.exsumc.exgrayc b{color:#a9b2be}
+.exsumc.exgrayc b{color:#7a7f85}
 .exctl{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:4px 0 6px}
 .exhide{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;font-weight:700;color:var(--ink2);cursor:pointer}
 .exlegend{font-size:10.5px;color:var(--muted)}
@@ -272,8 +273,8 @@ table.exitt td.exst{min-width:112px}
 table.exitt td.exname{min-width:168px}
 .exmut{display:block;color:var(--faint);font-size:11.3px;font-weight:600;white-space:normal}
 .exbadge{display:inline-block;border-radius:2px;padding:1px 5px;font-size:10px;font-weight:700;white-space:nowrap;border:1px solid transparent;margin:0 0 2px;line-height:1.4}
-.exb-adv{background:#1f252d;color:#c2cad4;border-color:#343c48}
-.exb-done{background:#232a33;color:#c2cad4;border-color:#46505d}
+.exb-adv{background:#eef0f2;color:#5d646b;border-color:#d8dde1}
+.exb-done{background:#e4e6e8;color:#4a5158;border-color:#c9ced3}
 /* 회색톤 — 자문사 선정 · 거래 완료 (클릭·상세는 그대로) */
 tr.exgray{filter:grayscale(1);opacity:.55}
 tr.exgray:hover{opacity:.82}
@@ -283,14 +284,14 @@ tr.exgray:hover{opacity:.82}
 .exhidegray tr.exgray{display:none}
 .exassume{margin-top:8px}
 .exassume>summary{cursor:pointer;font-size:12px;font-weight:700;color:var(--ink2);padding:4px 0}
-.exassumeb{border:1px solid var(--line2);border-radius:3px;background:#181c22;padding:6px 10px 10px}
+.exassumeb{border:1px solid var(--line2);border-radius:3px;background:#fcfbf8;padding:6px 10px 10px}
 .exbottom{margin-top:10px;border-top:1px dashed var(--line2);padding-top:8px;font-size:12px;color:var(--ink2);line-height:1.55}
 .exbottom .exbl{display:inline-block;font-size:10.5px;font-weight:700;color:var(--muted);margin-right:6px}
 .exbottom b{font-size:14px;color:var(--ink)}
-.exitcard{margin:10px 0 0;border:1px solid var(--line2);border-radius:3px;padding:10px 12px;background:#181c22}
+.exitcard{margin:10px 0 0;border:1px solid var(--line2);border-radius:3px;padding:10px 12px;background:#fcfbf8}
 .exitcard h3{margin:0 0 8px;font-size:13px}
 .exitcard h3 .sub2{font-weight:400;color:var(--muted);font-size:11.5px;margin-left:6px}
-.exgraycard h3{color:#a9b2be}
+.exgraycard h3{color:#6d7379}
 .exitstrat{margin-top:8px;max-height:none}
 table.exstratt td{font-size:11.5px}
 table.exstratt tr.exno th,table.exstratt tr.exna th{color:var(--muted);font-weight:600}
@@ -298,35 +299,35 @@ table.exstratt tr.exok th{color:var(--ink)}
 @media(max-width:900px){.exsum{grid-template-columns:repeat(2,minmax(0,1fr))}}
 /* 지구단위계획 고시 검증 배지·표 (2026-12-24) */
 .exvz{display:inline-block;border-radius:2px;padding:1px 5px;font-size:10px;font-weight:700;white-space:nowrap;border:1px solid transparent;line-height:1.4;margin:2px 0 0}
-.exvz-ok{background:#283b23;color:#89cd8e;border-color:#46505d}
-.exvz-yes{background:#1f252d;color:#e0bc76;border-color:#70603d}
-.exvz-no{background:#1b2028;color:#a9b2be;border-color:#343c48}
-.exvz-na{background:#1f252d;color:#c2cad4;border-color:#41576c}
-.exvzbox{margin-top:10px;border:1px solid var(--line2);border-radius:3px;padding:8px 10px;background:#1b2028;font-size:11.5px;color:var(--ink2)}
-.exvzbox-no{background:#181c22}
+.exvz-ok{background:#e8f1e6;color:#2f6b33;border-color:#c5dcc2}
+.exvz-yes{background:#f6efe0;color:#7a5a1c;border-color:#e3d2ad}
+.exvz-no{background:#f1f2f4;color:#6a7077;border-color:#d9dde1}
+.exvz-na{background:#eaf1f8;color:#2b547e;border-color:#c6d6e6}
+.exvzbox{margin-top:10px;border:1px solid var(--line2);border-radius:3px;padding:8px 10px;background:#f7f9f5;font-size:11.5px;color:var(--ink2)}
+.exvzbox-no{background:#fafafa}
 .exvzbox>b{font-size:12px;color:var(--ink)}
 .exvzt{margin-top:6px;width:100%}
 .exvzt th{width:92px;white-space:nowrap;color:var(--muted);font-weight:700;vertical-align:top;padding:3px 6px 3px 0;font-size:11px;text-align:left}
 .exvzt td{padding:3px 8px 3px 0;vertical-align:top;line-height:1.5}
 .exvz-s{font-weight:800}
-.exvz-s-허용{color:#89cd8e}
-.exvz-s-조건부{color:#e0bc76}
-.exvz-s-불허{color:#dd8679}
-.exvz-s-미확인{color:#a9b2be}
+.exvz-s-허용{color:#2f6b33}
+.exvz-s-조건부{color:#7a5a1c}
+.exvz-s-불허{color:#a53a2a}
+.exvz-s-미확인{color:#6a7077}
 @media(max-width:700px){.exvzbox{overflow-x:auto}.exvzt{min-width:560px}}
 /* 조건부·참고(적용 매각가·순위 제외) · 외부 CF 모델 · 검토 시나리오 (2026-12-24) */
-.excondc b{color:#e0bc76}
-table.exstratt tr.excond th{color:#e0bc76;font-weight:700}
-.excondtag{display:inline-block;border-radius:2px;padding:1px 5px;font-size:10px;font-weight:700;white-space:nowrap;background:#1f252d;color:#e0bc76;border:1px solid #70603d;line-height:1.4;margin-left:3px}
-.excondtxt{color:#e0bc76 !important}
-.excondwarn{border:1px solid #70603d;background:#1b2028;border-radius:3px;padding:6px 9px;font-size:11.5px;color:#e1bf74;line-height:1.5}
-.excfbox{margin-top:10px;border:1px solid var(--line2);border-radius:3px;padding:8px 10px;background:#1b2028;font-size:11.5px;color:var(--ink2)}
+.excondc b{color:#7a5a1c}
+table.exstratt tr.excond th{color:#7a5a1c;font-weight:700}
+.excondtag{display:inline-block;border-radius:2px;padding:1px 5px;font-size:10px;font-weight:700;white-space:nowrap;background:#f6efe0;color:#7a5a1c;border:1px solid #e3d2ad;line-height:1.4;margin-left:3px}
+.excondtxt{color:#7a5a1c !important}
+.excondwarn{border:1px solid #e3d2ad;background:#fbf6ea;border-radius:3px;padding:6px 9px;font-size:11.5px;color:#5d4614;line-height:1.5}
+.excfbox{margin-top:10px;border:1px solid var(--line2);border-radius:3px;padding:8px 10px;background:#f9f8f4;font-size:11.5px;color:var(--ink2)}
 .excfbox>b{font-size:12px;color:var(--ink)}
 .excft{margin-top:6px;width:100%;font-size:11px}
 .excft th,.excft td{padding:3px 6px 3px 0;vertical-align:top;line-height:1.45}
 .excft thead th{white-space:nowrap;color:var(--muted);font-weight:700;text-align:left}
 .excft td.num{text-align:right;white-space:nowrap}
-.exscbox{background:#1b2028}
+.exscbox{background:#f9f8f4}
 @media(max-width:700px){.excfbox{overflow-x:auto}.excft{min-width:560px}}
 /* 최근 거래사례 — 권역·Cap·임대료·NOC·금리 열 (2026-12-24) */
 .anasw{overflow-x:auto;-webkit-overflow-scrolling:touch}
@@ -335,51 +336,51 @@ table.anat.comptab tbody th{white-space:normal;width:auto;min-width:150px}
 table.anat.comptab tbody td{white-space:normal}
 table.anat.comptab td.num{white-space:nowrap}
 /* 호텔 컨버전 계산 과정 · ✏️ 가정 수정 (2026-12-24 지시) */
-.exhbox{background:#181c22;border-color:var(--line2)}
+.exhbox{background:#f7f9fc;border-color:var(--line2)}
 .exhhead{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px}
 .exhhead>b{font-size:12.5px;color:var(--ink)}
 .exhsub{font-weight:400;font-size:10.8px;color:var(--muted);margin-left:4px}
-.exhbadge{display:inline-block;border-radius:2px;padding:1px 6px;font-size:10px;font-weight:700;background:#43351b;color:#e7be6e;border:1px solid #7c6332;line-height:1.4}
-.exhbadge.def{background:#1f252d;color:#a9b2be;border-color:#343c48}
-.exhbtn{display:inline-block;border:1px solid var(--line);background:#14181e;color:var(--ink2);border-radius:3px;padding:4px 10px;font-size:11.5px;font-weight:700;cursor:pointer;line-height:1.3}
-.exhbtn:hover{background:#1d2e41}
-.exhtog{margin-left:auto;border-color:#40566d;color:#c2cad4;background:#1b2e43}
-.exhreset{border-color:#715e3c;color:#e0bc76;background:#43361b}
+.exhbadge{display:inline-block;border-radius:2px;padding:1px 6px;font-size:10px;font-weight:700;background:#fff2d9;color:#8a5b00;border:1px solid #f0d7a6;line-height:1.4}
+.exhbadge.def{background:#eef2f6;color:#5b6673;border-color:#d8e0e8}
+.exhbtn{display:inline-block;border:1px solid var(--line);background:#fff;color:var(--ink2);border-radius:3px;padding:4px 10px;font-size:11.5px;font-weight:700;cursor:pointer;line-height:1.3}
+.exhbtn:hover{background:#eef4fb}
+.exhtog{margin-left:auto;border-color:#b9cde3;color:#1c4e80;background:#f2f8ff}
+.exhreset{border-color:#e0c9a0;color:#7a5a1c;background:#fffaf0}
 .exhsum{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px;margin:4px 0 8px}
-.exhsumc{border:1px solid var(--line2);border-radius:3px;padding:5px 8px;background:#14181e}
+.exhsumc{border:1px solid var(--line2);border-radius:3px;padding:5px 8px;background:#fff}
 .exhsumc b{display:block;font-size:14px;color:var(--ink);font-variant-numeric:tabular-nums}
 .exhsumc span{display:block;font-size:9.8px;color:var(--muted);line-height:1.35}
 .exhsec-t{font-size:11.5px;font-weight:800;color:var(--ink);margin:8px 0 4px}
 .exhgrid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:5px;margin-bottom:8px}
-.exhgc{border:1px solid var(--line2);border-radius:3px;padding:4px 7px;background:#14181e}
+.exhgc{border:1px solid var(--line2);border-radius:3px;padding:4px 7px;background:#fff}
 .exhgc span{display:block;font-size:9.8px;color:var(--muted);line-height:1.3}
 .exhgc b{display:block;font-size:12px;color:var(--ink);font-variant-numeric:tabular-nums;line-height:1.3}
 .exhgc i{display:block;font-style:normal;font-size:9.3px;color:var(--faint);line-height:1.3}
-.exhmod{display:inline-block;border-radius:2px;padding:0 4px;font-size:9px;font-weight:700;background:#43351b;color:#e7be6e;border:1px solid #7c6332;line-height:1.45;vertical-align:1px}
+.exhmod{display:inline-block;border-radius:2px;padding:0 4px;font-size:9px;font-weight:700;background:#fff2d9;color:#8a5b00;border:1px solid #f0d7a6;line-height:1.45;vertical-align:1px}
 table.exhct{margin-top:4px;width:100%;font-size:11px}
 table.exhct th,table.exhct td{padding:4px 6px 4px 0;vertical-align:top;line-height:1.45;border-bottom:1px solid var(--line2)}
 table.exhct thead th{white-space:nowrap;color:var(--muted);font-weight:700;text-align:left;border-bottom:1px solid var(--line)}
 table.exhct tbody th{white-space:nowrap;color:var(--ink2);font-weight:700;width:150px}
 table.exhct td{color:var(--ink2)}
 table.exhct td.num{text-align:right;white-space:nowrap;color:var(--ink)}
-table.exhct tr.exhsec th{background:#1b2028;color:var(--ink);font-size:11px;padding:4px 6px;white-space:normal}
+table.exhct tr.exhsec th{background:#eef3f9;color:var(--ink);font-size:11px;padding:4px 6px;white-space:normal}
 table.exhct tr.exhcfrow td{padding:2px 0 6px}
-table.exhcf{width:100%;font-size:10.6px;border:1px solid var(--line2);background:#14181e}
+table.exhcf{width:100%;font-size:10.6px;border:1px solid var(--line2);background:#fff}
 table.exhcf th,table.exhcf td{padding:3px 5px;border-bottom:1px solid var(--line2);line-height:1.4}
 table.exhcf thead th{color:var(--muted);font-weight:700;text-align:left;white-space:nowrap}
 table.exhcf td.num,table.exhcf th.num{text-align:right;white-space:nowrap}
 table.exhcf tr.last td{font-weight:700}
-table.exhcf tfoot td{font-size:10.4px;color:var(--ink2);line-height:1.45;background:#181c22}
+table.exhcf tfoot td{font-size:10.4px;color:var(--ink2);line-height:1.45;background:#f8fbff}
 .exhfoot{margin:5px 0 0;font-size:10.3px;color:var(--muted);line-height:1.45}
-.exhedit{margin:6px 0 2px;border:1px solid #41566c;border-radius:3px;background:#14181e;padding:8px 10px}
+.exhedit{margin:6px 0 2px;border:1px solid #c9d8e8;border-radius:3px;background:#fff;padding:8px 10px}
 .exhedit-t{font-size:10.8px;color:var(--ink2);line-height:1.45;margin-bottom:6px}
 .exhfg{margin-bottom:6px}
 .exhfg h5{margin:0 0 4px;font-size:10.8px;font-weight:800;color:var(--ink)}
 .exhgrid2{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
-.exhf{display:block;border:1px solid var(--line2);border-radius:3px;padding:4px 6px;background:#181c22}
+.exhf{display:block;border:1px solid var(--line2);border-radius:3px;padding:4px 6px;background:#fcfcfd}
 .exhf span{display:block;font-size:9.6px;color:var(--muted);line-height:1.3}
-.exhf em{display:none;font-style:normal;border-radius:2px;padding:0 3px;font-size:8.6px;font-weight:700;background:#43351b;color:#e7be6e;border:1px solid #7c6332}
-.exhf.mod{border-color:#e0b96a;background:#43361b}
+.exhf em{display:none;font-style:normal;border-radius:2px;padding:0 3px;font-size:8.6px;font-weight:700;background:#fff2d9;color:#8a5b00;border:1px solid #f0d7a6}
+.exhf.mod{border-color:#e0b96a;background:#fffaf0}
 .exhf.mod em{display:inline}
 .exhf b{display:flex;align-items:center;gap:3px;font-size:10px;font-weight:600;color:var(--muted);white-space:nowrap}
 /* 2026-12-24 — Project GD(역산 매각가 표 안 펼침 행)의 ✏️ 가정 수정 패널: table.scoret td b{display:block} 에 밀리지 않게 */
@@ -393,22 +394,22 @@ table.scoret td .exhf b,table.exitt td .exhf b{display:flex;font-size:10px;font-
 /* 2026-12-24 — 역산 매각가 표: ✏️ 전역 가정 수정 패널 · 순위 칸 수임 추진/보류 체크박스 · 셰어딜 열 · 실거래 표시 */
 .exadjbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:6px 0 4px}
 .exadjnote{font-size:10.4px;color:var(--muted);line-height:1.4}
-.exadjpanel{margin:4px 0 8px;background:#181c22}
+.exadjpanel{margin:4px 0 8px;background:#fbfdff}
 table.exitt{min-width:1340px}
 table.exitt td.exshare{min-width:176px}
 /* 2026-12-24 — 셰어딜 확인·가정 라벨(확인 = 기록값 / 가정 60%·5.7% = 금리·대출 미확인 → 매각가 기준 LTV 60%·금리 5.7% 가정) */
-.exshlab{display:inline-block;font-size:9.6px;font-weight:700;letter-spacing:.01em;line-height:1.45;padding:0 5px;border-radius:3px;border:1px solid #d9c38a;background:#43381b;color:#e7c46e;white-space:nowrap;vertical-align:1px;margin-left:3px;cursor:help}
-.exshlab-conf{border-color:#46505d;background:#1b2028;color:#7ed7a6}
+.exshlab{display:inline-block;font-size:9.6px;font-weight:700;letter-spacing:.01em;line-height:1.45;padding:0 5px;border-radius:3px;border:1px solid #d9c38a;background:#fff6dd;color:#7a5600;white-space:nowrap;vertical-align:1px;margin-left:3px;cursor:help}
+.exshlab-conf{border-color:#b7d3bf;background:#eef8f0;color:#1d5e3a}
 /* 2026-12-24 — 셰어딜 물건별 금리 확인값 오버라이드(관리자 · 상세 카드 쉐어딜 행) */
 .exshsub{display:block;margin-top:2px;font-size:10.4px;color:var(--ink2);line-height:1.35}
-.exshov{margin-top:6px;border:1px solid #41566c;border-radius:3px;background:#181c22;padding:6px 8px;text-align:left;white-space:normal;min-width:210px}
+.exshov{margin-top:6px;border:1px solid #c9d8e8;border-radius:3px;background:#fbfdff;padding:6px 8px;text-align:left;white-space:normal;min-width:210px}
 .exshovt{display:block;font-size:10.8px;font-weight:800;color:var(--ink);margin-bottom:4px}
 .exshovf{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:flex-end}
 .exshovf label{display:block;font-size:9.6px;color:var(--muted);line-height:1.3}
 .exshovf input{display:block;width:96px;border:1px solid var(--line);border-radius:2px;padding:2px 4px;font-size:11px;font-weight:700;color:var(--ink);font-family:inherit;text-align:right;margin-top:1px}
 .exshovf input[type="text"]{width:150px;text-align:left;font-weight:500}
 .exshovh{display:block;margin-top:4px;font-size:9.6px;color:var(--muted);line-height:1.4}
-.exshovm{display:block;margin-top:3px;font-size:10px;font-weight:700;color:#d87e7e;line-height:1.35}
+.exshovm{display:block;margin-top:3px;font-size:10px;font-weight:700;color:#a33;line-height:1.35}
 table.exitt td.exrank{min-width:104px}
 table.exitt td.exst{min-width:150px}
 table.exitt th .exthsub{display:block;font-size:9.4px;font-weight:600;color:var(--muted);white-space:nowrap}
@@ -417,22 +418,22 @@ table.exitt td.exrank .jchk{font-size:10.6px;gap:3px}
 table.exitt td.exrank .jchk input{width:13px;height:13px}
 .exsale{display:block;margin-top:2px;font-size:10.5px;font-weight:700;color:var(--ink2);line-height:1.35}
 .exsale b{color:var(--ink)}
-.exsales b{color:#7ed7a6!important}
+.exsales b{color:#1d5e3a!important}
 .exsaleline{margin:2px 0 6px}
 @media(max-width:700px){.exadjpanel .exhgrid2{grid-template-columns:repeat(2,minmax(0,1fr))}}
 /* 2026-12-24 — 권역 배지(역산 매각가 표 · 물건 목록 · 상세) · Project GD·종전부동산 상세 행 */
-.exreg{display:inline-block;font-size:10px;font-weight:700;letter-spacing:.02em;line-height:1.35;padding:1px 5px;border:1px solid #343c48;border-radius:3px;color:#dfe4ea;background:#1b2028;white-space:nowrap;vertical-align:1px;margin-left:3px}
-.gdgov-drow>td{padding:0 8px 10px;background:#181c22}
+.exreg{display:inline-block;font-size:10px;font-weight:700;letter-spacing:.02em;line-height:1.35;padding:1px 5px;border:1px solid #c9d3df;border-radius:3px;color:#28435e;background:#f1f5f9;white-space:nowrap;vertical-align:1px;margin-left:3px}
+.gdgov-drow>td{padding:0 8px 10px;background:#fbfcfd}
 .gdgov-det{margin-top:4px}
 .gdgov-rank .exname .lnk{text-align:left}
 /* 2026-12-24 — 우선 매각 1차(파란색) · 영동대로권 후순위(회색) · 배지 */
-.gdgov-row.gdgov-prio>td{background:#1b2c43 !important}
+.gdgov-row.gdgov-prio>td{background:#e8f1fd !important}
 .gdgov-row.gdgov-prio>td.exname{box-shadow:inset 3px 0 0 #2563eb}
-.gdgov-row.gdgov-down>td{background:#1b2028 !important;color:#a9b2be}
-.gdgov-row.gdgov-down .scorename .lnk{color:#c2cad4}
+.gdgov-row.gdgov-down>td{background:#f3f4f6 !important;color:#6b7280}
+.gdgov-row.gdgov-down .scorename .lnk{color:#4b5563}
 .gdgov-badge{display:inline-block;font-size:10px;font-weight:700;line-height:1.35;padding:1px 5px;border-radius:3px;white-space:nowrap;vertical-align:1px;margin-left:3px}
 .gdgov-badge.prio{background:#2563eb;color:#fff}
-.gdgov-badge.down{background:#2a313b;color:#dfe4ea}
+.gdgov-badge.down{background:#d1d5db;color:#374151}
 
 /* 2026-12-24 — 물건 탭 전체 폭(지도 탭과 같은 폭)에서 역산 매각가 표를 화면 폭 안에 접어 넣습니다.
    1100px 이상: 가로 스크롤 없이 컬럼이 접히고 헤더는 줄바꿈. 1099px 이하(1024 등)는 기존처럼 가로 스크롤. */
@@ -450,20 +451,20 @@ table.exitt td.exrank .jchk input{width:13px;height:13px}
 
 /* ── 물건 목록·역산 매각가 표: 상태·실거래 직접 수정 (2026-12-24) ── */
 table.exitt td.exst .exstbtn{background:none;border:0;padding:0;text-align:left;cursor:pointer;font:inherit;display:inline}
-table.exitt td.exst .exstbtn:hover .exsttxt{border-bottom:1px dashed #55606e}
+table.exitt td.exst .exstbtn:hover .exsttxt{border-bottom:1px dashed #b9b2a6}
 table.exitt td.exst .exstbtn:hover .exstpen{color:var(--accent)}
-table.exitt td.exst .exstpen{font-size:10.5px;color:#838d9a;margin-left:1px}
-table.exitt td.exst .exstmod{display:inline-block;font-size:9.5px;font-weight:700;color:#e7c16f;background:#232a33;border-radius:2px;padding:0 3px;margin-left:2px;vertical-align:1px}
+table.exitt td.exst .exstpen{font-size:10.5px;color:#b9b2a6;margin-left:1px}
+table.exitt td.exst .exstmod{display:inline-block;font-size:9.5px;font-weight:700;color:#5f4610;background:#f6eede;border-radius:2px;padding:0 3px;margin-left:2px;vertical-align:1px}
 table.exitt td.exst .exstreset{display:block;margin-top:2px;font-size:10px;color:var(--muted);background:none;border:1px solid var(--line);border-radius:2px;padding:0 4px;cursor:pointer}
 table.exitt td.exst .exstreset:hover{border-color:var(--accent);color:var(--ink)}
 .exstbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 8px;font-size:12px;color:var(--muted)}
 .exstbar .exstbar-t{flex:1 1 320px;line-height:1.45}
-tr.expstedit td{padding:8px 10px !important;background:#1b2028;border-top:1px solid var(--line2)}
+tr.expstedit td{padding:8px 10px !important;background:#fbf9f5;border-top:1px solid var(--line2)}
 .expstbox .expst-h{margin-bottom:6px;font-size:12.5px}
 .expstbox .expst-h .sub2{font-weight:400;color:var(--faint);margin-left:6px}
 .expstbox .expst-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-bottom:6px}
 .expstbox .expst-grid .fld span{display:block;font-size:11px;color:var(--muted);margin-bottom:2px}
-.expstbox .expst-grid input{width:100%;font-size:12.5px;padding:4px 6px;border:1px solid var(--line);border-radius:2px;background:#14181e}
+.expstbox .expst-grid input{width:100%;font-size:12.5px;padding:4px 6px;border:1px solid var(--line);border-radius:2px;background:#fff}
 @media (max-width:760px){
   .expstbox .expst-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
 }

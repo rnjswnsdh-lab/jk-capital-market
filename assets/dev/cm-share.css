@@ -2,12 +2,12 @@
    PR(임차의뢰) · 매입(투자 의향) · 팀장회의록을 물건 카드와 같은 목록·상세 구조로 보여 줍니다. */
 
 .shq-tag{display:inline-block;font-size:11.5px;font-weight:700;border-radius:2px;padding:3px 7px;letter-spacing:.02em;white-space:nowrap}
-.shq-tag.pr{background:#1b2d43;color:#6e8ee7;border:1px solid #30507d}
-.shq-tag.buy{background:#1f252d;color:#6ee7ba;border:1px solid #416c54}
-.shq-tag.hq{background:#341e40;color:#9675e0;border:1px solid #563974}
+.shq-tag.pr{background:#e7f0fb;color:#1d4ed8;border:1px solid #c3d8f6}
+.shq-tag.buy{background:#eaf6ef;color:#0b7a50;border:1px solid #bfe3cf}
+.shq-tag.hq{background:#f5ecfa;color:#6d3fd4;border:1px solid #dcc9f0}
 
-.shq-mini{display:inline-block;font-size:11px;font-weight:600;border:1px solid var(--line2);background:#1f252d;color:#c2cad4;border-radius:2px;padding:1px 6px;white-space:nowrap}
-.shq-mini.on{background:#232a33;border-color:#6d5440;color:var(--accent2)}
+.shq-mini{display:inline-block;font-size:11px;font-weight:600;border:1px solid var(--line2);background:#f5f3ef;color:#5c636b;border-radius:2px;padding:1px 6px;white-space:nowrap}
+.shq-mini.on{background:#f3e6dc;border-color:#e2c9b6;color:var(--accent2)}
 
 .li.shq{grid-template-columns:78px minmax(240px,2.3fr) minmax(150px,1.25fr) 104px minmax(140px,1.15fr) minmax(150px,1.25fr) 72px}
 .li.shq .c-nm,.li.shq .c-own,.li.shq .c-num,.li.shq .c-st{min-width:0}
@@ -35,7 +35,7 @@
 .shq-it-m{display:flex;flex-wrap:wrap;gap:4px 10px;margin-top:5px;font-size:12px;color:var(--muted);align-items:center}
 .shq-it-t{margin:6px 0 0;font-size:14px;color:var(--ink2);line-height:1.72;white-space:pre-wrap;overflow-wrap:anywhere}
 
-.shq-rawtext{white-space:pre-wrap;font-size:13.5px;line-height:1.78;color:var(--ink2);background:#14181e;border:1px solid var(--line2);border-radius:3px;padding:14px 16px;overflow-wrap:anywhere}
+.shq-rawtext{white-space:pre-wrap;font-size:13.5px;line-height:1.78;color:var(--ink2);background:#fff;border:1px solid var(--line2);border-radius:3px;padding:14px 16px;overflow-wrap:anywhere}
 .shq-raw-details{margin:14px 0 0}
 .shq-raw-details>summary{cursor:pointer;font-size:13.5px;font-weight:700;color:var(--accent);padding:8px 0}
 .shq-raw-details .shq-rawtext{margin-top:4px}
